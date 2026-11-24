@@ -2,17 +2,6 @@ namespace Tigercat.Admin.Api.Cache;
 
 public static class CacheKeys
 {
-    public static string UserProfile(string userId)
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-        {
-            throw new ArgumentException("User ID is required.", nameof(userId));
-        }
-
-        var safeUserId = Uri.EscapeDataString(userId);
-        return $"cache:user:profile:{safeUserId}";
-    }
-
     public static string TwoFactorChallenge(string challengeId)
     {
         if (string.IsNullOrWhiteSpace(challengeId))
@@ -49,15 +38,5 @@ public static class CacheKeys
     }
 
     public const string SettingsAll = "cache:settings:all";
-
-    public static string Setting(string key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            throw new ArgumentException("Setting key is required.", nameof(key));
-        }
-
-        return $"cache:settings:item:{Uri.EscapeDataString(key)}";
-    }
 }
 

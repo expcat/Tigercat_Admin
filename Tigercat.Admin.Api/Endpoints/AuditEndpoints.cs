@@ -190,7 +190,7 @@ public class AuditEndpoints : IEndpointDefinition
         }
 
         await db.SaveChangesAsync(ct);
-        await SettingsCache.InvalidateAsync(cache, [RetentionSettingKey], ct);
+        await SettingsCache.InvalidateAsync(cache, ct);
 
         await eventPublisher.PublishAsync(
             EventEnvelope.Create(

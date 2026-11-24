@@ -129,10 +129,6 @@ builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer(new OpenApiAuthDocumentTransformer());
 });
 
-builder.Services.Configure<AuthRateLimitOptions>(
-    builder.Configuration.GetSection(AuthRateLimitOptions.SectionName));
-builder.Services.Configure<ForwardedHeadersSettings>(
-    builder.Configuration.GetSection(ForwardedHeadersSettings.SectionName));
 builder.Services.ConfigureOptions<ConfigureForwardedHeadersOptions>();
 
 builder.Services.AddRateLimiter(options =>

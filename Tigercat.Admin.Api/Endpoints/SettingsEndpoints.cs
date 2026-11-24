@@ -221,7 +221,7 @@ public class SettingsEndpoints : IEndpointDefinition
         }
 
         await db.SaveChangesAsync(ct);
-        await SettingsCache.InvalidateAsync(cache, keys, ct);
+        await SettingsCache.InvalidateAsync(cache, ct);
 
         if (logoEntry is not null)
         {
