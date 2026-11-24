@@ -106,7 +106,6 @@ public class RolesEndpoints : IEndpointDefinition
         };
 
         var roles = await ordered
-            .AsNoTracking()
             .AsSplitQuery()
             .Skip((int)Math.Min((long)(p - 1) * ps, int.MaxValue))
             .Take(ps)
@@ -427,6 +426,14 @@ public class RolesEndpoints : IEndpointDefinition
                 statusCode: 400);
         }
 
+        if (request.PermissionIds is null)
+        {
+            return Results.Json(
+                ApiResult.Fail<RoleDetailResponse>("请提供权限 ID 列表", 400),
+                AppJsonContext.Default.ApiResponseRoleDetailResponse,
+                statusCode: 400);
+        }
+
         var distinctPermIds = request.PermissionIds.Distinct().ToArray();
 
         var validPermIds = await db.Permissions
@@ -476,6 +483,14 @@ public class RolesEndpoints : IEndpointDefinition
                 ApiResult.Fail<RoleDetailResponse>("角色不存在", 404),
                 AppJsonContext.Default.ApiResponseRoleDetailResponse,
                 statusCode: 404);
+        }
+
+        if (request.UserIds is null)
+        {
+            return Results.Json(
+                ApiResult.Fail<RoleDetailResponse>("请提供用户 ID 列表", 400),
+                AppJsonContext.Default.ApiResponseRoleDetailResponse,
+                statusCode: 400);
         }
 
         var distinctUserIds = request.UserIds.Distinct().ToArray();

@@ -131,10 +131,19 @@ public class SettingsEndpoints : IEndpointDefinition
         // Validate each entry
         foreach (var entry in request.Settings)
         {
-            if (string.IsNullOrWhiteSpace(entry.Key))
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Key))
             {
                 return Results.Json(
                     ApiResult.Fail<SettingItemResponse[]>("设置项 Key 不能为空", 400),
+                    AppJsonContext.Default.ApiResponseSettingItemResponseArray,
+                    statusCode: 400);
+            }
+
+            // PostgreSQL rejects NUL in text values, so refuse it before anything is saved.
+            if (entry.Key.Contains('\0'))
+            {
+                return Results.Json(
+                    ApiResult.Fail<SettingItemResponse[]>("设置项 Key 不能包含 NUL 字符", 400),
                     AppJsonContext.Default.ApiResponseSettingItemResponseArray,
                     statusCode: 400);
             }
@@ -155,11 +164,21 @@ public class SettingsEndpoints : IEndpointDefinition
                     statusCode: 400);
             }
 
-            var policyError = AuthPolicySettings.ValidateSettingValue(entry.Key.Trim(), entry.Value);
-            if (policyError is not null)
+            if (entry.Value.Contains('\0'))
             {
                 return Results.Json(
-                    ApiResult.Fail<SettingItemResponse[]>(policyError, 400),
+                    ApiResult.Fail<SettingItemResponse[]>($"设置项 '{entry.Key}' 的 Value 不能包含 NUL 字符", 400),
+                    AppJsonContext.Default.ApiResponseSettingItemResponseArray,
+                    statusCode: 400);
+            }
+
+            var key = entry.Key.Trim();
+            var valueError = AuthPolicySettings.ValidateSettingValue(key, entry.Value)
+                ?? AuditEndpoints.ValidateRetentionSettingValue(key, entry.Value);
+            if (valueError is not null)
+            {
+                return Results.Json(
+                    ApiResult.Fail<SettingItemResponse[]>(valueError, 400),
                     AppJsonContext.Default.ApiResponseSettingItemResponseArray,
                     statusCode: 400);
             }

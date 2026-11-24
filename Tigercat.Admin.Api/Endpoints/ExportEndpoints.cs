@@ -310,7 +310,6 @@ public class ExportEndpoints : IEndpointDefinition
             return allFields;
 
         var requested = fields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(f => f.Trim())
             .Where(f => allFields.Contains(f, StringComparer.OrdinalIgnoreCase))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -406,7 +405,7 @@ public class ExportEndpoints : IEndpointDefinition
         var sb = new StringBuilder();
 
         // Header
-        sb.AppendLine(string.Join(",", accessors.Select(a => a.Name)));
+        sb.AppendLine(string.Join(",", accessors.Select(a => a.CamelCaseName)));
 
         // Rows
         foreach (var row in rows)
@@ -419,8 +418,8 @@ public class ExportEndpoints : IEndpointDefinition
                     val = $"'{val}";
                 }
 
-                // Escape CSV fields that contain commas, quotes, or newlines
-                if (val.Contains(',') || val.Contains('"') || val.Contains('\n'))
+                // Escape CSV fields that contain commas, quotes, or line breaks
+                if (val.Contains(',') || val.Contains('"') || val.Contains('\n') || val.Contains('\r'))
                     return $"\"{val.Replace("\"", "\"\"")}\"";
                 return val;
             });
@@ -479,7 +478,7 @@ public class ExportEndpoints : IEndpointDefinition
             var dict = new Dictionary<string, object?>();
             foreach (var accessor in accessors)
             {
-                dict[accessor.Name] = accessor.GetValue(row);
+                dict[accessor.CamelCaseName] = accessor.GetValue(row);
             }
             return dict;
         }).ToList();
@@ -518,7 +517,7 @@ public class ExportEndpoints : IEndpointDefinition
 
     // --- Cached compiled property accessors to avoid per-row reflection ---
 
-    private sealed record PropertyAccessor(string Name, string CamelCaseName, Func<object, object?> GetValue);
+    private sealed record PropertyAccessor(string CamelCaseName, Func<object, object?> GetValue);
 
     private static class PropertyAccessorCache<T> where T : class
     {
@@ -535,7 +534,7 @@ public class ExportEndpoints : IEndpointDefinition
                 var lambda = Expression.Lambda<Func<object, object?>>(boxed, param).Compile();
 
                 var camelCase = JsonNamingPolicy.CamelCase.ConvertName(prop.Name);
-                Cache[prop.Name] = new PropertyAccessor(prop.Name, camelCase, lambda);
+                Cache[prop.Name] = new PropertyAccessor(camelCase, lambda);
             }
         }
 

@@ -185,7 +185,7 @@ public class UsersEndpoints : IEndpointDefinition
                 .Select(r => r.Id)
                 .ToListAsync(ct);
 
-            if (validRoleIds.Count != request.RoleIds.Length)
+            if (validRoleIds.Count != request.RoleIds.Distinct().Count())
             {
                 var invalidIds = request.RoleIds.Except(validRoleIds);
                 return Results.Json(
@@ -220,7 +220,7 @@ public class UsersEndpoints : IEndpointDefinition
                     ["targetUserId"] = user.Id,
                     ["targetUsername"] = user.Username,
                     ["operator"] = GetOperatorUsername(httpContext),
-                    ["roleCount"] = request.RoleIds?.Length ?? 0
+                    ["roleCount"] = request.RoleIds?.Distinct().Count() ?? 0
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -406,7 +406,7 @@ public class UsersEndpoints : IEndpointDefinition
                 .Select(r => r.Id)
                 .ToListAsync(ct);
 
-            if (validRoleIds.Count != request.RoleIds.Length)
+            if (validRoleIds.Count != request.RoleIds.Distinct().Count())
             {
                 var invalidIds = request.RoleIds.Except(validRoleIds);
                 return Results.Json(
@@ -449,7 +449,7 @@ public class UsersEndpoints : IEndpointDefinition
                 {
                     ["targetUserId"] = user.Id,
                     ["targetUsername"] = user.Username,
-                    ["operator"] = httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var op) ? op : "unknown"
+                    ["operator"] = GetOperatorUsername(httpContext)
                 },
                 httpContext.TraceIdentifier);
             await eventPublisher.PublishAsync(envelope, EventBusConstants.AuthStream, ct);
@@ -480,7 +480,7 @@ public class UsersEndpoints : IEndpointDefinition
                         ["targetUsername"] = user.Username,
                         ["operator"] = GetOperatorUsername(httpContext),
                         ["status"] = (int)user.Status,
-                        ["roleCount"] = request.RoleIds?.Length ?? user.UserRoles.Count,
+                        ["roleCount"] = request.RoleIds?.Distinct().Count() ?? user.UserRoles.Count,
                         ["avatarMediaId"] = user.AvatarMediaId
                     },
                     httpContext.TraceIdentifier),
@@ -529,7 +529,7 @@ public class UsersEndpoints : IEndpointDefinition
         }
 
         // Prevent deleting the last admin user
-        var isAdmin = user.UserRoles.Any(ur => db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AdminRoleName));
+        var isAdmin = await db.UserRoles.AnyAsync(ur => ur.UserId == id && ur.Role.Name == AdminRoleName, ct);
         if (isAdmin && user.Status == UserStatus.Active)
         {
             var hasOtherActiveAdmin = await db.Users
@@ -686,7 +686,7 @@ public class UsersEndpoints : IEndpointDefinition
                 statusCode: 400);
         }
 
-        if (!Enum.IsDefined(typeof(UserStatus), request.Status))
+        if (request.Status is null || !Enum.IsDefined(typeof(UserStatus), request.Status.Value))
         {
             return Results.Json(
                 ApiResult.Fail<MessageResponse>("无效的用户状态", 400),
@@ -710,7 +710,7 @@ public class UsersEndpoints : IEndpointDefinition
                 statusCode: 404);
         }
 
-        var nextStatus = (UserStatus)request.Status;
+        var nextStatus = (UserStatus)request.Status.Value;
         var currentUsername = httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var usernameObj) && usernameObj is string un
             ? un
             : null;
@@ -767,7 +767,7 @@ public class UsersEndpoints : IEndpointDefinition
                     ["updatedIds"] = string.Join(",", users.Select(static user => user.Id)),
                     ["targetUsernames"] = string.Join(",", users.Select(static user => user.Username)),
                     ["operator"] = GetOperatorUsername(httpContext),
-                    ["status"] = request.Status
+                    ["status"] = request.Status.Value
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,

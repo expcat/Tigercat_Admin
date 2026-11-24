@@ -302,7 +302,6 @@ type DemoState = {
   importJobs: ImportJobItem[];
   auditLogs: AuditLogItem[];
   menuSchema: MockMenuSchemaPayload;
-  retentionDays: number;
   nextUserId: number;
   nextRoleId: number;
   nextMediaId: number;
@@ -594,7 +593,6 @@ function initialState(): DemoState {
       audit('task-moved', 'task', 'admin.task.moved', '任务流转', '平台运维将任务移动到执行中。', 'admin'),
       audit('system-demo', 'system', 'demo.static.enabled', '演示模式启用', '当前页面由前端静态 Mock API 提供数据。', 'system'),
     ],
-    retentionDays: 90,
     nextUserId: 49,
     nextRoleId: 4,
     nextMediaId: 12,
@@ -1351,7 +1349,7 @@ function parseExportFields(raw: string | null, allFields: string[]): string[] {
 
 function escapeCsv(value: unknown): string {
   const text = value == null ? '' : String(value);
-  if (text.includes(',') || text.includes('"') || text.includes('\n')) {
+  if (text.includes(',') || text.includes('"') || text.includes('\n') || text.includes('\r')) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;
@@ -1727,6 +1725,31 @@ function page<T>(items: T[], url: URL, defaultPageSize = 10) {
   };
 }
 
+const AUDIT_RETENTION_SETTING_KEY = 'ops.auditRetentionDays';
+const DEFAULT_AUDIT_RETENTION_DAYS = 90;
+// 与 .NET 的 string.Trim() 使用同一空白集合（Unicode White_Space，不含 U+FEFF）。
+const DOT_NET_WHITE_SPACE = '[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]';
+const DOT_NET_TRIM = new RegExp('^' + DOT_NET_WHITE_SPACE + '+|' + DOT_NET_WHITE_SPACE + '+$', 'g');
+// 对齐 .NET 的保留天数校验。只接受 ASCII 数字、一个可选的正负号、
+// 首尾的 U+0009 至 U+000D 和空格。原生 int.TryParse 接受的尾随 NUL 在此拒绝。
+const RETENTION_DAYS_PATTERN = /^[ \t\n\v\f\r]*[+-]?[0-9]+[ \t\n\v\f\r]*$/;
+
+function trimDotNet(value: string): string {
+  return value.replace(DOT_NET_TRIM, '');
+}
+
+function parseRetentionDays(value: string): number | null {
+  if (!RETENTION_DAYS_PATTERN.test(value)) return null;
+  const days = Number(value);
+  return days >= 1 && days <= 3650 ? days : null;
+}
+
+// 两个写入入口共用设置项 ops.auditRetentionDays，存量非法值按 90 处理。
+function auditRetentionDays(state: DemoState): number {
+  const stored = state.settings.find((item) => item.key === AUDIT_RETENTION_SETTING_KEY)?.value ?? '';
+  return parseRetentionDays(stored) ?? DEFAULT_AUDIT_RETENTION_DAYS;
+}
+
 function parseBody(value: BodyInit | null | undefined): unknown {
   if (!value || typeof value !== 'string') return {};
   try {
@@ -1963,15 +1986,15 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const validationError = validateImportUser(username, password, displayName, state);
     if (validationError) return makeError(validationError, 400);
     if (state.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
-    const roleIds = Array.isArray(body.roleIds) ? body.roleIds : [];
-    if (roleIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || !state.roles.some((role) => role.id === id)) || new Set(roleIds).size !== roleIds.length) {
-      return makeError('角色 ID 无效或重复', 400);
+    const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds as number[])] : [];
+    if (roleIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || !state.roles.some((role) => role.id === id))) {
+      return makeError('角色 ID 无效', 400);
     }
     const passwordHash = await hashImportPassword(password);
     const latest = readState(storageKey);
     if (latest.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
     if (roleIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || !latest.roles.some((role) => role.id === id))) {
-      return makeError('角色 ID 无效或重复', 400);
+      return makeError('角色 ID 无效', 400);
     }
     const user: DemoUser = {
       id: latest.nextUserId++,
@@ -1982,7 +2005,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       avatarUrl: null,
       createdAt: new Date().toISOString(),
       updatedAt: null,
-      roleIds: roleIds as number[],
+      roleIds,
     };
     latest.users.push(user);
     latest.passwords[username] = passwordHash;
@@ -1998,7 +2021,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (method === 'PUT') {
       user.displayName = (body.displayName as string | null | undefined) ?? user.displayName;
       user.status = typeof body.status === 'number' ? body.status : user.status;
-      user.roleIds = Array.isArray(body.roleIds) ? (body.roleIds as number[]) : user.roleIds;
+      user.roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds as number[])] : user.roleIds;
       if (typeof body.avatarMediaId === 'number') {
         user.avatarMediaId = body.avatarMediaId > 0 ? body.avatarMediaId : null;
         user.avatarUrl = state.media.find((item) => item.id === user.avatarMediaId)?.url ?? null;
@@ -2108,7 +2131,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (rolePermissionMatch && method === 'PUT') {
     const role = state.roles.find((item) => item.id === Number(rolePermissionMatch[1]));
     if (!role) return makeError('角色不存在', 404);
-    role.permissionIds = Array.isArray(body.permissionIds) ? (body.permissionIds as number[]) : role.permissionIds;
+    if (!Array.isArray(body.permissionIds)) return makeError('请提供权限 ID 列表', 400);
+    role.permissionIds = body.permissionIds as number[];
     writeState(storageKey, state);
     return makeJson(toRoleItem(state, role));
   }
@@ -2144,11 +2168,21 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/settings' && method === 'PUT') {
     const updates = Array.isArray(body.settings) ? (body.settings as Array<{ key: string; value: string }>) : [];
+    for (const update of updates) {
+      if (update == null || typeof update.key !== 'string' || !trimDotNet(update.key)) return makeError('设置项 Key 不能为空', 400);
+      if (update.key.includes('\u0000')) return makeError('设置项 Key 不能包含 NUL 字符', 400);
+      if (update.value == null) return makeError(`设置项 '${update.key}' 的 Value 不能为 null`, 400);
+      if (typeof update.value !== 'string') return makeError(`设置项 '${update.key}' 的 Value 必须为字符串`, 400);
+      if (update.value.includes('\u0000')) return makeError(`设置项 '${update.key}' 的 Value 不能包含 NUL 字符`, 400);
+      if (trimDotNet(update.key) === AUDIT_RETENTION_SETTING_KEY && parseRetentionDays(update.value) === null) {
+        return makeError('审计日志保留天数需在 1-3650 之间', 400);
+      }
+    }
     const changedKeys: string[] = [];
     for (const update of updates) {
-      const item = state.settings.find((setting) => setting.key === update.key);
+      const item = state.settings.find((setting) => setting.key === trimDotNet(update.key));
       if (item) {
-        item.value = String(update.value ?? '');
+        item.value = update.value;
         item.updatedAt = new Date().toISOString();
         changedKeys.push(item.key);
       }
@@ -2395,19 +2429,23 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/audit-logs/retention-policy' && method === 'GET') {
-    return makeJson({ retentionDays: state.retentionDays, updatedAtUtc: new Date().toISOString() });
+    return makeJson({ retentionDays: auditRetentionDays(state), updatedAtUtc: new Date().toISOString() });
   }
 
   if (path === '/api/audit-logs/retention-policy' && method === 'PUT') {
     const days = Number(body.retentionDays);
     if (!Number.isInteger(days) || days < 1 || days > 3650) return makeError('保留天数必须在 1 到 3650 之间', 400);
-    state.retentionDays = days;
+    const setting = state.settings.find((item) => item.key === AUDIT_RETENTION_SETTING_KEY);
+    if (!setting) return makeError('设置项不存在', 404);
+    setting.value = String(days);
+    setting.updatedAt = new Date().toISOString();
     writeState(storageKey, state);
-    return makeJson({ retentionDays: state.retentionDays, updatedAtUtc: new Date().toISOString() });
+    return makeJson({ retentionDays: days, updatedAtUtc: new Date().toISOString() });
   }
 
   if (path === '/api/audit-logs/retention/cleanup' && method === 'POST') {
-    const cutoff = new Date(Date.now() - state.retentionDays * 86400000);
+    const retentionDays = auditRetentionDays(state);
+    const cutoff = new Date(Date.now() - retentionDays * 86400000);
     const expired = state.auditLogs.filter((item) => new Date(item.occurredAtUtc).getTime() < cutoff.getTime());
     const dryRun = Boolean(body.dryRun);
     if (!dryRun) {
@@ -2431,7 +2469,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     }
     return makeJson({
       dryRun,
-      retentionDays: state.retentionDays,
+      retentionDays,
       cutoffUtc: cutoff.toISOString(),
       matchedCount: expired.length,
       deletedCount: dryRun ? 0 : expired.length,

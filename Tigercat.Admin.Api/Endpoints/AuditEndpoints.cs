@@ -21,6 +21,9 @@ public class AuditEndpoints : IEndpointDefinition
     private const int MaxPageSize = 100;
     private const int MaxSearchWindow = 1000;
     private const string RetentionSettingKey = "ops.auditRetentionDays";
+    private const int MinRetentionDays = 1;
+    private const int MaxRetentionDays = 3650;
+    private const string RetentionRangeMessage = "审计日志保留天数需在 1-3650 之间";
 
     public void DefineEndpoints(IEndpointRouteBuilder app)
     {
@@ -131,7 +134,6 @@ public class AuditEndpoints : IEndpointDefinition
 
         var selectedFields = ExportEndpoints.ParseFields(fields, ExportEndpoints.ValidAuditFields);
         var items = ApplyFilters(result.Items, category, eventType, actor, keyword, from, to)
-            .Take(MaxSearchWindow)
             .Select(item => new ExportAuditLogRow(
                 item.Id,
                 item.Stream,
@@ -163,10 +165,10 @@ public class AuditEndpoints : IEndpointDefinition
         HttpContext httpContext,
         CancellationToken ct)
     {
-        if (request.RetentionDays is < 1 or > 3650)
+        if (request.RetentionDays is < MinRetentionDays or > MaxRetentionDays)
         {
             return Results.Json(
-                ApiResult.Fail<AuditRetentionPolicyResponse>("审计日志保留天数需在 1-3650 之间", 400),
+                ApiResult.Fail<AuditRetentionPolicyResponse>(RetentionRangeMessage, 400),
                 AppJsonContext.Default.ApiResponseAuditRetentionPolicyResponse,
                 statusCode: 400);
         }
@@ -540,6 +542,31 @@ public class AuditEndpoints : IEndpointDefinition
         return "system";
     }
 
+    /// <summary>
+    /// Validates the value of the retention setting. Returns an error message when the key names
+    /// the retention setting and the value is not an allowed number of days, otherwise null.
+    /// </summary>
+    internal static string? ValidateRetentionSettingValue(string key, string value)
+    {
+        if (key != RetentionSettingKey)
+        {
+            return null;
+        }
+
+        return TryParseRetentionDays(value, out _) ? null : RetentionRangeMessage;
+    }
+
+    private static bool TryParseRetentionDays(string? value, out int days)
+    {
+        days = 0;
+
+        // int.TryParse accepts trailing NUL characters, which the setting must never contain.
+        return value is not null
+            && !value.Contains('\0')
+            && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out days)
+            && days is >= MinRetentionDays and <= MaxRetentionDays;
+    }
+
     private static async Task<int> GetRetentionDaysAsync(AdminDbContext db, CancellationToken ct)
     {
         var value = await db.SystemSettings
@@ -548,9 +575,7 @@ public class AuditEndpoints : IEndpointDefinition
             .Select(s => s.Value)
             .FirstOrDefaultAsync(ct);
 
-        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
-            ? days
-            : 90;
+        return TryParseRetentionDays(value, out var days) ? days : 90;
     }
 
     private static string GetOperatorUsername(HttpContext httpContext)
