@@ -387,7 +387,7 @@ dotnet build Tigercat.Admin.Api/Tigercat.Admin.Api.csproj -c Release \
 2. **EF 运行时模型与迁移。** `AdminDbContext.OnModelCreating` 手写 Fluent 配置；启动走 `DbInitializer` 的 `EnsureCreatedAsync` / `MigrateAsync`。没有 `Microsoft.EntityFrameworkCore.Tasks` 编译模型。
 3. **RequestDelegateGenerator 未开。** 每个 `MapGet`/`MapPost` 都会 IL2026/IL3050。AOT 模板靠 source-gen 拦截器消这些警告。
 4. **`WebApplication.CreateBuilder`。** 不是硬挡，但 AOT 模板用 `CreateSlimBuilder` 才能把 IIS / HTTPS / 多余 logging 裁掉。
-5. **配置绑定。** `Configure<MediaOptions>`、`Configure<AuthRateLimitOptions>`、`Configure<ForwardedHeadersSettings>`、`Get<AuthRateLimitOptions>`、`Get<ForwardedHeadersSettings>`、`Get<string[]>`（CORS）、多处 `GetValue<bool>`。AOT 需要配置 source-gen 或把选项改成手动读标量。
+5. **配置绑定。** `Configure<MediaOptions>`、`Get<AuthRateLimitOptions>`、`Get<ForwardedHeadersSettings>`、`Get<string[]>`（CORS）、多处 `GetValue<bool>`。AOT 需要配置 source-gen 或把选项改成手动读标量。
 6. **导出反射。** `ExportEndpoints.PropertyAccessorCache<T>` 对 `GetProperties` + `Expression.Compile`（动态代码），JSON 导出再 `SerializeToUtf8Bytes` 一份 `List<Dictionary<string, object?>>`。xlsx 交给 MiniExcel。
 7. **SignalR 载荷。** `MonitorHub` 推 `MonitorSnapshotResponse`，聊天 fan-out `ChatMessageResponse[]`。这两种类型已在 `AppJsonContext`，但 hub 不走 `ConfigureHttpJsonOptions`。
 8. **HybridCache 泛型。** L2 序列化的类型：`string`（2FA / 忘记密码）、`string[]`（权限）、`SettingItemResponse[]`（设置）。后两个已在 source-gen 里，但 `AddHybridCache()` 没有接 `AppJsonContext`。

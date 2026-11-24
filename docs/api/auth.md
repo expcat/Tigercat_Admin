@@ -68,6 +68,7 @@
 ## 密码哈希与认证限流
 
 - 新密码使用 ASP.NET Identity `PasswordHasher<T>`（PBKDF2）。不引入 Cookie Identity / JWT。
+- 纯空白密码不能作为新密码。改密、找回密码在纯空白密码达到最小长度时返回 `400`，message「密码不能为纯空白字符」；注册、管理端创建用户和 CSV 导入按「用户名或密码不能为空」拒绝。`POST /api/auth/login` 把纯空白密码当作空密码，保存后账户将无法再登录。
 - 库中仍为 SHA256 hex 的旧哈希在**密码校验成功后**透明升级。登录契约（`X-Token` / `Bearer`、session token）不变。
 - 2FA 与忘记密码演示码仅在非 Production 环境为 `123456`。Production 未接入真实 TOTP、邮件或短信通道，启用 2FA 的登录、2FA 验证 / 开关及找回密码接口明确返回 `503`，不会由演示码放行。
 - `POST /api/auth/login`、`/two-factor/verify`、`/forgot-password*`、`/register` 叠加 IP `RateLimiter`；账号锁定仍按失败次数。两种 `429` 都走 `ApiResponse`。限流窗口见 [operations.md](../operations.md)。
