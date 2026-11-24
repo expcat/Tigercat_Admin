@@ -13,6 +13,7 @@ export function validateImportPassword(password: string, state: ImportState): st
   const rawMin = Number(state.settings.find(s => s.key === 'auth.passwordMinLength')?.value ?? 6);
   const min = Number.isInteger(rawMin) ? Math.min(128, Math.max(6, rawMin)) : 6;
   if (password.length < min) return `密码长度不能少于 ${min} 位`;
+  if (!password.trim()) return '密码不能为纯空白字符';
   if (state.settings.find(s => s.key === 'auth.requireComplexPassword')?.value.toLowerCase() === 'true' &&
     (!/[\p{L}]/u.test(password) || !/[\p{Nd}]/u.test(password))) return '密码必须同时包含字母和数字';
   return null;

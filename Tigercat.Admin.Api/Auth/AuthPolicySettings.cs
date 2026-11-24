@@ -60,6 +60,11 @@ public sealed record AuthPolicySettings(
             return $"密码长度不能少于 {PasswordMinLength} 位";
         }
 
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            return "密码不能为纯空白字符";
+        }
+
         if (RequireComplexPassword &&
             (!password.Any(char.IsLetter) || !password.Any(char.IsDigit)))
         {

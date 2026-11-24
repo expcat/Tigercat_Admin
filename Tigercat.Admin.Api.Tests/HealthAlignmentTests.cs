@@ -67,3 +67,21 @@ public class ProductionHealthAlignmentTests : IClassFixture<ProductionSecurityAp
         Assert.Equal(HttpStatusCode.NotFound, alive.StatusCode);
     }
 }
+
+public class PostgreSqlTlsDetectionTests
+{
+    // HealthCheckHelpers is internal and the test project has no InternalsVisibleTo.
+    private static bool HasPostgreSqlTls(string connectionString) =>
+        (bool)typeof(HealthDependencyStatus).Assembly
+            .GetType("Tigercat.Admin.Api.Health.HealthCheckHelpers")!
+            .GetMethod("HasPostgreSqlTls")!
+            .Invoke(null, [connectionString])!;
+
+    [Theory]
+    [InlineData(@"Host=db;Username=admin;SslMode=Require;Password=""p;SSL Mode=Disable;x""", true)]
+    [InlineData(@"Host=db;Username=admin;Password=""p;SSL Mode=Require;x""", false)]
+    public void HasPostgreSqlTls_IgnoresKeywordLikeTextInsideQuotedPassword(string connectionString, bool expected)
+    {
+        Assert.Equal(expected, HasPostgreSqlTls(connectionString));
+    }
+}

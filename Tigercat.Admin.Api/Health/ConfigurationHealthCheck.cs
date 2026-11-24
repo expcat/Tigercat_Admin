@@ -34,7 +34,7 @@ internal sealed class ConfigurationHealthCheck(
             .GetSection("Cors:AllowedOrigins")
             .Get<string[]>() ?? [];
 
-        if (!environment.IsDevelopment() && allowedOrigins.Length == 0)
+        if (!environment.IsDevelopment() && allowedOrigins.All(string.IsNullOrWhiteSpace))
         {
             issues.Add("Cors:AllowedOrigins should be configured explicitly outside Development.");
         }

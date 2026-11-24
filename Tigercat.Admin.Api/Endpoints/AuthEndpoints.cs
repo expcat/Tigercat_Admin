@@ -251,8 +251,7 @@ public class AuthEndpoints : IEndpointDefinition
             return TwoFactorUnauthorized();
         }
 
-        if (!await userStore.ExistsAsync(username, ct) ||
-            !await userStore.GetTwoFactorEnabledAsync(username, ct))
+        if (!await userStore.GetTwoFactorEnabledAsync(username, ct))
         {
             return TwoFactorUnauthorized();
         }
@@ -455,7 +454,7 @@ public class AuthEndpoints : IEndpointDefinition
         AdminDbContext db,
         CancellationToken ct)
     {
-        if (!httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var userObj) || userObj is not string username)
+        if (!TryGetUsername(httpContext, out var username))
         {
             return Results.Json(
                 ApiResult.Fail<MessageResponse>("未授权", 401),
@@ -472,7 +471,8 @@ public class AuthEndpoints : IEndpointDefinition
         }
 
         var policy = await AuthPolicySettings.LoadAsync(db, ct);
-        var passwordError = policy.ValidatePassword(request.NewPassword);
+        var newPassword = request.NewPassword ?? string.Empty;
+        var passwordError = policy.ValidatePassword(newPassword);
         if (passwordError is not null)
         {
             return Results.Json(
@@ -481,7 +481,7 @@ public class AuthEndpoints : IEndpointDefinition
                 statusCode: 400);
         }
 
-        var newHash = PasswordHasher.Hash(request.NewPassword);
+        var newHash = PasswordHasher.Hash(newPassword);
         var updated = await userStore.UpdatePasswordAsync(username, newHash, ct);
         if (!updated)
         {
@@ -542,8 +542,7 @@ public class AuthEndpoints : IEndpointDefinition
     {
         // Defensive check: RequireLogin() guarantees auth.username is set,
         // but we guard against possible future misconfiguration.
-        if (!httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var userObj) ||
-            userObj is not string username)
+        if (!TryGetUsername(httpContext, out var username))
         {
             return Results.Json(
                 ApiResult.Fail<UserPermissionsResponse>("未授权", 401),

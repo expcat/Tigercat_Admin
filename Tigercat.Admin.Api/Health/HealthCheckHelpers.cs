@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Npgsql;
 
 namespace Tigercat.Admin.Api.Health;
 
@@ -31,11 +32,9 @@ internal static class HealthCheckHelpers
 
     public static bool HasPostgreSqlTls(string? connectionString)
     {
-        var values = ParseConnectionString(connectionString, ';');
-        return values.TryGetValue("SSL Mode", out var sslMode) &&
-            (sslMode.Equals("Require", StringComparison.OrdinalIgnoreCase) ||
-             sslMode.Equals("VerifyCA", StringComparison.OrdinalIgnoreCase) ||
-             sslMode.Equals("VerifyFull", StringComparison.OrdinalIgnoreCase));
+        // Npgsql honours quoted values, so keyword-like text inside a password is not read as a setting.
+        var sslMode = new NpgsqlConnectionStringBuilder(connectionString).SslMode;
+        return sslMode is SslMode.Require or SslMode.VerifyCA or SslMode.VerifyFull;
     }
 
     public static bool HasRedisTls(string? connectionString)
@@ -62,6 +61,7 @@ internal static class HealthCheckHelpers
                 continue;
             }
 
+            // Keys stay as written: StackExchange.Redis rejects a key with an inner space, such as "s sl".
             values[part[..index].Trim()] = part[(index + 1)..].Trim();
         }
 

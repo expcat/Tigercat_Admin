@@ -45,7 +45,8 @@ internal sealed class SecurityHealthCheck(
             .GetSection("Cors:AllowedOrigins")
             .Get<string[]>() ?? [];
 
-        if (allowedOrigins.Length == 0)
+        // CORS setup drops blank entries, so a blank-only list leaves no origin allowed.
+        if (allowedOrigins.All(string.IsNullOrWhiteSpace))
         {
             issues.Add("Cors:AllowedOrigins must be configured.");
         }

@@ -1826,6 +1826,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!target) return makeError('请输入邮箱或手机号', 400);
     if (!pending || code !== DEMO_OTP_CODE) return makeError('验证码错误', 400);
     if (password.length < 6) return makeError('密码长度不能少于 6 位', 400);
+    if (!password.trim()) return makeError('密码不能为纯空白字符', 400);
     const username = resolveForgotUsername(channel, target);
     if (state.passwords[username] !== undefined) {
       state.passwords[username] = password;
