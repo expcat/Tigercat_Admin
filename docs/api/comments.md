@@ -13,7 +13,9 @@
 | `id` | string | 评论 ID |
 | `content` | string | 正文 |
 | `user` | object | `{ name }`，创建时取当前用户显示名，否则用户名 |
-| `time` | string | 展示时间 `yyyy-MM-dd HH:mm` |
+| `time` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
+
+评论时间按 UTC 保存，输出时由服务端换算成服务器本地时间，`time` 是不带时区标记的本地墙钟，格式是 `yyyy-MM-dd HH:mm`。双端的 `CommentThread` 组件按浏览器本地时间解析，再按界面语言格式化。中文界面例如 `2026/11/25 02:30:00`。接口时间落在浏览器时区的夏令时跳时区间时，浏览器会将其解析为跳时后的时间。MockApi 输出浏览器本地时间。升级前在非 UTC 时区的服务器上写入的 SQLite 开发库存量值见[运维指南的数据库一节](../operations.md#数据库)。
 
 ## 端点
 

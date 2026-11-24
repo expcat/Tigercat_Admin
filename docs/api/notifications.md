@@ -28,20 +28,26 @@
 | 字段 | 类型 | 说明 |
 | ---- | ---- | ---- |
 | `groupKey` | string | 必填，`ops`、`security`、`release` |
-| `title` | string | 必填标题 |
-| `description` | string | 描述，可空 |
+| `title` | string | 必填标题，最长 120 |
+| `description` | string | 描述，可空，最长 1000 |
 | `toastType` | string | 必填，`info`、`success`、`warning`、`error` |
-| `linkUrl` | string \| null | 可选站内路径，须以 `/` 开头，不能是 `//`，且不能包含反斜杠 |
-| `meta` | object | 可选字符串键值 |
+| `linkUrl` | string \| null | 可选站内路径，最长 500，须以 `/` 开头，不能是 `//`，且不能包含反斜杠 |
+| `meta` | object \| null | 可选元数据，成员值为字符串或 `null`，服务端序列化后的 JSON 最长 2000 |
 
 当前通知是全局列表，不是按用户分发。`POST` 创建即插入一条未读记录，前端当作广播演示。权限码 `notification:create`（「创建通知」）种子给 Admin 与 Editor；Viewer 与 Demo 不给。
+
+标题、链接和描述去掉首尾空白后按 UTF-16 码元数计长。超长返回 `400`，不写入。校验顺序是标题、分组、类型、链接路径、链接长度、描述长度、元数据长度。
+
+`meta` 省略或为 `null` 时保存空对象。对象成员分两步合并。第一步，解码后完全相同的键按请求里的成员顺序只保留首次出现的位置，值取末次出现的。第二步，按这个顺序去掉空白键和 `null` 值、给键去掉首尾空白，去空白后重名的键由后出现的值覆盖先出现的。例如 `{"1":"first"," 1 ":"ok","1":"last"}` 合并成 `{"1":"ok"}`，`{"k":"first"," k ":"last","k":"ok"}` 合并成 `{"k":"last"}`。.NET 只接受对象或 `null` 作为 `meta`，成员值只接受字符串或 `null`，其他类型由框架返回 `400`。
+
+元数据按合并后序列化得到的 JSON 计长，包含键、值和 JSON 结构。对键和值逐个计算 UTF-16 码元：`\b`、`\t`、`\n`、`\f`、`\r` 和反斜杠转义后各占 2 个字符；其余控制字符、U+007F、双引号、`&`、`'`、`+`、`<`、`>`、反引号和非 ASCII 码元以 `\uXXXX` 转义，各占 6 个字符；其余 ASCII 字符各占 1 个。若只有键 `k`，值是无需转义的 ASCII 文本，则值最多 1992 个字符。MockApi 使用相同的字段上限，对字符串元数据使用相同的合并与计长规则。
 
 ## 端点
 
 | 方法与路径 | 权限 | 参数 / 请求体 | `data` | 错误 / 说明 |
 | ---------- | ---- | ------------- | ------ | ----------- |
 | `GET /api/notifications` | `notification:view` | Query：`page` 默认 `1`；`pageSize` 默认 `50`、范围 `1-100`；`groupKey`；`unread=true|false` | 分页通知 | 未读优先，再按创建时间倒序 |
-| `POST /api/notifications` | `notification:create` | Body：`groupKey`、`title`、`description`、`toastType`、`linkUrl?`、`meta?` | 新建的 `NotificationItemResponse`（未读） | `400` 标题为空、分组/类型非法或链接不是安全站内路径 |
+| `POST /api/notifications` | `notification:create` | Body：`groupKey`、`title`、`description`、`toastType`、`linkUrl?`、`meta?` | 新建的 `NotificationItemResponse`（未读） | `400` 标题为空或超过 120、分组/类型非法、链接不是安全站内路径或超过 500、描述超过 1000、元数据超过 2000 |
 | `PUT /api/notifications/{id}/read` | `notification:edit` | Body：`read` | 更新后的通知对象 | `404` 通知不存在 |
 | `POST /api/notifications/mark-read` | `notification:edit` | Body：`groupKey` 可为 `null` 或省略 | `{ message }` | 只处理未读通知；传分组时只处理该组 |
 

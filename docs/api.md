@@ -93,12 +93,12 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 | 角色与权限 | [api/roles.md](api/roles.md) | `/api/roles`、角色权限、角色用户、权限列表 |
 | 仪表盘统计、导出 | [api/dashboard-export.md](api/dashboard-export.md) | `/api/stats/*`、`/api/export/*`（users / roles / reports / overview） |
 | 审计日志 | [api/audit.md](api/audit.md) | `/api/audit-logs`（固定最近 1000 条窗口后筛选分页）、单条定位、导出、保留策略、清理 |
-| 通知中心 | [api/notifications.md](api/notifications.md) | `/api/notifications`、创建广播、已读、批量已读 |
+| 通知中心 | [api/notifications.md](api/notifications.md) | `/api/notifications`、创建广播（字段长度校验）、已读、批量已读 |
 | 实时监控 | [api/monitor.md](api/monitor.md) | `/api/monitor/snapshot`，SignalR `/hubs/monitor`（REST 保留） |
 | 任务面板 | [api/tasks.md](api/tasks.md) | `/api/tasks`（含负责人精确匹配、未完成筛选）、按 ID 详情、流转、完成 |
 | 工单 | [api/tickets.md](api/tickets.md) | `/api/tickets`、状态流转、工单消息 |
 | 审批 Mock | [api/approvals.md](api/approvals.md) | `/api/approvals`、通讯录 `/contacts`、`/resolve`、全动作写回（`tasks` / 加签 / 退回 / 撤回） |
-| 聊天坞 | [api/chat.md](api/chat.md) | `/api/chat/messages`，SignalR `/hubs/chat`（发送仍走 POST） |
+| 聊天坞 | [api/chat.md](api/chat.md) | `/api/chat/messages`，SignalR `/hubs/chat`（发送仍走 POST，回复回显截断到 2000 以内） |
 | 评论 | [api/comments.md](api/comments.md) | `/api/comments`（`targetType=ticket\|project`） |
 | 项目 | [api/projects.md](api/projects.md) | `/api/projects`、`/api/projects/{id}` |
 | 日历 | [api/calendar.md](api/calendar.md) | `/api/calendar/events` |

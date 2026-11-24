@@ -2,7 +2,7 @@
 
 返回结构、认证头和通用错误见 [../api.md](../api.md)。本组接口均需登录（`RequireLogin`），不额外校验权限码。
 
-当前是单会话模型：发送后服务端追加 `self`，再生成一条 `other` 演示回复。无会话 ID。发送仍走 `POST /api/chat/messages`；SignalR `/hubs/chat` 只把同一份消息列表 fan-out 给已登录连接。WebSocket 不可用时 REST GET/POST 仍可用（无跨页即时同步）。不是通知 inbox 产品。
+当前是单会话模型：发送后服务端追加 `self`，再生成一条 `other` 演示回复。回复由固定前后缀和发送内容的回显组成，回显最多取前 1955 个 UTF-16 码元，截断处不拆开代理对，整条回复不超过 2000。无会话 ID。发送仍走 `POST /api/chat/messages`；SignalR `/hubs/chat` 只把同一份消息列表 fan-out 给已登录连接。WebSocket 不可用时 REST GET/POST 仍可用（无跨页即时同步）。不是通知 inbox 产品。
 
 ## 对象
 
@@ -11,7 +11,7 @@
 | 字段 | 类型 | 说明 |
 | ---- | ---- | ---- |
 | `id` | string | 消息 ID |
-| `content` | string | 正文，最长 2000 |
+| `content` | string | 正文。发送内容最长 2000，演示回复连同前后缀不超过 2000 |
 | `direction` | string | `self` 或 `other` |
 | `time` | string | UTC ISO-8601 |
 
@@ -20,7 +20,7 @@
 | 方法与路径 | 权限 | 参数 / 请求体 | `data` | 错误 |
 | ---------- | ---- | ------------- | ------ | ---- |
 | `GET /api/chat/messages` | 登录 | 无 | 消息数组，按时间升序 | |
-| `POST /api/chat/messages` | 登录 | Body：`content` | 追加 self 与 other 后的完整消息列表 | `400` 内容为空或过长 |
+| `POST /api/chat/messages` | 登录 | Body：`content` | 追加 self 与 other 后的完整消息列表 | `400` 内容为空或超过 2000 |
 
 ## SignalR
 

@@ -17,7 +17,7 @@
 | `dueAt` | string | UTC 截止时间 |
 | `estimateHours` | number | 预估工时，范围 `0-1000` |
 | `blocked` | boolean | 是否阻塞 |
-| `blockedReason` | string \| null | 阻塞原因，最长 500 |
+| `blockedReason` | string \| null | 阻塞原因，最长 500；任务未阻塞时保存为 `null` |
 | `completionNote` | string \| null | 完成说明，最长 500 |
 | `createdBy` | string \| null | 创建人 |
 | `createdAt` | string | UTC 创建时间 |

@@ -14,8 +14,8 @@
 | `category` | string | 分类，最长 40，默认 `缺陷` |
 | `priority` | string | `high`、`medium`、`low` |
 | `status` | string | `open`、`accepted`、`progress`、`resolved`、`closed` |
-| `createdAt` | string | 展示时间 `yyyy-MM-dd HH:mm` |
-| `updatedAt` | string | 展示时间 `yyyy-MM-dd HH:mm` |
+| `createdAt` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
+| `updatedAt` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
 | `satisfaction` | number | 满意度 `0-5` |
 | `description` | string | 描述，最长 2000；空则存 `（无描述）` |
 | `messages` | array | 工单对话，按时间升序 |
@@ -27,9 +27,11 @@
 | `id` | string | 消息 ID |
 | `content` | string | 正文，最长 2000 |
 | `direction` | string | `self` 或 `other` |
-| `time` | string | 展示时间 `yyyy-MM-dd HH:mm` |
+| `time` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
 
 分页使用 `PagedResponse<TicketResponse>`。
+
+时间按 UTC 保存，输出时由服务端换算成服务器本地时间，`createdAt`、`updatedAt`、`time` 是不带时区标记的本地墙钟。工单页原样展示创建和更新时间。MockApi 输出浏览器本地时间。升级前在非 UTC 时区的服务器上写入的 SQLite 开发库存量值见[运维指南的数据库一节](../operations.md#数据库)。
 
 ## 端点
 
