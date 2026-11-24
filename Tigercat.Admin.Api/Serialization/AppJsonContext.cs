@@ -9,7 +9,6 @@ using Tigercat.Admin.Api.Health;
 namespace Tigercat.Admin.Api.Serialization;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(ApiContracts))]
 [JsonSerializable(typeof(RegisterRequest))]
 [JsonSerializable(typeof(LoginRequest))]
 [JsonSerializable(typeof(ChangePasswordRequest))]
@@ -226,7 +225,6 @@ namespace Tigercat.Admin.Api.Serialization;
 [JsonSerializable(typeof(ApprovalContactKeyResponse))]
 [JsonSerializable(typeof(ResolveApproversRequest))]
 [JsonSerializable(typeof(ResolveApproversResponse))]
-[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(ApiResponse<ApprovalDetailResponse>))]
 [JsonSerializable(typeof(ApiResponse<PagedResponse<ApprovalListItemResponse>>))]
 [JsonSerializable(typeof(ApiResponse<ApprovalContactsResponse>))]
