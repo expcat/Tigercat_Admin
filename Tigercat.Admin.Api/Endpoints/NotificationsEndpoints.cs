@@ -12,6 +12,10 @@ public class NotificationsEndpoints : IEndpointDefinition
 {
     private const int DefaultPageSize = 50;
     private const int MaxPageSize = 100;
+    private const int TitleMaxLength = 120;
+    private const int DescriptionMaxLength = 1000;
+    private const int LinkUrlMaxLength = 500;
+    private const int MetadataJsonMaxLength = 2000;
     internal static readonly string[] AllowedGroupKeys = ["ops", "security", "release"];
     internal static readonly string[] AllowedToastTypes = ["info", "success", "warning", "error"];
 
@@ -86,6 +90,11 @@ public class NotificationsEndpoints : IEndpointDefinition
             return CreateError("标题不能为空");
         }
 
+        if (title.Length > TitleMaxLength)
+        {
+            return CreateError($"标题长度不能超过 {TitleMaxLength}");
+        }
+
         var groupKey = TicketsEndpoints.NormalizeOptional(request.GroupKey)?.ToLowerInvariant();
         if (groupKey is null || !AllowedGroupKeys.Contains(groupKey))
         {
@@ -104,7 +113,23 @@ public class NotificationsEndpoints : IEndpointDefinition
             return CreateError("通知链接必须是站内路径");
         }
 
+        if (linkUrl is { Length: > LinkUrlMaxLength })
+        {
+            return CreateError($"通知链接长度不能超过 {LinkUrlMaxLength}");
+        }
+
         var description = TicketsEndpoints.NormalizeOptional(request.Description) ?? string.Empty;
+        if (description.Length > DescriptionMaxLength)
+        {
+            return CreateError($"描述长度不能超过 {DescriptionMaxLength}");
+        }
+
+        var metadataJson = SerializeMetadata(request.Meta);
+        if (metadataJson.Length > MetadataJsonMaxLength)
+        {
+            return CreateError($"元数据长度不能超过 {MetadataJsonMaxLength}");
+        }
+
         var now = DateTime.UtcNow;
         var entity = new AdminNotificationEntity
         {
@@ -115,7 +140,7 @@ public class NotificationsEndpoints : IEndpointDefinition
             ToastType = toastType,
             Read = false,
             LinkUrl = linkUrl,
-            MetadataJson = SerializeMetadata(request.Meta),
+            MetadataJson = metadataJson,
             CreatedAt = now
         };
 

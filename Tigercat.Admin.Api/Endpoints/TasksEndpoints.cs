@@ -187,15 +187,15 @@ public class TasksEndpoints : IEndpointDefinition
         {
             PublicId = $"task-{Guid.NewGuid():N}",
             Title = request.Title.Trim(),
-            Description = NormalizeOptional(request.Description),
-            Assignee = NormalizeOptional(request.Assignee) ?? "待分配",
-            Priority = NormalizeChoice(request.Priority, AllowedPriorities, "medium"),
-            Status = NormalizeChoice(request.Status, AllowedStatuses, "todo"),
+            Description = TicketsEndpoints.NormalizeOptional(request.Description),
+            Assignee = TicketsEndpoints.NormalizeOptional(request.Assignee) ?? "待分配",
+            Priority = TicketsEndpoints.NormalizeChoice(request.Priority, AllowedPriorities, "medium"),
+            Status = TicketsEndpoints.NormalizeChoice(request.Status, AllowedStatuses, "todo"),
             DueAt = request.DueAt?.ToUniversalTime() ?? DateTime.UtcNow.AddDays(2),
             EstimateHours = request.EstimateHours ?? 2,
             Blocked = request.Blocked ?? false,
-            BlockedReason = NormalizeOptional(request.BlockedReason),
-            CreatedBy = GetOperatorUsername(httpContext),
+            BlockedReason = TicketsEndpoints.NormalizeOptional(request.BlockedReason),
+            CreatedBy = TicketsEndpoints.GetOperatorUsername(httpContext),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -258,22 +258,22 @@ public class TasksEndpoints : IEndpointDefinition
 
         if (request.Description is not null)
         {
-            task.Description = NormalizeOptional(request.Description);
+            task.Description = TicketsEndpoints.NormalizeOptional(request.Description);
         }
 
         if (request.Assignee is not null)
         {
-            task.Assignee = NormalizeOptional(request.Assignee) ?? "待分配";
+            task.Assignee = TicketsEndpoints.NormalizeOptional(request.Assignee) ?? "待分配";
         }
 
         if (request.Priority is not null)
         {
-            task.Priority = NormalizeChoice(request.Priority, AllowedPriorities, "medium");
+            task.Priority = TicketsEndpoints.NormalizeChoice(request.Priority, AllowedPriorities, "medium");
         }
 
         if (request.Status is not null)
         {
-            ApplyStatus(task, NormalizeChoice(request.Status, AllowedStatuses, task.Status));
+            ApplyStatus(task, TicketsEndpoints.NormalizeChoice(request.Status, AllowedStatuses, task.Status));
         }
 
         if (request.DueAt.HasValue)
@@ -289,15 +289,16 @@ public class TasksEndpoints : IEndpointDefinition
         if (request.Blocked.HasValue)
         {
             task.Blocked = request.Blocked.Value;
-            if (!task.Blocked)
-            {
-                task.BlockedReason = null;
-            }
         }
 
         if (request.BlockedReason is not null)
         {
-            task.BlockedReason = NormalizeOptional(request.BlockedReason);
+            task.BlockedReason = TicketsEndpoints.NormalizeOptional(request.BlockedReason);
+        }
+
+        if (!task.Blocked)
+        {
+            task.BlockedReason = null;
         }
 
         task.UpdatedAt = DateTime.UtcNow;
@@ -325,7 +326,7 @@ public class TasksEndpoints : IEndpointDefinition
                 statusCode: 400);
         }
 
-        var completionNote = NormalizeOptional(request.CompletionNote);
+        var completionNote = TicketsEndpoints.NormalizeOptional(request.CompletionNote);
         if (completionNote is { Length: > CompletionNoteMaxLength })
         {
             return Results.Json(
@@ -366,7 +367,7 @@ public class TasksEndpoints : IEndpointDefinition
                     ["title"] = task.Title,
                     ["assignee"] = task.Assignee,
                     ["completionNote"] = task.CompletionNote,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -385,7 +386,7 @@ public class TasksEndpoints : IEndpointDefinition
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var status = NormalizeOptional(request.Status)?.ToLowerInvariant();
+        var status = TicketsEndpoints.NormalizeOptional(request.Status)?.ToLowerInvariant();
         if (status is null || !AllowedStatuses.Contains(status))
         {
             return Results.Json(
@@ -426,7 +427,7 @@ public class TasksEndpoints : IEndpointDefinition
                     ["title"] = task.Title,
                     ["fromStatus"] = previousStatus,
                     ["toStatus"] = task.Status,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -521,17 +522,6 @@ public class TasksEndpoints : IEndpointDefinition
             : null;
     }
 
-    private static string NormalizeChoice(string? value, string[] allowed, string fallback)
-    {
-        var normalized = NormalizeOptional(value)?.ToLowerInvariant();
-        return normalized is not null && allowed.Contains(normalized) ? normalized : fallback;
-    }
-
-    private static string? NormalizeOptional(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    }
-
     private static AdminTaskResponse ToResponse(AdminTaskEntity task)
     {
         return new AdminTaskResponse(
@@ -570,18 +560,10 @@ public class TasksEndpoints : IEndpointDefinition
                     ["assignee"] = task.Assignee,
                     ["blocked"] = task.Blocked,
                     ["blockedReason"] = task.BlockedReason,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
             ct);
-    }
-
-    private static string GetOperatorUsername(HttpContext httpContext)
-    {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
     }
 }

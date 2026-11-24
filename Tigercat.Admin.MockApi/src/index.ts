@@ -1738,6 +1738,85 @@ function trimDotNet(value: string): string {
   return value.replace(DOT_NET_TRIM, '');
 }
 
+// 与 System.Text.Json 默认编码器一致：非 ASCII、U+007F、控制字符、双引号、& ' + < > 和反引号写成 6 个字符的 \uXXXX，
+// \b \t \n \f \r 和反斜杠用两个字符的短转义，其余 ASCII 原样输出。按 UTF-16 码元逐个计量。
+const DOT_NET_JSON_ESCAPED = /[\u0000-\u001F\u0022\u0026\u0027\u002B\u003C\u003E\u0060\u007F-\uFFFF]/;
+const JSON_SHORT_ESCAPES = new Set(['\b', '\t', '\n', '\f', '\r', '\\']);
+
+function dotNetJsonStringLength(value: string): number {
+  let length = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    length += JSON_SHORT_ESCAPES.has(char) ? 2 : DOT_NET_JSON_ESCAPED.test(char) ? 6 : 1;
+  }
+  return length;
+}
+
+// 与 .NET 序列化通知元数据后的 JSON 长度一致，空对象是 `{}`。
+function dotNetMetadataJsonLength(meta: Record<string, string>): number {
+  const entries = Object.entries(meta);
+  if (entries.length === 0) return 2;
+  return 1 + entries.reduce(
+    (total, [key, value]) => total + 6 + dotNetJsonStringLength(key) + dotNetJsonStringLength(value),
+    0,
+  );
+}
+
+// JSON.parse 会把 "1" 这类形如数组下标的键排到其他键之前，丢掉请求里的成员顺序；
+// 请求体已通过 JSON.parse，这里按文本顺序读出 meta 对象直接成员的键名，解码后返回，重复的键每次出现都保留。
+// meta 的值不是对象时返回空数组，同层其他对象的成员不读取。
+function metaMemberNames(rawBody: string): string[] {
+  const names: string[] = [];
+  const whitespace = ' \t\n\r';
+  let depth = 0;
+  let metaDepth = 0;
+  for (let index = 0; index < rawBody.length; index += 1) {
+    const char = rawBody[index];
+    if (char === '"') {
+      let end = index + 1;
+      while (end < rawBody.length && rawBody[end] !== '"') end += rawBody[end] === '\\' ? 2 : 1;
+      let after = end + 1;
+      while (whitespace.includes(rawBody[after])) after += 1;
+      if (rawBody[after] === ':') {
+        const name = JSON.parse(rawBody.slice(index, end + 1)) as string;
+        if (depth === 1 && name === 'meta') {
+          names.length = 0;
+          let valueStart = after + 1;
+          while (whitespace.includes(rawBody[valueStart])) valueStart += 1;
+          metaDepth = rawBody[valueStart] === '{' ? depth + 1 : 0;
+        } else if (depth === metaDepth) {
+          names.push(name);
+        }
+      }
+      index = after - 1;
+    } else if (char === '{' || char === '[') {
+      depth += 1;
+    } else if (char === '}' || char === ']') {
+      if (depth === metaDepth) metaDepth = 0;
+      depth -= 1;
+    }
+  }
+  return names;
+}
+
+// 与 .NET ChatEndpoints 一致：回复回显发送内容，整条回复不超过消息列上限 2000，
+// 截断处落在代理对中间时向前退一个码元。
+const CHAT_MESSAGE_MAX_LENGTH = 2000;
+const CHAT_REPLY_PREFIX = '已收到你的消息：“';
+const CHAT_REPLY_SUFFIX = '”。这是演示客服坞，稍后会有同事跟进（ChatWindow 组件示例）。';
+const CHAT_REPLY_ECHO_MAX_LENGTH = CHAT_MESSAGE_MAX_LENGTH - CHAT_REPLY_PREFIX.length - CHAT_REPLY_SUFFIX.length;
+const CHAT_HIGH_SURROGATE_MIN = 0xd800;
+const CHAT_HIGH_SURROGATE_MAX = 0xdbff;
+
+function buildChatReply(content: string): string {
+  let echoLength = Math.min(content.length, CHAT_REPLY_ECHO_MAX_LENGTH);
+  const lastCode = content.charCodeAt(echoLength - 1);
+  if (echoLength < content.length && lastCode >= CHAT_HIGH_SURROGATE_MIN && lastCode <= CHAT_HIGH_SURROGATE_MAX) {
+    echoLength -= 1;
+  }
+  return CHAT_REPLY_PREFIX + content.slice(0, echoLength) + CHAT_REPLY_SUFFIX;
+}
+
 function parseRetentionDays(value: string): number | null {
   if (!RETENTION_DAYS_PATTERN.test(value)) return null;
   const days = Number(value);
@@ -2237,33 +2316,41 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/notifications' && method === 'POST') {
-    const title = String(body.title ?? '').trim();
+    const title = trimDotNet(String(body.title ?? ''));
     if (!title) return makeError('标题不能为空', 400);
-    const groupKey = String(body.groupKey ?? '').trim().toLowerCase();
+    if (title.length > 120) return makeError('标题长度不能超过 120', 400);
+    const groupKey = trimDotNet(String(body.groupKey ?? '')).toLowerCase();
     if (!['ops', 'security', 'release'].includes(groupKey)) {
       return makeError('无效的通知分组', 400);
     }
-    const toastType = String(body.toastType ?? '').trim().toLowerCase();
+    const toastType = trimDotNet(String(body.toastType ?? '')).toLowerCase();
     if (!['info', 'success', 'warning', 'error'].includes(toastType)) {
       return makeError('无效的通知类型', 400);
     }
-    const rawLink = body.linkUrl == null ? '' : String(body.linkUrl).trim();
+    const rawLink = body.linkUrl == null ? '' : trimDotNet(String(body.linkUrl));
     if (rawLink && !(rawLink.startsWith('/') && !rawLink.startsWith('//'))) {
       return makeError('通知链接必须是站内路径', 400);
     }
+    if (rawLink.length > 500) return makeError('通知链接长度不能超过 500', 400);
+    const description = trimDotNet(String(body.description ?? ''));
+    if (description.length > 1000) return makeError('描述长度不能超过 1000', 400);
     const now = new Date().toISOString();
-    const meta = body.meta && typeof body.meta === 'object' && !Array.isArray(body.meta)
-      ? Object.fromEntries(
-          Object.entries(body.meta as Record<string, unknown>)
-            .filter(([key, value]) => key.trim() && value != null)
-            .map(([key, value]) => [key.trim(), String(value)]),
-        )
+    const rawMeta = body.meta && typeof body.meta === 'object' && !Array.isArray(body.meta)
+      ? body.meta as Record<string, unknown>
       : {};
+    // 与 .NET 一致，分两步合并：解码后完全相同的键只保留首次出现的位置，值取末次的，JSON.parse 的结果已是末次值；
+    // 再按这个顺序去空白，后出现的值覆盖先出现的。
+    const meta = Object.fromEntries(
+      [...new Set(metaMemberNames(typeof init.body === 'string' ? init.body : ''))]
+        .filter((key) => trimDotNet(key) && rawMeta[key] != null)
+        .map((key) => [trimDotNet(key), String(rawMeta[key])]),
+    );
+    if (dotNetMetadataJsonLength(meta) > 2000) return makeError('元数据长度不能超过 2000', 400);
     const item: NotificationItem = {
       id: `notif-${Date.now().toString(36)}-${state.nextMessageSeq++}`,
       groupKey: groupKey as NotificationItem['groupKey'],
       title,
-      description: String(body.description ?? '').trim(),
+      description,
       time: now,
       createdAt: now,
       read: false,
@@ -2921,15 +3008,18 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/chat/messages' && method === 'POST') {
-    const content = String(body.content ?? '').trim();
+    const content = trimDotNet(String(body.content ?? ''));
     if (!content) return makeError('消息内容不能为空', 400);
+    if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+      return makeError(`消息内容长度不能超过 ${CHAT_MESSAGE_MAX_LENGTH}`, 400);
+    }
     const now = new Date().toISOString();
     state.chatMessages = [
       ...state.chatMessages,
       { id: nextMockId(state, 'chat'), content, direction: 'self', time: now },
       {
         id: nextMockId(state, 'chat'),
-        content: `已收到你的消息：“${content}”。这是演示客服坞，稍后会有同事跟进（ChatWindow 组件示例）。`,
+        content: buildChatReply(content),
         direction: 'other',
         time: now,
       },

@@ -11,6 +11,9 @@ namespace Tigercat.Admin.Api.Endpoints;
 public class ChatEndpoints : IEndpointDefinition
 {
     private const int MessageMaxLength = 2000;
+    private const string ReplyPrefix = "已收到你的消息：“";
+    private const string ReplySuffix = "”。这是演示客服坞，稍后会有同事跟进（ChatWindow 组件示例）。";
+    private static readonly int ReplyEchoMaxLength = MessageMaxLength - ReplyPrefix.Length - ReplySuffix.Length;
 
     public void DefineEndpoints(IEndpointRouteBuilder app)
     {
@@ -93,8 +96,18 @@ public class ChatEndpoints : IEndpointDefinition
             AppJsonContext.Default.ApiResponseChatMessageResponseArray);
     }
 
-    private static string BuildReply(string input) =>
-        $"已收到你的消息：“{input}”。这是演示客服坞，稍后会有同事跟进（ChatWindow 组件示例）。";
+    private static string BuildReply(string input)
+    {
+        var echoLength = Math.Min(input.Length, ReplyEchoMaxLength);
+
+        // 截断处落在代理对中间时向前退一个码元，避免写入半个字符。
+        if (echoLength < input.Length && char.IsHighSurrogate(input[echoLength - 1]))
+        {
+            echoLength--;
+        }
+
+        return $"{ReplyPrefix}{input[..echoLength]}{ReplySuffix}";
+    }
 
     private static ChatMessageResponse ToResponse(ChatMessageEntity message)
     {

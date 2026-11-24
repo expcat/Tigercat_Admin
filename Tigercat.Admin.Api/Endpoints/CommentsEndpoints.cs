@@ -114,7 +114,7 @@ public class CommentsEndpoints : IEndpointDefinition
             TargetId = targetId,
             Body = body,
             UserName = await TicketsEndpoints.ResolveActorNameAsync(db, httpContext, ct),
-            CreatedAt = DateTime.Now
+            CreatedAt = DateTime.UtcNow
         };
 
         db.Comments.Add(comment);

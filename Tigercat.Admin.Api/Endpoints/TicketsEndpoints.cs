@@ -121,7 +121,7 @@ public class TicketsEndpoints : IEndpointDefinition
             return validation;
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         var ticket = new TicketEntity
         {
             PublicId = "",
@@ -230,7 +230,7 @@ public class TicketsEndpoints : IEndpointDefinition
             ticket.Satisfaction = request.Satisfaction.Value;
         }
 
-        ticket.UpdatedAt = DateTime.Now;
+        ticket.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
 
         return Results.Json(
@@ -267,7 +267,7 @@ public class TicketsEndpoints : IEndpointDefinition
             return TicketNotFound();
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         ticket.Messages.Add(new TicketMessageEntity
         {
             PublicId = NextMessageId("m"),
@@ -401,12 +401,21 @@ public class TicketsEndpoints : IEndpointDefinition
             : "unknown";
     }
 
-    internal static string FormatTime(DateTime value) => value.ToString("yyyy-MM-dd HH:mm");
+    // 库内统一存 UTC，输出时换算成服务器本地时间的墙钟。SQLite 读出的时间不带 Kind，按 UTC 解释，
+    // 其余提供程序读出的时间带 Kind，按 Kind 换算。
+    internal static string FormatTime(DateTime value)
+    {
+        var utc = value.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            : value.ToUniversalTime();
+
+        return utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    }
 
     internal static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string NormalizeChoice(string? value, string[] allowed, string fallback)
+    internal static string NormalizeChoice(string? value, string[] allowed, string fallback)
     {
         var normalized = NormalizeOptional(value)?.ToLowerInvariant();
         return normalized is not null && allowed.Contains(normalized) ? normalized : fallback;
