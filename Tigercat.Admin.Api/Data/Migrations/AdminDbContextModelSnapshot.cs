@@ -228,7 +228,7 @@ namespace Tigercat.Admin.Api.Data.Migrations
 
                     b.Property<string>("UserName")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(100);
 
                     b.HasKey("Id");
 
@@ -256,7 +256,7 @@ namespace Tigercat.Admin.Api.Data.Migrations
 
                     b.Property<string>("ColumnJson")
                         .IsRequired()
-                        .HasMaxLength(500);
+                        .HasMaxLength(1945);
 
                     b.Property<string>("EditorType")
                         .IsRequired()
@@ -270,7 +270,7 @@ namespace Tigercat.Admin.Api.Data.Migrations
 
                     b.Property<string>("TagsJson")
                         .IsRequired()
-                        .HasMaxLength(1000);
+                        .HasMaxLength(2917);
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -798,7 +798,7 @@ namespace Tigercat.Admin.Api.Data.Migrations
 
                     b.Property<string>("Requester")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(100);
 
                     b.Property<double>("Satisfaction");
 

@@ -199,7 +199,8 @@ public class AdminDbContext : DbContext
             entity.HasIndex(e => new { e.Status, e.UpdatedAt });
             entity.Property(e => e.PublicId).IsRequired().HasMaxLength(32);
             entity.Property(e => e.Title).IsRequired().HasMaxLength(120);
-            entity.Property(e => e.Requester).IsRequired().HasMaxLength(80);
+            // Holds the display name, which must fit the same 100 characters as Users.DisplayName.
+            entity.Property(e => e.Requester).IsRequired().HasMaxLength(100);
             entity.Property(e => e.Category).IsRequired().HasMaxLength(40);
             entity.Property(e => e.Priority).IsRequired().HasMaxLength(20);
             entity.Property(e => e.Status).IsRequired().HasMaxLength(20);
@@ -242,7 +243,8 @@ public class AdminDbContext : DbContext
             entity.Property(e => e.TargetType).IsRequired().HasMaxLength(20);
             entity.Property(e => e.TargetId).IsRequired().HasMaxLength(64);
             entity.Property(e => e.Body).IsRequired().HasMaxLength(2000);
-            entity.Property(e => e.UserName).IsRequired().HasMaxLength(80);
+            // Holds the display name, which must fit the same 100 characters as Users.DisplayName.
+            entity.Property(e => e.UserName).IsRequired().HasMaxLength(100);
         });
 
         modelBuilder.Entity<ProjectEntity>(entity =>
@@ -315,9 +317,12 @@ public class AdminDbContext : DbContext
             entity.Property(e => e.Title).IsRequired().HasMaxLength(120);
             entity.Property(e => e.EditorType).IsRequired().HasMaxLength(20);
             entity.Property(e => e.Body).IsRequired().HasMaxLength(20000);
-            entity.Property(e => e.TagsJson).IsRequired().HasMaxLength(1000);
+            // ContentEndpoints serializes these with the default JSON encoder, which writes every
+            // non-ASCII character as \uXXXX. One item is at most 40 * 6 + 2 characters.
+            // 12 tags: 12 * 242 + 11 commas + 2 brackets = 2917. 8 column levels: 1945.
+            entity.Property(e => e.TagsJson).IsRequired().HasMaxLength(2917);
             entity.Property(e => e.Category).IsRequired().HasMaxLength(40);
-            entity.Property(e => e.ColumnJson).IsRequired().HasMaxLength(500);
+            entity.Property(e => e.ColumnJson).IsRequired().HasMaxLength(1945);
         });
 
         modelBuilder.Entity<JobEntity>(entity =>
