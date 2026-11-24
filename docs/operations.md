@@ -156,7 +156,7 @@ export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=t
 
 SQLite 与 PostgreSQL 共用一套 EF Core migrations。迁移操作不固定 SQLite 列类型，由当前 provider 映射字符串、布尔值和日期；21 个整数主键同时携带 PostgreSQL identity 策略，SQLite 仍使用自己的主键生成规则。新增迁移后必须分别用 SQLite 与 PostgreSQL 执行 `dotnet ef database update`，并重新生成 PostgreSQL 幂等 SQL，避免快照再次绑定单一 provider。`AddMenuSchema` 新增单行 `MenuSchemas` JSON 记录，InMemory 仍随进程重置。
 
-`AddMediaAnnotations` 为 `MediaResources` 增加必填 `AnnotationsJson`（默认 `[]`，最大 64000 字符），现有记录无需回填；文章附件复用 `MediaReferences`，不新增附件表。备份和恢复需同时保留数据库中的标注、引用与媒体卷。`AddCsvImportRows` 为现有 `ImportJobs` 添加 `Total`、`Processed`、`Failed`（默认 0）、`RowsJson`（默认 `[]`）、`Operator`（默认空）。旧文件名演示任务没有原 CSV，不能继续真实导入，需重新选择文件。任务行包含敏感密码哈希，按现有用户数据库的访问和备份规则保存；不要记录 CSV 请求体。验证迁移和恢复时使用临时数据库，避免改动本地开发数据。生产发布前生成并评审幂等 SQL：
+`AddMediaAnnotations` 为 `MediaResources` 增加必填 `AnnotationsJson`（默认 `[]`，最大 64000 字符），现有记录无需回填；文章附件复用 `MediaReferences`，不新增附件表。备份和恢复需同时保留数据库中的标注、引用与媒体卷。`AddCsvImportRows` 为现有 `ImportJobs` 添加 `Total`、`Processed`、`Failed`（默认 0）、`RowsJson`（默认 `[]`）、`Operator`（默认空）。旧文件名演示任务没有原 CSV，不能继续真实导入，需重新选择文件。任务行包含敏感密码哈希，按现有用户数据库的访问和备份规则保存；不要记录 CSV 请求体。`WidenArticleJsonAndActorNameColumns` 只放宽列容量：`ContentArticles.TagsJson` 从 1000 扩到 2917，`ColumnJson` 从 500 扩到 1945，`Tickets.Requester` 和 `Comments.UserName` 从 80 扩到 100，与 `Users.DisplayName` 一致，现有记录不需要回填。SQLite 不限制长度，这四列在迁移前后都是 `TEXT`，所以这条迁移用 `migrationBuilder.ActiveProvider` 判断提供程序，四条列操作只在 PostgreSQL 上执行。SQLite 上应用它只登记迁移历史，不重建表，列顺序和自增主键的计数都不变。验证迁移和恢复时使用临时数据库，避免改动本地开发数据。生产发布前生成并评审幂等 SQL：
 
 ```bash
 pnpm db:script:postgres
@@ -400,11 +400,11 @@ RateLimiter、CORS、HealthChecks、Identity **仅** `PasswordHasher<T>`、显�
 
 `AppJsonContext`（`JsonSourceGenerationOptions`：camelCase）已注册 HTTP 请求/响应包络，并在 `ConfigureHttpJsonOptions` 与 Redis Stream / 审计日志的 `JsonSerializerOptions.TypeInfoResolverChain` 里插入。端点成功/失败路径普遍写 `Results.Json(..., AppJsonContext.Default.ApiResponse…)`，而不是反射 overload。
 
-已覆盖的域（`[JsonSerializable]`，约 170 条，含 `ApiResponse<T>` / `PagedResponse<T>` 包装）：
+已覆盖的域（`[JsonSerializable]`，约 210 条，含 `ApiResponse<T>` / `PagedResponse<T>` 包装）：
 
 | 域 | 代表类型 |
 | -- | -------- |
-| 包络 | `ApiResponse<object>`、`ApiResponse<string>`、`ApiContracts` |
+| 包络 | `ApiResponse<object>`、`ApiResponse<string>` |
 | 认证 | `LoginRequest` / `LoginResponse`、`RegisterRequest`、改密、2FA、忘记密码、`UserPermissionsResponse` |
 | 用户 / 角色 | CRUD 请求、`UserItemResponse`、`RoleDetailResponse`、`PermissionInfoResponse` 及分页 |
 | 统计 / 导出行 | `StatsOverviewResponse`、`StatsTrendResponse`、`ExportUserRow`、`ExportRoleRow` |
