@@ -22,14 +22,17 @@
 | ---------- | ---- | ------------- | ------ | ----------- |
 | `GET /api/settings` | `setting:view` | 无 | 设置项数组，按 `key` 升序；读路径走 HybridCache `GetOrSet`（TTL 5 分钟），写入后失效 | - |
 | `GET /api/settings/{key}` | `setting:view` | Path：`key` | 设置项对象（与列表共用同一缓存条目） | `404` 设置项不存在 |
-| `PUT /api/settings` | `setting:edit` | Body：`settings[]` 必填，至少一项；元素为 `key`、`value`；`value` 不能为 `null` 且最长 2000 | 更新后的设置项数组，按 `key` 升序 | `400` 空数组、Key 空白、Value 为 null、Value 超长、安全策略值非法、Logo 媒体不存在或非图片；`404` Key 不存在；事件 `admin.setting.updated` |
+| `PUT /api/settings` | `setting:edit` | 请求体包含至少一项的 `settings[]`。每项的 `key` 和 `value` 均为字符串，`value` 最长 2000 | 更新后的设置项数组，按 `key` 升序 | `400` 数组缺失、空数组、元素为 null、Key 空白、Key 或 Value 类型无效或含 NUL、Value 超长、安全策略值非法、审计保留天数非法、Logo 媒体不存在或非图片。`404` Key 不存在。事件 `admin.setting.updated` |
 
 更新规则：
 
 - 仅支持更新已存在的 Key，不支持新增。
-- Key 自动去除首尾空格。
+- Key 去除首尾空白后与已有 Key 精确匹配。
 - 重复 Key 以最后一个为准。
+- Key 和 Value 不能包含 NUL 字符（U+0000）。
 - 保存 `site.logo` 时会同步媒体引用；通知中心会生成可跳转到 `/settings?key=...` 的提醒。
+
+静态 Mock 的 `PUT /api/settings` 同步 `null` 元素、Key 空白、Value 为 `null`、非字符串的 `value`、NUL 字符和审计保留天数这几条校验，Key 同样去除首尾空白后匹配已有设置项。
 
 ## 预置设置
 
@@ -45,7 +48,7 @@
 | `theme.mode` | `system` | `light` / `dark` / `system` |
 | `theme.primaryColor` | `#2563eb` | HEX 主色 |
 | `theme.compactMode` | `false` | 紧凑模式 |
-| `ops.auditRetentionDays` | `90` | 审计日志保留天数 |
+| `ops.auditRetentionDays` | `90` | 审计日志保留天数，取值须为 `1-3650` 的整数。按整数格式解析，首尾只接受 U+0009 至 U+000D 和空格，允许正号和前导零；按原字符串保存，读取时取整数 |
 | `security.permissionSeedVersion` | `2026.11.08.1` | 权限种子数据版本 |
 | `security.permissionSeedChecksum` | 自动生成 | 权限种子数据摘要 |
 
