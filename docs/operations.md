@@ -232,8 +232,8 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 
 - 当前媒体 provider 为 `Local`，`Media:LocalRoot` 必须指向持久化卷。
 - `Media:PublicBaseUrl` 可设置 API 对外域名；同源部署可留空使用相对 URL。
-- 上传会校验大小、MIME、扩展名和图片尺寸，并计算 SHA256；重复内容返回已有媒体资源。
-- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`。
+- 上传会校验大小、MIME、扩展名、文件名长度和图片尺寸，并计算 SHA256；重复内容返回已有媒体资源。
+- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，涉及 Logo 时先让设置缓存失效，失效失败则不保存本次删除。
 - `POST /api/media/orphans/cleanup` 支持预览或清理本地孤儿文件。
 - Redis Streams 用于把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知中心消息。只有确认重复或处理成功才 Ack；锁获取异常或处理失败保持 pending，处理失败会释放本次幂等锁，供回收后重试。
 - 缓存走 `ICacheService` + HybridCache：`Infrastructure:UseInMemory=true` 时只有进程内 L1；Redis 在线时 L2 复用现有 `IConnectionMultiplexer`（`IDistributedCache`）。`GET /api/settings` 用 `GetOrSet` 防 stampede；权限每次查询当前 EF 授权，不走缓存。2FA / 忘记密码验证码仍走同一 `ICacheService` 的 Get/Set/Remove。**不要**加全局 `OutputCache`：业务 GET 几乎都要登录，Stats 若缓存必须按用户/权限 `VaryBy`，Monitor snapshot 是步进演示，缓存会破坏「每次不同」。

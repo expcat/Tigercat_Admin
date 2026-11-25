@@ -30,7 +30,7 @@
 | 方法与路径 | 权限 | 参数 / 请求体 | `data` / 返回 | 错误 / 事件 |
 | ---------- | ---- | ------------- | ------------- | ----------- |
 | `GET /api/media` | `media:view` | Query：`page` 默认 `1`；`pageSize` 默认 `20`、范围 `1-100`；`keyword`；`contentType`；`sortBy=name|size|type|createdAt`；`sortOrder=asc|desc` | 分页媒体对象 | 只返回未删除资源 |
-| `POST /api/media` | `media:upload` | `multipart/form-data`：`file` 必填；`usage=logo|avatar|file` 可选，`logo`/`avatar` 仅允许图片 | 媒体对象 | `400` 非 multipart、未选文件、空文件、过大、不支持 MIME/扩展名、MIME 与扩展名不匹配、Logo/头像非图片、图片尺寸超限；`409` 文件内容已存在，返回 `{ existing }` |
+| `POST /api/media` | `media:upload` | `multipart/form-data`：`file` 必填；`usage=logo|avatar|file` 可选，`logo`/`avatar` 仅允许图片 | 媒体对象 | `400` 非 multipart、未选文件、空文件、过大、文件名超过 255、不支持 MIME/扩展名、MIME 与扩展名不匹配、Logo/头像非图片、图片尺寸超限；`409` 文件内容已存在，返回 `{ existing }` |
 | `GET /api/media/{id}` | `media:view` | Path：媒体 ID | 媒体详情 | `404` 媒体资源不存在 |
 | `PUT /api/media/{id}/annotations` | `media:upload` | Body：`{ annotations }` | 更新后的媒体详情 | `404` 不存在；`400` 非图片、形状字段无效、超过 100 个或 JSON 超过 64000 字符 |
 | `GET /api/media/{publicId}/content` | 否 | Path：`publicId` | 文件流 | `404` 媒体资源或本地文件不存在；响应含 `Cache-Control` 和 `X-Content-Type-Options: nosniff` |
@@ -38,7 +38,17 @@
 | `POST /api/media/batch-delete` | `media:delete` | Body：`ids` 必填；`force` 可选 | `{ message }` | `400` 未选择；`404` 任一 ID 不存在；`409` 任一资源被引用或存在未知引用；事件同删除 |
 | `POST /api/media/orphans/cleanup` | `media:delete` | Body：`dryRun` | `dryRun`、`matchedCount`、`deletedCount`、`items[]` | 非 dry-run 发事件 `admin.media.orphans.cleaned` |
 
-强制删除会清理已知 `site.logo`、`user.avatar` 与 `content.attachment` 引用（文章附件以此为唯一来源）；遇到未知业务引用时即使 `force=true` 也返回 `409`。
+强制删除会清理已知 `site.logo`、`user.avatar` 与 `content.attachment` 引用（文章附件以此为唯一来源）。涉及 `site.logo` 时，先让设置缓存失效，再保存 `site.logo` 清空和引用删除。缓存失效失败时请求返回 `500`，数据库引用和文件保持不变，可以重试。只清理头像或文章附件时不让设置缓存失效。遇到未知业务引用时即使 `force=true` 也返回 `409`。
+
+上传文件名以浏览器实际提交的 multipart 文件名为准，Chromium 会把文件名里的 `"`、CR、LF 分别转义成 `%22`、`%0D`、`%0A`。先去掉最后一个 `/` 或 `\` 及其之前的内容，两种分隔符在所有平台都按路径处理。剩余部分按 UTF-16 码元计长，扩展名计入，路径不计入，最长 255，超出返回 `400`「文件名长度不能超过 255」。MockApi 在去路径前按同一规则转义，再用于计长和保存。两端都不再解码，文件名里原有的字面 `%22` 保持原样，保存的 `originalFileName` 也是这一表示。
+
+图片的 `width`、`height` 由服务端读取文件头得到，读不出时为 `null`。SVG 只取根元素，根元素的本地名必须为 `svg`，可带命名空间前缀。根名区分大小写，`<SVG>` 在本版取不到尺寸。根元素之前允许 XML 空白、BOM、注释、处理指令和 DOCTYPE（含带方括号的内部子集），出现其他内容或根名不符时不取值。处理指令到第一个 `?>` 结束，数据里可以含问号和 `>`。注释到第一个 `-->` 结束，含连续 `--` 或以 `-` 结尾的非法注释也会跳过。根标签上的 `width`、`height`、`viewBox` 必须使用成对的单引号或双引号，未加引号的属性不参与取值。
+
+读取属性值时，字面 tab、CR、LF 转为空格，CRLF 记一个空格。十进制和十六进制数字字符引用会展开为对应字符，十六进制接受小写 `x` 和大写 `X`，例如 `&#32;`、`&#x20;`、`&#X20;` 都得到空格。五个预定义实体 `&lt;`、`&gt;`、`&amp;`、`&apos;`、`&quot;` 也会展开。字符引用产生的 tab、CR、LF 保留原字符。替换只扫描一次，`&#38;#32;` 的结果是字面 `&#32;`。无效的字符引用、其他实体引用和 DOCTYPE 内部子集声明的实体不展开。
+
+`width`、`height` 接受无单位或 `px` 的有限数，可带正负号、小数点和指数记法，例如 `+2e1px`、`2.75e1`。值首尾的空白忽略，数字与 `px` 之间不能有空白。`%`、`em`、`pt` 等其他单位不作为像素宽高。两个宽高转换为整数后都大于 0 时使用，否则回落到根 `viewBox`，仍不可用时为 `null`。取不到尺寸的图片仍按 MIME、扩展名和文件大小校验并保存，`width`、`height` 存为 `null`，不做限宽、限高检查。
+
+`viewBox` 按空格、制表符、回车、换行或逗号拆分并去掉空项后，必须恰有 4 项，分隔符可以混用。取后两项作为宽和高，只校验这两项是有限数，前两项不校验，例如 `a b 200 100` 读成 200×100。数值接受正负号、小数点和指数记法，`NaN`、`Infinity`、`1e400` 等非有限值不取。取到的数按 `Math.Round` 的默认中点取偶规则转成 32 位整数，例如 2.5 取 2，3.5 取 4。`viewBox` 的宽高目前不另做正数检查，有限值超出 32 位整数范围的结果也尚未统一。
 
 标注每项必需非空字符串 `id` 与 `type`。`rectangle` / `ellipse` 必需有限数字 `x`、`y`、`width`、`height`，宽高非负；`polygon` / `freehand` 必需 `points: { x, y }[]`（有限数字，至少 3 / 2 个点）。可选 `label`、`color` 必须为字符串，`data` 必须为对象。无效请求不覆盖已保存标注；.NET 与 Mock 使用相同校验。
 
