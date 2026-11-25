@@ -2720,6 +2720,11 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (file.size > 10 * 1024 * 1024) return makeError('文件大小不能超过 10485760 字节', 400);
     const usage = form?.get('usage');
     if ((usage === 'logo' || usage === 'avatar') && !file.type.startsWith('image/')) return makeError('Logo / 头像必须为图片', 400);
+    // Browsers escape quotes, CR and LF in multipart file names. The API counts that
+    // representation, so apply the same escaping before removing the path and counting.
+    const wireFileName = file.name.replace(/["\r\n]/g, (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+    const fileName = wireFileName.slice(Math.max(wireFileName.lastIndexOf('/'), wireFileName.lastIndexOf('\\')) + 1);
+    if (fileName.length > 255) return makeError('文件名长度不能超过 255', 400);
     const bytes = await file.arrayBuffer();
     const sha256Hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -2744,7 +2749,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const duplicate = state.media.find((item) => item.sha256Hash === sha256Hash);
     if (duplicate) return makeError('文件已存在，可复用已有媒体资源', 409, { existing: mediaResponse(state, duplicate) });
     const id = state.nextMediaId++;
-    const item = media(id, `demo-upload-${id}`, file.name, file.type || 'application/octet-stream', file.size, file.name.split('.').pop() ?? '', 0);
+    const item = media(id, `demo-upload-${id}`, fileName, file.type || 'application/octet-stream', file.size, fileName.split('.').pop() ?? '', 0);
     Object.assign(item, { url: dataUrl, width, height, sha256Hash, createdAt: new Date().toISOString(), uploadedBy: sessionUsername(request, init), annotations: [] });
     state.media.unshift(item);
     writeState(storageKey, state);

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using Tigercat.Admin.Api.Auth;
+using Tigercat.Admin.Api.Cache;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Data;
 using Tigercat.Admin.Api.Data.Entities;
@@ -218,6 +219,8 @@ public class MediaEndpoints : IEndpointDefinition
         item.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number &&
         value.TryGetDouble(out var number) && double.IsFinite(number);
 
+    private const int FileNameMaxLength = 255;
+
     private static async Task<IResult> UploadMedia(
         HttpRequest request,
         AdminDbContext db,
@@ -287,7 +290,8 @@ public class MediaEndpoints : IEndpointDefinition
         }
 
         var publicId = Guid.NewGuid().ToString("N");
-        var originalFileName = Path.GetFileName(file.FileName);
+        // Keep the base name on every platform. Both / and \ are path separators.
+        var originalFileName = file.FileName[(file.FileName.LastIndexOfAny(['/', '\\']) + 1)..];
         var extension = MediaFileRules.NormalizeExtension(Path.GetExtension(originalFileName));
 
         if (!MediaFileRules.IsAllowedExtension(extension, options))
@@ -302,6 +306,14 @@ public class MediaEndpoints : IEndpointDefinition
         {
             return Results.Json(
                 ApiResult.Fail<MediaItemResponse>("文件扩展名与 MIME 类型不匹配", 400),
+                AppJsonContext.Default.ApiResponseMediaItemResponse,
+                statusCode: 400);
+        }
+
+        if (originalFileName.Length > FileNameMaxLength)
+        {
+            return Results.Json(
+                ApiResult.Fail<MediaItemResponse>($"文件名长度不能超过 {FileNameMaxLength}", 400),
                 AppJsonContext.Default.ApiResponseMediaItemResponse,
                 statusCode: 400);
         }
@@ -383,6 +395,7 @@ public class MediaEndpoints : IEndpointDefinition
         bool? force,
         AdminDbContext db,
         IMediaStorageProvider storage,
+        ICacheService cache,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
         CancellationToken ct)
@@ -438,7 +451,7 @@ public class MediaEndpoints : IEndpointDefinition
                     statusCode: 409);
             }
 
-            await ClearKnownReferencesAsync(db, media.References.ToArray(), ct);
+            await ClearKnownReferencesAsync(db, media.References.ToArray(), cache, ct);
             await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, [media], media.References.Count, ct);
         }
 
@@ -455,6 +468,7 @@ public class MediaEndpoints : IEndpointDefinition
         BatchDeleteMediaRequest request,
         AdminDbContext db,
         IMediaStorageProvider storage,
+        ICacheService cache,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
         CancellationToken ct)
@@ -523,7 +537,7 @@ public class MediaEndpoints : IEndpointDefinition
                     statusCode: 409);
             }
 
-            await ClearKnownReferencesAsync(db, mediaItems.SelectMany(static media => media.References).ToArray(), ct);
+            await ClearKnownReferencesAsync(db, mediaItems.SelectMany(static media => media.References).ToArray(), cache, ct);
             await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, mediaItems, references.Length, ct);
         }
 
@@ -650,10 +664,13 @@ public class MediaEndpoints : IEndpointDefinition
     private static async Task ClearKnownReferencesAsync(
         AdminDbContext db,
         IReadOnlyCollection<MediaReferenceEntity> references,
+        ICacheService cache,
         CancellationToken ct)
     {
-        if (references.Any(static reference =>
-                string.Equals(reference.ReferenceType, MediaReferences.SiteLogoType, StringComparison.OrdinalIgnoreCase)))
+        var clearsSiteLogo = references.Any(static reference =>
+            string.Equals(reference.ReferenceType, MediaReferences.SiteLogoType, StringComparison.OrdinalIgnoreCase));
+
+        if (clearsSiteLogo)
         {
             var logoSetting = await db.SystemSettings
                 .FirstOrDefaultAsync(setting => setting.Key == MediaReferences.SiteLogoKey, ct);
@@ -683,6 +700,15 @@ public class MediaEndpoints : IEndpointDefinition
                 user.AvatarMediaId = null;
                 user.UpdatedAt = DateTime.UtcNow;
             }
+        }
+
+        // Forced deletion clears site.logo in the database. The cached settings must
+        // be dropped as well, or GET /api/settings keeps serving the deleted URL.
+        // Nothing is saved before that succeeds: when the cache cannot be reached the
+        // request fails with no change made, and a retry repeats both steps.
+        if (clearsSiteLogo)
+        {
+            await SettingsCache.InvalidateAsync(cache, ct);
         }
 
         db.MediaReferences.RemoveRange(references);

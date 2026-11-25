@@ -92,6 +92,13 @@ public static partial class MediaImageMetadata
             var marker = bytes[index + 1];
             index += 2;
 
+            // Any marker may be preceded by fill bytes, which are repeated 0xFF.
+            if (marker == 0xff)
+            {
+                index--;
+                continue;
+            }
+
             if (marker is 0xd8 or 0xd9)
             {
                 continue;
@@ -136,25 +143,27 @@ public static partial class MediaImageMetadata
         }
 
         var chunk = bytes.Slice(12, 4);
-        if (chunk.SequenceEqual("VP8 "u8) && bytes.Length >= 30)
+        if (chunk.SequenceEqual("VP8 "u8))
         {
             return new ImageDimensions(
                 BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(26, 2)) & 0x3fff,
                 BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(28, 2)) & 0x3fff);
         }
 
-        if (chunk.SequenceEqual("VP8L"u8) && bytes.Length >= 25)
+        if (chunk.SequenceEqual("VP8L"u8))
         {
             var b0 = bytes[21];
             var b1 = bytes[22];
             var b2 = bytes[23];
             var b3 = bytes[24];
+
+            // width - 1 and height - 1 are 14-bit little-endian fields.
             var width = 1 + (((b1 & 0x3f) << 8) | b0);
-            var height = 1 + ((b3 << 6) | (b2 >> 2) | ((b1 & 0xc0) << 6));
+            var height = 1 + (((b1 & 0xc0) >> 6) | (b2 << 2) | ((b3 & 0x0f) << 10));
             return new ImageDimensions(width, height);
         }
 
-        if (chunk.SequenceEqual("VP8X"u8) && bytes.Length >= 30)
+        if (chunk.SequenceEqual("VP8X"u8))
         {
             var width = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
             var height = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
@@ -169,25 +178,55 @@ public static partial class MediaImageMetadata
         var text = Encoding.UTF8.GetString(bytes);
         await Task.CompletedTask.WaitAsync(ct);
 
-        var width = TryReadSvgNumber(SvgWidthRegex().Match(text));
-        var height = TryReadSvgNumber(SvgHeightRegex().Match(text));
-        if (width is > 0 && height is > 0)
-        {
-            return new ImageDimensions(width.Value, height.Value);
-        }
-
-        var viewBox = SvgViewBoxRegex().Match(text);
-        if (!viewBox.Success)
+        // Only the root element counts, so the width, height and viewBox of inner
+        // elements and other names such as stroke-width are ignored.
+        var afterProlog = text.AsSpan(SvgPrologRegex().Match(text).Length);
+        var rootTags = SvgRootTagRegex().EnumerateMatches(afterProlog);
+        if (!rootTags.MoveNext())
         {
             return null;
         }
 
-        var parts = viewBox.Groups[1].Value
-            .Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Empty means the attribute is absent.
+        ReadOnlySpan<char> width = default;
+        ReadOnlySpan<char> height = default;
+        ReadOnlySpan<char> viewBox = default;
+        var tag = afterProlog[..rootTags.Current.Length];
+        foreach (var attribute in SvgAttributeRegex().EnumerateMatches(tag))
+        {
+            // A match is whitespace, the name, "=" and the quoted value.
+            var nameAndValue = tag.Slice(attribute.Index + 1, attribute.Length - 1);
+            var equalsIndex = nameAndValue.IndexOf('=');
+            var name = nameAndValue[..equalsIndex].TrimEnd();
+            var value = nameAndValue[(equalsIndex + 1)..].TrimStart()[1..^1];
+            if (name.Equals("width", StringComparison.OrdinalIgnoreCase))
+            {
+                width = width.IsEmpty ? value : width;
+            }
+            else if (name.Equals("height", StringComparison.OrdinalIgnoreCase))
+            {
+                height = height.IsEmpty ? value : height;
+            }
+            else if (name.Equals("viewBox", StringComparison.OrdinalIgnoreCase))
+            {
+                viewBox = viewBox.IsEmpty ? value : viewBox;
+            }
+        }
 
-        if (parts.Length == 4 &&
-            double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxWidth) &&
-            double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxHeight))
+        var widthValue = TryReadSvgNumber(NormalizeSvgAttributeValue(width));
+        var heightValue = TryReadSvgNumber(NormalizeSvgAttributeValue(height));
+        if (widthValue is > 0 && heightValue is > 0)
+        {
+            return new ImageDimensions(widthValue.Value, heightValue.Value);
+        }
+
+        // The numbers of a viewBox are separated by whitespace or commas.
+        Span<Range> parts = stackalloc Range[5];
+        viewBox = NormalizeSvgAttributeValue(viewBox);
+        if (viewBox.SplitAny(parts, [' ', '\t', '\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) == 4 &&
+            double.TryParse(viewBox[parts[2]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxWidth) &&
+            double.TryParse(viewBox[parts[3]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxHeight) &&
+            double.IsFinite(viewBoxWidth) && double.IsFinite(viewBoxHeight))
         {
             return new ImageDimensions((int)Math.Round(viewBoxWidth), (int)Math.Round(viewBoxHeight));
         }
@@ -195,26 +234,162 @@ public static partial class MediaImageMetadata
         return null;
     }
 
-    private static int? TryReadSvgNumber(Match match)
+    // XML normalizes literal whitespace and expands character references and the five
+    // predefined entities in attribute values. Each replacement is scanned only once,
+    // and a value without any is returned as it is.
+    private static ReadOnlySpan<char> NormalizeSvgAttributeValue(ReadOnlySpan<char> value)
     {
-        if (!match.Success)
+        if (value.IndexOfAny(['&', '\t', '\r', '\n']) < 0)
         {
-            return null;
+            return value;
         }
 
-        return double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            ? (int)Math.Round(value)
+        var index = 0;
+        while (index < value.Length && !IsSvgReplacement(value, index))
+        {
+            index++;
+        }
+
+        if (index == value.Length)
+        {
+            return value;
+        }
+
+        // The builder grows with the result, which is never longer than the value.
+        var normalized = new StringBuilder();
+        normalized.Append(value[..index]);
+        while (index < value.Length)
+        {
+            var current = value[index];
+            if (current == '&' && TryReadSvgReference(value, index, out var referenceLength, out var codePoint))
+            {
+                if (codePoint <= char.MaxValue)
+                {
+                    normalized.Append((char)codePoint);
+                }
+                else
+                {
+                    normalized.Append(char.ConvertFromUtf32(codePoint));
+                }
+
+                index += referenceLength;
+                continue;
+            }
+
+            if (current is '\r' or '\n')
+            {
+                normalized.Append(' ');
+                index += current == '\r' && index + 1 < value.Length && value[index + 1] == '\n' ? 2 : 1;
+            }
+            else
+            {
+                normalized.Append(current == '\t' ? ' ' : current);
+                index++;
+            }
+        }
+
+        return normalized.ToString();
+    }
+
+    // True when the character at index is literal whitespace or starts a character
+    // reference or a predefined entity, all of which the normalization replaces.
+    private static bool IsSvgReplacement(ReadOnlySpan<char> value, int index) =>
+        value[index] is '\t' or '\r' or '\n'
+        || (value[index] == '&' && TryReadSvgReference(value, index, out _, out _));
+
+    private static bool TryReadSvgReference(ReadOnlySpan<char> value, int index, out int length, out int codePoint)
+    {
+        length = 0;
+        codePoint = 0;
+        if (value[index] != '&')
+        {
+            return false;
+        }
+
+        var rest = value[index..];
+        if (rest.StartsWith("&lt;", StringComparison.Ordinal)) { length = 4; codePoint = '<'; return true; }
+        if (rest.StartsWith("&gt;", StringComparison.Ordinal)) { length = 4; codePoint = '>'; return true; }
+        if (rest.StartsWith("&amp;", StringComparison.Ordinal)) { length = 5; codePoint = '&'; return true; }
+        if (rest.StartsWith("&apos;", StringComparison.Ordinal)) { length = 6; codePoint = '\''; return true; }
+        if (rest.StartsWith("&quot;", StringComparison.Ordinal)) { length = 6; codePoint = '"'; return true; }
+
+        if (value.Length - index < 3 || value[index + 1] != '#')
+        {
+            return false;
+        }
+
+        var position = index + 2;
+        var hexadecimal = value[position] is 'x' or 'X';
+        if (hexadecimal)
+        {
+            position++;
+        }
+
+        var digitStart = position;
+        while (position < value.Length)
+        {
+            var digit = value[position];
+            var digitValue = digit is >= '0' and <= '9' ? digit - '0'
+                : digit is >= 'a' and <= 'f' ? digit - 'a' + 10
+                : digit is >= 'A' and <= 'F' ? digit - 'A' + 10
+                : -1;
+            if (digitValue < 0 || (!hexadecimal && digitValue > 9))
+            {
+                break;
+            }
+
+            // Once the value is out of range, no further multiplication is needed.
+            if (codePoint <= 0x10FFFF)
+            {
+                codePoint = codePoint * (hexadecimal ? 16 : 10) + digitValue;
+            }
+
+            position++;
+        }
+
+        if (position == digitStart || position == value.Length || value[position] != ';' ||
+            codePoint is not ('\t' or '\n' or '\r' or >= 0x20 and <= 0xD7FF or >= 0xE000 and <= 0xFFFD or >= 0x10000 and <= 0x10FFFF))
+        {
+            return false;
+        }
+
+        length = position + 1 - index;
+        return true;
+    }
+
+    // Only unitless or px lengths are pixel sizes. em, % and friends depend on context.
+    private static int? TryReadSvgNumber(ReadOnlySpan<char> value)
+    {
+        const string pixelUnit = "px";
+        var trimmed = value.Trim();
+        var number = trimmed.EndsWith(pixelUnit, StringComparison.OrdinalIgnoreCase) ? trimmed[..^pixelUnit.Length] : trimmed;
+        return double.TryParse(
+                   number,
+                   NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+                   CultureInfo.InvariantCulture,
+                   out var parsed) && double.IsFinite(parsed)
+            ? (int)Math.Round(parsed)
             : null;
     }
 
-    [GeneratedRegex("""\bwidth\s*=\s*["']([0-9.]+)""", RegexOptions.IgnoreCase)]
-    private static partial Regex SvgWidthRegex();
+    // All three expressions run without backtracking, so the time grows linearly with
+    // the file size whatever the input.
 
-    [GeneratedRegex("""\bheight\s*=\s*["']([0-9.]+)""", RegexOptions.IgnoreCase)]
-    private static partial Regex SvgHeightRegex();
+    // Whitespace, comments, processing instructions and the document type declaration
+    // may precede the root element. A processing instruction ends at its first "?>", so
+    // its data may contain "?" and ">". Quoted text inside the declaration is skipped
+    // whole, so a "]" or ">" in it does not end what encloses it.
+    [GeneratedRegex("""\A(?:[\s\uFEFF]|<!--[\s\S]*?-->|<\?(?:[^?]|\?+[^?>])*\?+>|<!DOCTYPE(?:[^>"'\[]|"[^"]*"|'[^']*'|\[(?:<!--[\s\S]*?-->|<\?(?:[^?]|\?+[^?>])*\?+>|"[^"]*"|'[^']*'|<![A-Za-z]|[^<'"'\]])*\])*>)*""", RegexOptions.NonBacktracking)]
+    private static partial Regex SvgPrologRegex();
 
-    [GeneratedRegex("""\bviewBox\s*=\s*["']([^"']+)""", RegexOptions.IgnoreCase)]
-    private static partial Regex SvgViewBoxRegex();
+    // Matches where it starts, which is right after the prolog. The local name must be
+    // exactly svg; a namespace prefix as in <svg:svg> is optional.
+    [GeneratedRegex("""\A<(?:[^\s:>/]+:)?svg(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?/?>""", RegexOptions.NonBacktracking)]
+    private static partial Regex SvgRootTagRegex();
+
+    // A match is whitespace, the name, "=" and the quoted value.
+    [GeneratedRegex("""\s[^\s=/>"']+\s*=\s*(?:"[^"]*"|'[^']*')""", RegexOptions.NonBacktracking)]
+    private static partial Regex SvgAttributeRegex();
 }
 
 public record ImageDimensions(int Width, int Height);
