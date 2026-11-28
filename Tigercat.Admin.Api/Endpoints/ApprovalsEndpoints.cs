@@ -111,21 +111,27 @@ public class ApprovalsEndpoints : IEndpointDefinition
         AdminDbContext db,
         CancellationToken ct)
     {
-        var result = store.ApplyAction(id, request, CurrentUsername(httpContext));
+        var result = await store.ApplyActionAsync(
+            id,
+            request,
+            CurrentUsername(httpContext),
+            async (ticketId, ticketStatus, token) =>
+            {
+                if (!string.IsNullOrWhiteSpace(ticketId) && !string.IsNullOrWhiteSpace(ticketStatus))
+                {
+                    var ticket = await db.Tickets.FirstOrDefaultAsync(item => item.PublicId == ticketId, token);
+                    if (ticket is not null && ApprovalStore.ShouldAdvanceTicketStatus(ticket.Status, ticketStatus))
+                    {
+                        ticket.Status = ticketStatus;
+                        ticket.UpdatedAt = DateTime.UtcNow;
+                        await db.SaveChangesAsync(token);
+                    }
+                }
+            },
+            ct);
         if (!result.Ok)
         {
             return MutationError(result);
-        }
-
-        if (!string.IsNullOrWhiteSpace(result.TicketId) && !string.IsNullOrWhiteSpace(result.TicketStatus))
-        {
-            var ticket = await db.Tickets.FirstOrDefaultAsync(item => item.PublicId == result.TicketId, ct);
-            if (ticket is not null && ApprovalStore.ShouldAdvanceTicketStatus(ticket.Status, result.TicketStatus))
-            {
-                ticket.Status = result.TicketStatus;
-                ticket.UpdatedAt = DateTime.Now;
-                await db.SaveChangesAsync(ct);
-            }
         }
 
         return Results.Json(

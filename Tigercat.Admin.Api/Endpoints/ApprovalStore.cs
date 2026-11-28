@@ -4,9 +4,7 @@ internal readonly record struct ApprovalMutation(
     bool Ok,
     int Status,
     string Message,
-    ApprovalDetailResponse? Detail,
-    string? TicketId,
-    string? TicketStatus);
+    ApprovalDetailResponse? Detail);
 
 internal sealed class ApprovalInstance
 {
@@ -28,6 +26,8 @@ internal sealed class ApprovalInstance
     public ApprovalTaskResponse[]? Tasks { get; set; }
     public ApprovalHistoryEntryResponse[]? History { get; set; }
     public string? ResumeToNodeKey { get; set; }
+    // 最近一次 direct 退回的目标节点，只在工作流运行时内部使用，不进响应。
+    public string? ReturnTargetKey { get; set; }
     public Dictionary<string, string>? FormValues { get; set; }
 }
 
@@ -49,6 +49,7 @@ internal sealed class ApprovalStore
     private const int MaxPageSize = 200;
 
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _actionGate = new(1, 1);
     private readonly List<ApprovalInstance> _items;
     private int _nextNumber = 1100;
 
@@ -163,7 +164,7 @@ internal sealed class ApprovalStore
 
         lock (_gate)
         {
-            var now = FormatTime(DateTime.Now);
+            var now = TicketsEndpoints.FormatTime(DateTime.UtcNow);
             var id = $"AP-{_nextNumber++}";
             var formValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (starterPick.Length > 0)
@@ -217,11 +218,18 @@ internal sealed class ApprovalStore
                 FormValues = formValues.Count == 0 ? null : formValues,
             };
             _items.Insert(0, instance);
-            return new ApprovalMutation(true, 201, "Success", ToDetail(instance), instance.TicketId, null);
+            return new ApprovalMutation(true, 201, "Success", ToDetail(instance));
         }
     }
 
-    public ApprovalMutation ApplyAction(string id, ApprovalActionRequest request, string username)
+    // 动作先作用在副本上，工单回写（syncTicket）成功后才替换内存实例。
+    // 回写抛出异常时副本丢弃，实例停留在动作前的状态，重试不会跳步。
+    public async Task<ApprovalMutation> ApplyActionAsync(
+        string id,
+        ApprovalActionRequest request,
+        string username,
+        Func<string?, string?, CancellationToken, Task> syncTicket,
+        CancellationToken ct)
     {
         var actionName = request.Action?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(actionName) || !AllowedActions.Contains(actionName))
@@ -237,15 +245,29 @@ internal sealed class ApprovalStore
             return Fail(400, "评论内容不能为空");
         }
 
-        lock (_gate)
+        await _actionGate.WaitAsync(ct);
+        try
         {
-            var item = Find(id);
-            if (item is null)
+            ApprovalInstance item;
+            ApprovalInstance working;
+            lock (_gate)
             {
-                return Fail(404, "审批实例不存在");
+                var found = Find(id);
+                if (found is null)
+                {
+                    return Fail(404, "审批实例不存在");
+                }
+
+                item = found;
+                working = CloneInstance(found);
             }
 
-            var runtimeAction = BuildRuntimeAction(request, actionName, comment, actor, FormatTime(DateTime.Now));
+            var runtimeAction = BuildRuntimeAction(
+                request,
+                actionName,
+                comment,
+                actor,
+                TicketsEndpoints.FormatTime(DateTime.UtcNow));
             if (actionName is "transfer" && runtimeAction.Assignee is null)
             {
                 return Fail(400, "转交对象不能为空");
@@ -261,23 +283,27 @@ internal sealed class ApprovalStore
                 return Fail(400, "请选择退回节点");
             }
 
-            var formStep = WorkflowRuntime.FindStep(item.Steps, item.CurrentStepKey)
-                ?? WorkflowRuntime.FindActive(item.Steps);
-            if (!WorkflowRuntime.TryApply(item, runtimeAction, out var error))
+            // 显式带 nodeKey 时按实际操作的节点校验表单字段，否则沿用默认游标所在的节点。
+            var cursorStep = WorkflowRuntime.FindStep(working.Steps, working.CurrentStepKey)
+                ?? WorkflowRuntime.FindActive(working.Steps);
+            var formStep = WorkflowRuntime.FindStep(working.Steps, request.NodeKey) ?? cursorStep;
+            if (!WorkflowRuntime.TryApply(working, runtimeAction, out var error))
             {
                 return Fail(400, error ?? "当前动作无法执行");
             }
 
-            ApplySubmittedFormValues(item, request.FormValues, formStep);
+            // 权限表里没有出现的路径只在选中的节点就是默认游标所在的节点、且该节点是 start 时放行。
+            var onCursor = string.Equals(formStep?.Key, cursorStep?.Key, StringComparison.Ordinal);
+            ApplySubmittedFormValues(working, request.FormValues, formStep, onCursor);
 
             var now = runtimeAction.At!;
             if (actionName is not "comment")
             {
-                RememberActor(item, actor);
+                RememberActor(working, actor);
             }
             else
             {
-                var active = WorkflowRuntime.FindActive(item.Steps) ?? WorkflowRuntime.FindStep(item.Steps, item.CurrentStepKey);
+                var active = WorkflowRuntime.FindActive(working.Steps) ?? WorkflowRuntime.FindStep(working.Steps, working.CurrentStepKey);
                 if (active is not null)
                 {
                     active.Comment = string.IsNullOrWhiteSpace(active.Comment) ? comment : $"{active.Comment}\n{comment}";
@@ -285,9 +311,20 @@ internal sealed class ApprovalStore
                 }
             }
 
-            item.UpdatedAt = now;
-            var ticketStatus = ResolveTicketStatus(item, actionName);
-            return new ApprovalMutation(true, 200, "Success", ToDetail(item), item.TicketId, ticketStatus);
+            working.UpdatedAt = now;
+            var ticketStatus = ResolveTicketStatus(working, actionName);
+            var detail = ToDetail(working);
+            await syncTicket(working.TicketId, ticketStatus, ct);
+            lock (_gate)
+            {
+                _items[_items.IndexOf(item)] = working;
+            }
+
+            return new ApprovalMutation(true, 200, "Success", detail);
+        }
+        finally
+        {
+            _actionGate.Release();
         }
     }
 
@@ -508,7 +545,9 @@ internal sealed class ApprovalStore
                 },
             ApproverPolicy = step.ApproverPolicy?.Select(CloneSource).ToArray(),
             ButtonPolicy = CloneButtonPolicy(step.ButtonPolicy),
-            FieldPermissions = step.FieldPermissions is null ? null : new Dictionary<string, string>(step.FieldPermissions),
+            FieldPermissions = step.FieldPermissions is null
+                ? null
+                : new Dictionary<string, string>(step.FieldPermissions, step.FieldPermissions.Comparer),
             Advanced = step.Advanced is null
                 ? null
                 : new ApprovalAdvancedDto
@@ -595,6 +634,33 @@ internal sealed class ApprovalStore
             TaskId = entry.TaskId,
         };
 
+    private static ApprovalInstance CloneInstance(ApprovalInstance item)
+        => new()
+        {
+            Id = item.Id,
+            Title = item.Title,
+            Category = item.Category,
+            TicketId = item.TicketId,
+            Starter = item.Starter,
+            Assignee = item.Assignee,
+            Cc = [.. item.Cc],
+            Status = item.Status,
+            CurrentStepKey = item.CurrentStepKey,
+            Reason = item.Reason,
+            Amount = item.Amount,
+            ActedBy = [.. item.ActedBy],
+            CreatedAt = item.CreatedAt,
+            UpdatedAt = item.UpdatedAt,
+            Steps = CloneSteps(item.Steps),
+            Tasks = item.Tasks?.Select(CloneTask).ToArray(),
+            History = item.History?.Select(CloneHistory).ToArray(),
+            ResumeToNodeKey = item.ResumeToNodeKey,
+            ReturnTargetKey = item.ReturnTargetKey,
+            FormValues = item.FormValues is null
+                ? null
+                : new Dictionary<string, string>(item.FormValues, StringComparer.OrdinalIgnoreCase),
+        };
+
     private static (string? Value, string? Error) NormalizeRequired(string? value, string emptyMessage, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -618,9 +684,7 @@ internal sealed class ApprovalStore
     }
 
     private static ApprovalMutation Fail(int status, string message)
-        => new(false, status, message, null, null, null);
-
-    internal static string FormatTime(DateTime value) => value.ToString("yyyy-MM-dd HH:mm");
+        => new(false, status, message, null);
 
     private static (ApprovalStepResponse[] Steps, ApprovalTaskResponse[]? Tasks, string CurrentStepKey, string Assignee) BuildCreatedFlow(
         string template,
@@ -633,12 +697,6 @@ internal sealed class ApprovalStore
     {
         if (template == "countersign")
         {
-            var actors = new[]
-            {
-                MockDirectory.ActorFromId("admin"),
-                MockDirectory.ActorFromId("demo"),
-                MockDirectory.ActorFromId("wang"),
-            };
             var names = starterPick.Length >= 2
                 ? starterPick
                 : ["admin", "demo", "wang"];
@@ -1299,14 +1357,15 @@ internal sealed class ApprovalStore
     private static void ApplySubmittedFormValues(
         ApprovalInstance item,
         Dictionary<string, string>? submitted,
-        ApprovalStepResponse? step)
+        ApprovalStepResponse? step,
+        bool onCursor)
     {
         if (submitted is null || submitted.Count == 0)
         {
             return;
         }
 
-        var initiate = string.Equals(step?.Kind, "start", StringComparison.OrdinalIgnoreCase);
+        var initiate = onCursor && string.Equals(step?.Kind, "start", StringComparison.OrdinalIgnoreCase);
         item.FormValues ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in submitted)
         {

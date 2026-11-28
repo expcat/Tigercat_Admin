@@ -60,6 +60,12 @@ internal static class WorkflowRuntime
             return false;
         }
 
+        if (node is not null && name is not "cancel" and not "comment" && ResolveStatus(node) != "active")
+        {
+            error = "节点不在进行中，无法操作";
+            return false;
+        }
+
         var usesTasks = UsesTasks(item);
         var task = node is not null && usesTasks ? CurrentTask(item, node, action) : null;
 
@@ -77,8 +83,17 @@ internal static class WorkflowRuntime
                 error = "当前用户无待办任务";
                 return false;
             }
+
+            // 依次节点里有人被前加签暂停，或还没轮到本人时，同节点的任何动作都不能执行。
+            if (task is not null && !IsTaskActionable(node, task, item.Tasks))
+            {
+                error = ErrorFor(name);
+                return false;
+            }
         }
 
+        // 动作前的游标，退回点作废后给 ParkOnReturnTarget 挑选停留位置用。
+        var cursorBefore = item.CurrentStepKey;
         var ok = name switch
         {
             "approve" => node is not null && (usesTasks
@@ -101,6 +116,11 @@ internal static class WorkflowRuntime
         }
 
         PushHistory(item, action, node?.Key, task?.Id);
+        if (name != "comment" && !TerminalInstance.Contains(item.Status ?? ""))
+        {
+            ParkOnReturnTarget(item, cursorBefore);
+        }
+
         SyncInstanceCursor(item);
         return true;
     }
@@ -241,7 +261,14 @@ internal static class WorkflowRuntime
             return true;
         }
 
-        var open = (all ?? []).Where(item => item.NodeKey == node.Key && IsOpen(item)).ToArray();
+        // 依次节点里有人被前加签暂停时，后面的任务要等暂停解除。
+        var waiting = (all ?? []).Where(item => item.NodeKey == node.Key && IsOutstanding(item)).ToArray();
+        if (waiting.Any(IsBlocked))
+        {
+            return false;
+        }
+
+        var open = waiting.Where(IsOpen).ToArray();
         var active = open.FirstOrDefault(item => item.Status == "active") ?? open.FirstOrDefault();
         return active?.Id == task.Id;
     }
@@ -488,7 +515,12 @@ internal static class WorkflowRuntime
         SyncActorStatuses(item, nodeKey);
     }
 
-    private static void CompleteNode(ApprovalInstance item, string nodeKey, WorkflowRuntimeAction action, int depth)
+    private static void CompleteNode(
+        ApprovalInstance item,
+        string nodeKey,
+        WorkflowRuntimeAction action,
+        int depth,
+        string? parkedKey = null)
     {
         if (depth > 32)
         {
@@ -501,9 +533,10 @@ internal static class WorkflowRuntime
             return;
         }
 
+        var pendingAfterAddsign = node.PendingAfterAddsign;
         MarkNode(item, nodeKey, "approved", step => step.PendingAfterAddsign = null);
 
-        if (node.PendingAfterAddsign is { Assignees.Length: > 0 } pending)
+        if (pendingAfterAddsign is { Assignees.Length: > 0 } pending)
         {
             InsertAddsignNode(
                 item,
@@ -523,7 +556,8 @@ internal static class WorkflowRuntime
             return;
         }
 
-        if (node.Temporary && node.Origin?.Type == "addsign" && node.Origin.Position == "before")
+        if (node.Temporary && node.Origin?.Type == "addsign" && node.Origin.Position == "before" &&
+            BeforeAddsignOriginWaiting(item, node.Origin.FromNodeKey, node.Origin.FromTaskId))
         {
             RestoreBeforeAddsign(item, node.Origin.FromNodeKey, node.Origin.FromTaskId);
             return;
@@ -533,19 +567,61 @@ internal static class WorkflowRuntime
         {
             var resumeKey = item.ResumeToNodeKey;
             item.ResumeToNodeKey = null;
+            item.ReturnTargetKey = null;
             EnterNode(item, resumeKey, action, depth + 1);
+            return;
+        }
+
+        // 或签清理作废了 direct 退回点时，退回目标还在等处理，流程停在它上面，不往下推进。
+        // 游标的最终位置由 TryApply 末尾的 ParkOnReturnTarget 按动作后的状态落定。
+        if (parkedKey is not null)
+        {
+            item.CurrentStepKey = parkedKey;
             return;
         }
 
         var nextKey = NextActionableKey(item, nodeKey);
         if (nextKey is null)
         {
+            // 后面没有可开启的节点，但还有能处理的待办（例如作废退回点后留下的退回待办）时先不结束：
+            // 实例保持 pending，游标放到一个能处理的节点上，等它们处理完再结束。
+            // 退回目标还在等处理时，TryApply 末尾的 ParkOnReturnTarget 会把游标改放到它的等待位置。
+            var waiting = Flatten(item.Steps).FirstOrDefault(step => HasActionableTask(item, step));
+            if (waiting is not null)
+            {
+                item.CurrentStepKey = waiting.Key;
+                return;
+            }
+
             item.Status = "approved";
             item.CurrentStepKey = nodeKey;
             return;
         }
 
         EnterNode(item, nextKey, action, depth + 1);
+    }
+
+    // 原任务仍在暂停，或原节点还没走完时，前加签通过后才回到原节点。
+    private static bool BeforeAddsignOriginWaiting(ApprovalInstance item, string? fromNodeKey, string? fromTaskId)
+    {
+        var origin = FindStep(item.Steps, fromNodeKey);
+        if (origin is null)
+        {
+            return false;
+        }
+
+        if (item.ResumeToNodeKey == fromNodeKey)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(fromTaskId))
+        {
+            return (item.Tasks ?? []).Any(task => task.Id == fromTaskId && IsBlocked(task));
+        }
+
+        var status = ResolveStatus(origin);
+        return status is "active" or "pending";
     }
 
     private static void RestoreBeforeAddsign(ApprovalInstance item, string? fromNodeKey, string? fromTaskId)
@@ -774,11 +850,14 @@ internal static class WorkflowRuntime
         if (resume == "direct")
         {
             item.ResumeToNodeKey = current.Key;
+            item.ReturnTargetKey = targetKey;
             ResetNodeForReturn(item, targetKey, "return");
+            MarkNode(item, current.Key, "pending");
         }
         else
         {
             item.ResumeToNodeKey = null;
+            item.ReturnTargetKey = null;
             for (var i = targetIndex; i <= currentIndex; i++)
             {
                 var step = flat[i];
@@ -824,11 +903,6 @@ internal static class WorkflowRuntime
         ApprovalTaskResponse task,
         WorkflowRuntimeAction action)
     {
-        if (!IsTaskActionable(node, task, item.Tasks))
-        {
-            return false;
-        }
-
         PatchTask(item, task.Id, current =>
         {
             current.Status = "approved";
@@ -838,15 +912,16 @@ internal static class WorkflowRuntime
         });
         SyncActorStatuses(item, node.Key);
         var signMode = ResolveSignMode(node);
-        var remaining = NodeTasks(item, node.Key).Where(IsOpen).ToArray();
+        var remaining = NodeTasks(item, node.Key).Where(IsOutstanding).ToArray();
         if (signMode == "orsign")
         {
-            foreach (var open in NodeTasks(item, node.Key).Where(IsOpen))
+            var parkedKey = CancelStaleBeforeAddsigns(item, node.Key);
+            foreach (var sibling in NodeTasks(item, node.Key).Where(IsOutstanding))
             {
-                open.Status = "canceled";
+                sibling.Status = "canceled";
             }
 
-            CompleteNode(item, node.Key, action, 0);
+            CompleteNode(item, node.Key, action, 0, parkedKey);
             return true;
         }
 
@@ -872,10 +947,158 @@ internal static class WorkflowRuntime
         else
         {
             MarkNode(item, node.Key, "active");
-            item.CurrentStepKey = node.Key;
+            RestoreCursorTo(item, node.Key);
         }
 
         return true;
+    }
+
+    // 把游标放回该节点。游标所在的节点还在进行中（通常是前加签节点）时不移动，
+    // 前加签人不传 nodeKey 也能找到自己的任务。
+    private static void RestoreCursorTo(ApprovalInstance item, string nodeKey)
+    {
+        var cursor = FindStep(item.Steps, item.CurrentStepKey);
+        if (cursor is null || ResolveStatus(cursor) != "active")
+        {
+            item.CurrentStepKey = nodeKey;
+        }
+    }
+
+    // 或签节点通过后，它派生的前加签全部失效：连同挂在前加签节点上的多层前加签一起取消。
+    // 被取消的节点上有 direct 退回的退回点时，退回点一并作废：退回目标还在等处理时返回它当前的等待位置，
+    // 否则返回 null，由 CompleteNode 照常推进。没有作废时也返回 null。返回的键只用来判断是否推进，
+    // 游标最终落在哪里由 TryApply 末尾的 ParkOnReturnTarget 按动作后的状态决定。
+    private static string? CancelStaleBeforeAddsigns(ApprovalInstance item, string fromNodeKey)
+    {
+        string? resumeCanceled = null;
+        foreach (var step in Flatten(item.Steps))
+        {
+            if (!IsDerivedBeforeAddsign(item, step, fromNodeKey) || ResolveStatus(step) is not ("active" or "pending"))
+            {
+                continue;
+            }
+
+            if (item.ResumeToNodeKey == step.Key)
+            {
+                resumeCanceled = step.Key;
+            }
+
+            MarkNode(item, step.Key, "canceled");
+            foreach (var task in item.Tasks ?? [])
+            {
+                if (task.NodeKey == step.Key && IsOutstanding(task))
+                {
+                    task.Status = "canceled";
+                }
+            }
+        }
+
+        if (resumeCanceled is null)
+        {
+            return null;
+        }
+
+        item.ResumeToNodeKey = null;
+
+        var parkKey = WaitingSpotKey(item, item.ReturnTargetKey, item.CurrentStepKey);
+        if (parkKey is not null)
+        {
+            // 退回目标还在等处理：停在它当前等待的位置，别的活动节点不接管游标，也不往后推进。
+            // 退回目标的记录留到它走完，期间每次动作后 ParkOnReturnTarget 都把游标放回这个位置。
+            return parkKey;
+        }
+
+        // 退回目标已经走完或本次一并取消：退回点保持关闭，退回目标的记录也清掉。
+        // 返回 null，CompleteNode 按没有退回点时的顺序推进，不会停在已取消的节点上。
+        item.ReturnTargetKey = null;
+        return null;
+    }
+
+    // 退回点作废后，退回目标还在等处理时，默认游标停在它当前等待的位置上，直到它走完。
+    // 期间对其他节点的操作照常生效，只是不接管游标。退回点还有效时（direct 退回生效期间）不做调整。
+    private static void ParkOnReturnTarget(ApprovalInstance item, string? cursorBefore)
+    {
+        if (string.IsNullOrWhiteSpace(item.ReturnTargetKey) || !string.IsNullOrWhiteSpace(item.ResumeToNodeKey))
+        {
+            return;
+        }
+
+        var parkKey = WaitingSpotKey(item, item.ReturnTargetKey, cursorBefore);
+        if (parkKey is null)
+        {
+            // 退回目标已经走完，或者上面没有待处理的待办。
+            item.ReturnTargetKey = null;
+            return;
+        }
+
+        item.CurrentStepKey = parkKey;
+    }
+
+    // 退回目标当前等待的位置，停在这里的人不带 nodeKey 就能处理待办。退回目标自己有能处理的待办时就是它本身，
+    // 否则是挂在它上面的加签节点（含多层，前加签和后加签都算）里正在进行的这样的节点：
+    // 首选键所在的节点是其中之一时保持不动，否则取扁平顺序上第一个。找不到时返回 null。
+    private static string? WaitingSpotKey(ApprovalInstance item, string? targetKey, string? preferredKey)
+    {
+        var target = FindStep(item.Steps, targetKey);
+        if (target is null || ResolveStatus(target) is not ("active" or "pending"))
+        {
+            return null;
+        }
+
+        if (IsWaitingSpot(item, target, target.Key))
+        {
+            return target.Key;
+        }
+
+        var preferred = FindStep(item.Steps, preferredKey);
+        if (preferred is not null && IsWaitingSpot(item, preferred, target.Key))
+        {
+            return preferred.Key;
+        }
+
+        return Flatten(item.Steps).FirstOrDefault(step => IsWaitingSpot(item, step, target.Key))?.Key;
+    }
+
+    // 节点在进行中，并且带有现在能处理的待办（未完成，依次节点上还要轮到本人、没有人被前加签暂停）。
+    private static bool HasActionableTask(ApprovalInstance item, ApprovalStepResponse step)
+        => ResolveStatus(step) == "active"
+           && (item.Tasks ?? []).Any(task => task.NodeKey == step.Key && IsTaskActionable(step, task, item.Tasks));
+
+    // 节点在进行中，带有能处理的待办，并且是退回目标本身，或者挂在退回目标上的加签节点。
+    private static bool IsWaitingSpot(ApprovalInstance item, ApprovalStepResponse step, string targetKey)
+        => HasActionableTask(item, step)
+           && (step.Key == targetKey || IsDerivedAddsign(item, step, targetKey, IsAddsign));
+
+    private static bool IsBeforeAddsign(ApprovalStepResponse step)
+        => step.Temporary && step.Origin?.Type == "addsign" && step.Origin.Position == "before";
+
+    private static bool IsAddsign(ApprovalStepResponse step)
+        => step.Temporary && step.Origin?.Type == "addsign";
+
+    // 前加签节点挂在 ancestorKey 上，或挂在 ancestorKey 派生的前加签节点上。沿 origin 逐层向上找，
+    // 不限层数；或签节点本身是前加签时以它为起点，不会越过它。
+    private static bool IsDerivedBeforeAddsign(ApprovalInstance item, ApprovalStepResponse step, string ancestorKey)
+        => IsDerivedAddsign(item, step, ancestorKey, IsBeforeAddsign);
+
+    // 加签节点挂在 ancestorKey 上，或挂在 ancestorKey 派生的、follow 认可的加签节点上。
+    private static bool IsDerivedAddsign(
+        ApprovalInstance item,
+        ApprovalStepResponse step,
+        string ancestorKey,
+        Func<ApprovalStepResponse, bool> follow)
+    {
+        ApprovalStepResponse? current = step;
+        while (current is not null && follow(current))
+        {
+            if (current.Origin!.FromNodeKey == ancestorKey)
+            {
+                return true;
+            }
+
+            current = FindStep(item.Steps, current.Origin.FromNodeKey);
+        }
+
+        return false;
     }
 
     private static bool ApplyApproveNode(ApprovalInstance item, ApprovalStepResponse node, WorkflowRuntimeAction action)
@@ -902,11 +1125,6 @@ internal static class WorkflowRuntime
         ApprovalTaskResponse? task,
         WorkflowRuntimeAction action)
     {
-        if (task is not null && !IsTaskActionable(node, task, item.Tasks))
-        {
-            return false;
-        }
-
         if (task is not null)
         {
             PatchTask(item, task.Id, current =>
@@ -924,7 +1142,8 @@ internal static class WorkflowRuntime
             step.Comment = string.IsNullOrWhiteSpace(action.Comment) ? "驳回" : action.Comment;
             step.Time = action.At;
             step.RollbackPoint = true;
-            if (!string.IsNullOrWhiteSpace(action.ActorId))
+            // 按人任务驳回时 step.Actor 可能就是 actors[0]，改写会把审批名单换成驳回人。
+            if (task is null && !string.IsNullOrWhiteSpace(action.ActorId))
             {
                 step.Actor ??= new ApprovalActorResponse();
                 step.Actor.Id = action.ActorId;
@@ -951,11 +1170,6 @@ internal static class WorkflowRuntime
 
         if (task is not null)
         {
-            if (!IsTaskActionable(node, task, item.Tasks))
-            {
-                return false;
-            }
-
             if (SameActor(task.Assignee.Id, assignee.Id))
             {
                 return false;
@@ -992,7 +1206,7 @@ internal static class WorkflowRuntime
                 step.Comment = string.IsNullOrWhiteSpace(action.Comment) ? $"转交给 {assignee.Name ?? assignee.Id}" : action.Comment;
                 step.Time = action.At;
             });
-            item.CurrentStepKey = node.Key;
+            RestoreCursorTo(item, node.Key);
             return true;
         }
 
@@ -1050,11 +1264,6 @@ internal static class WorkflowRuntime
 
             if (task is not null)
             {
-                if (!IsTaskActionable(node, task, item.Tasks))
-                {
-                    return false;
-                }
-
                 PatchTask(item, task.Id, current =>
                 {
                     current.Status = "approved";
@@ -1063,8 +1272,9 @@ internal static class WorkflowRuntime
                     current.ActedAt = action.At;
                 });
                 SyncActorStatuses(item, node.Key);
-                var stillOpen = NodeTasks(item, node.Key).Where(IsOpen).ToArray();
-                if (stillOpen.Length > 0)
+                // 被前加签暂停的任务还没完成，原会签节点不能结束，等它完成后由 CompleteNode 开启后加签。
+                var outstanding = NodeTasks(item, node.Key).Where(IsOutstanding).ToArray();
+                if (outstanding.Length > 0)
                 {
                     PatchStep(item, node.Key, step =>
                     {
@@ -1078,7 +1288,7 @@ internal static class WorkflowRuntime
                         };
                     });
                     MarkNode(item, node.Key, "active");
-                    item.CurrentStepKey = node.Key;
+                    RestoreCursorTo(item, node.Key);
                     return true;
                 }
 
@@ -1101,11 +1311,6 @@ internal static class WorkflowRuntime
 
         if (task is not null)
         {
-            if (!IsTaskActionable(node, task, item.Tasks))
-            {
-                return false;
-            }
-
             PatchTask(item, task.Id, current =>
             {
                 current.Status = "blocked";
@@ -1173,7 +1378,9 @@ internal static class WorkflowRuntime
             }
         }
 
-        return ActorId(current?.Actor) ?? current?.Actor?.Name ?? item.Assignee;
+        return ActorId(current?.Actor)
+            ?? ResolveActors(current).Select(ActorId).FirstOrDefault()
+            ?? item.Assignee;
     }
 
     private static ApprovalTaskResponse[] NodeTasks(ApprovalInstance item, string nodeKey)
@@ -1326,6 +1533,12 @@ internal static class WorkflowRuntime
             (SameActor(task.Assignee.Id, username) || SameActor(task.Assignee.Name, username)));
 
     internal static bool IsOpen(ApprovalTaskResponse task) => OpenTask.Contains(task.Status ?? "");
+
+    // 未结束的任务：待办、进行中，或被前加签暂停。
+    private static bool IsOutstanding(ApprovalTaskResponse task) => IsOpen(task) || IsBlocked(task);
+
+    private static bool IsBlocked(ApprovalTaskResponse task)
+        => string.Equals(task.Status, "blocked", StringComparison.OrdinalIgnoreCase);
 
     internal static string? ActorId(ApprovalActorResponse? actor)
         => string.IsNullOrWhiteSpace(actor?.Id) ? (string.IsNullOrWhiteSpace(actor?.Name) ? null : actor.Name) : actor.Id;
