@@ -385,7 +385,7 @@ public class TicketsEndpoints : IEndpointDefinition
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var username = GetOperatorUsername(httpContext);
+        var username = httpContext.GetOperatorUsername();
         var displayName = await db.Users
             .Where(u => u.Username == username)
             .Select(u => u.DisplayName)
@@ -393,23 +393,10 @@ public class TicketsEndpoints : IEndpointDefinition
         return string.IsNullOrWhiteSpace(displayName) ? username : displayName;
     }
 
-    internal static string GetOperatorUsername(HttpContext httpContext)
-    {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
-    }
-
-    // 库内统一存 UTC，输出时换算成服务器本地时间的墙钟。SQLite 读出的时间不带 Kind，按 UTC 解释，
-    // 其余提供程序读出的时间带 Kind，按 Kind 换算。
+    // 库内统一存 UTC，输出时换算成服务器本地时间的墙钟。所有提供程序读出的时间都带 Kind=Utc。
     internal static string FormatTime(DateTime value)
     {
-        var utc = value.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
-            : value.ToUniversalTime();
-
-        return utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        return value.ToUniversalTime().ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     }
 
     internal static string? NormalizeOptional(string? value) =>

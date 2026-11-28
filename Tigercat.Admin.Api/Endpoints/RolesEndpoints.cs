@@ -81,31 +81,10 @@ public class RolesEndpoints : IEndpointDefinition
         var p = Math.Max(page ?? 1, 1);
         var ps = Math.Clamp(pageSize ?? 10, 1, 100);
 
-        IQueryable<RoleEntity> query = db.Roles.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            var kw = keyword.Trim().ToLowerInvariant();
-            query = query.Where(r =>
-                r.Name.ToLower().Contains(kw) ||
-                (r.Description != null && r.Description.ToLower().Contains(kw)));
-        }
-
+        var query = FilterRoles(db.Roles.AsNoTracking(), keyword);
         var total = await query.CountAsync(ct);
 
-        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
-        IOrderedQueryable<RoleEntity> ordered = sortBy?.ToLowerInvariant() switch
-        {
-            "name" => desc
-                ? query.OrderByDescending(r => r.Name).ThenByDescending(r => r.Id)
-                : query.OrderBy(r => r.Name).ThenBy(r => r.Id),
-            "createdat" => desc
-                ? query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-                : query.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
-            _ => desc ? query.OrderByDescending(r => r.Id) : query.OrderBy(r => r.Id),
-        };
-
-        var roles = await ordered
+        var roles = await OrderRoles(query, sortBy, sortOrder)
             .AsSplitQuery()
             .Skip((int)Math.Min((long)(p - 1) * ps, int.MaxValue))
             .Take(ps)
@@ -124,6 +103,39 @@ public class RolesEndpoints : IEndpointDefinition
         return Results.Json(
             ApiResult.Ok(result),
             AppJsonContext.Default.ApiResponsePagedResponseRoleDetailResponse);
+    }
+
+    // Keyword filter shared by the list and /api/export/roles.
+    internal static IQueryable<RoleEntity> FilterRoles(IQueryable<RoleEntity> query, string? keyword)
+    {
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLowerInvariant();
+            query = query.Where(r =>
+                r.Name.ToLower().Contains(kw) ||
+                (r.Description != null && r.Description.ToLower().Contains(kw)));
+        }
+
+        return query;
+    }
+
+    // Sort order shared by the list and /api/export/roles; unknown sortBy values fall back to id.
+    internal static IOrderedQueryable<RoleEntity> OrderRoles(
+        IQueryable<RoleEntity> query,
+        string? sortBy,
+        string? sortOrder)
+    {
+        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        return sortBy?.ToLowerInvariant() switch
+        {
+            "name" => desc
+                ? query.OrderByDescending(r => r.Name).ThenByDescending(r => r.Id)
+                : query.OrderBy(r => r.Name).ThenBy(r => r.Id),
+            "createdat" => desc
+                ? query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+                : query.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            _ => desc ? query.OrderByDescending(r => r.Id) : query.OrderBy(r => r.Id),
+        };
     }
 
     // GET /api/roles/{id}

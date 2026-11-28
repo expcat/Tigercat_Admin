@@ -40,7 +40,7 @@ public class ImportJobsEndpoints : IEndpointDefinition
             {
                 PublicId = $"IMP-{Guid.NewGuid():N}"[..32], Source = request.Source!.Trim(),
                 TargetJson = "[\"users\"]", MappingsJson = "[]", Mode = "append", Conflict = "skip",
-                Operator = context.Items[AuthConstants.UsernameItemKey] as string ?? "unknown", Status = "pending", Total = rows.Count,
+                Operator = context.GetOperatorUsername(), Status = "pending", Total = rows.Count,
                 RowsJson = CsvUserImport.WriteRows(rows)
             };
             db.ImportJobs.Add(entity);

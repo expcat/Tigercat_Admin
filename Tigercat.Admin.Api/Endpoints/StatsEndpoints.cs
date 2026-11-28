@@ -10,7 +10,7 @@ namespace Tigercat.Admin.Api.Endpoints;
 public class StatsEndpoints : IEndpointDefinition
 {
     /// <summary>Default number of days for the trend query.</summary>
-    private const int DefaultTrendDays = 7;
+    internal const int DefaultTrendDays = 7;
 
     /// <summary>Maximum allowed days for the trend query.</summary>
     private const int MaxTrendDays = 90;
@@ -34,22 +34,28 @@ public class StatsEndpoints : IEndpointDefinition
         AdminDbContext db,
         CancellationToken ct)
     {
+        var data = await QueryOverviewAsync(db, ct);
+
+        return Results.Json(
+            ApiResult.Ok(data),
+            AppJsonContext.Default.ApiResponseStatsOverviewResponse);
+    }
+
+    // Shared with GET /api/export/overview, which writes the same figures to a file.
+    internal static async Task<StatsOverviewResponse> QueryOverviewAsync(AdminDbContext db, CancellationToken ct)
+    {
         var totalUsers = await db.Users.AsNoTracking().CountAsync(ct);
         var activeUsers = await db.Users.AsNoTracking().CountAsync(u => u.Status == UserStatus.Active, ct);
         var disabledUsers = totalUsers - activeUsers;
         var totalRoles = await db.Roles.AsNoTracking().CountAsync(ct);
         var totalPermissions = await db.Permissions.AsNoTracking().CountAsync(ct);
 
-        var data = new StatsOverviewResponse(
+        return new StatsOverviewResponse(
             totalUsers,
             activeUsers,
             disabledUsers,
             totalRoles,
             totalPermissions);
-
-        return Results.Json(
-            ApiResult.Ok(data),
-            AppJsonContext.Default.ApiResponseStatsOverviewResponse);
     }
 
     // GET /api/stats/trend?days=7
@@ -58,7 +64,18 @@ public class StatsEndpoints : IEndpointDefinition
         AdminDbContext db,
         CancellationToken ct)
     {
-        var d = Math.Clamp(days ?? DefaultTrendDays, 1, MaxTrendDays);
+        var points = await QueryTrendAsync(db, days ?? DefaultTrendDays, ct);
+
+        var data = new StatsTrendResponse(points);
+        return Results.Json(
+            ApiResult.Ok(data),
+            AppJsonContext.Default.ApiResponseStatsTrendResponse);
+    }
+
+    // Shared with GET /api/export/overview.
+    internal static async Task<TrendPointResponse[]> QueryTrendAsync(AdminDbContext db, int days, CancellationToken ct)
+    {
+        var d = Math.Clamp(days, 1, MaxTrendDays);
         var startDate = DateTime.UtcNow.Date.AddDays(-d + 1);
         var endDateExclusive = startDate.AddDays(d);
 
@@ -79,9 +96,6 @@ public class StatsEndpoints : IEndpointDefinition
             points[i] = new TrendPointResponse(date.ToString("yyyy-MM-dd"), count);
         }
 
-        var data = new StatsTrendResponse(points);
-        return Results.Json(
-            ApiResult.Ok(data),
-            AppJsonContext.Default.ApiResponseStatsTrendResponse);
+        return points;
     }
 }

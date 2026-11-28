@@ -1838,6 +1838,42 @@ function parseBody(value: BodyInit | null | undefined): unknown {
   }
 }
 
+// 对应 .NET 的全局规则：查询串含 U+0000 时返回 400。JSON 检查 JSON.parse 得到的值，与 .NET 检查模型绑定
+// 结果一致。multipart 表单检查 FormData 的全部条目。Mock 没有端点的参数声明，未知成员含 NUL 时比 .NET 严，
+// 差异见 docs/api.md。路径上的 %00 对应 Kestrel 的 400。
+function requestContainsNul(url: URL, path: string, init: RequestInit): Response | null {
+  if (/%00/i.test(path)
+    || [...url.searchParams].some(([key, value]) => key.includes('\u0000') || value.includes('\u0000'))
+    || (typeof init.body === 'string' && jsonContainsNul(init.body))) {
+    return makeError('请求参数不能包含 NUL 字符', 400);
+  }
+  if (init.body instanceof FormData) {
+    for (const [name, value] of init.body.entries()) {
+      const text = typeof value === 'string' ? value : value.name + value.type;
+      if (name.includes('\u0000') || text.includes('\u0000')) return makeError('请求参数不能包含 NUL 字符', 400);
+    }
+  }
+  return null;
+}
+
+// 检查解析后的值：对象的键、字符串值和数组元素。同名成员出现多次时 JSON.parse 只保留最后一个，
+// 被覆盖的前值不检查，.NET 的模型绑定同样只保留最后一个。非法 JSON 不在这里判断。
+function jsonContainsNul(text: string): boolean {
+  try {
+    return valueContainsNul(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
+function valueContainsNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\u0000');
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).some(([key, item]) => key.includes('\u0000') || valueContainsNul(item));
+  }
+  return false;
+}
+
 async function handleRequest(input: RequestInfo | URL, init: RequestInit, storageKey: string, resumeImports: () => void): Promise<Response> {
   const request = input instanceof Request ? input : null;
   const method = (init.method ?? request?.method ?? 'GET').toUpperCase();
@@ -1846,6 +1882,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   const state = readState(storageKey);
   const body = parseBody(init.body ?? null) as Record<string, unknown>;
   const path = url.pathname;
+
+  const nulError = requestContainsNul(url, path, init);
+  if (nulError) return nulError;
 
   if (path === '/api/info' && method === 'GET') {
     return makeJson({ name: 'Tigercat Admin', version: 'static-demo', description: 'Frontend static mock API' });
@@ -2249,10 +2288,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const updates = Array.isArray(body.settings) ? (body.settings as Array<{ key: string; value: string }>) : [];
     for (const update of updates) {
       if (update == null || typeof update.key !== 'string' || !trimDotNet(update.key)) return makeError('设置项 Key 不能为空', 400);
-      if (update.key.includes('\u0000')) return makeError('设置项 Key 不能包含 NUL 字符', 400);
       if (update.value == null) return makeError(`设置项 '${update.key}' 的 Value 不能为 null`, 400);
       if (typeof update.value !== 'string') return makeError(`设置项 '${update.key}' 的 Value 必须为字符串`, 400);
-      if (update.value.includes('\u0000')) return makeError(`设置项 '${update.key}' 的 Value 不能包含 NUL 字符`, 400);
       if (trimDotNet(update.key) === AUDIT_RETENTION_SETTING_KEY && parseRetentionDays(update.value) === null) {
         return makeError('审计日志保留天数需在 1-3650 之间', 400);
       }
@@ -2516,7 +2553,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/audit-logs/retention-policy' && method === 'GET') {
-    return makeJson({ retentionDays: auditRetentionDays(state), updatedAtUtc: new Date().toISOString() });
+    // 与 .NET 一致：设置项的更新时间，未更新过时取创建时间。
+    const setting = state.settings.find((item) => item.key === AUDIT_RETENTION_SETTING_KEY);
+    return makeJson({ retentionDays: auditRetentionDays(state), updatedAtUtc: setting?.updatedAt ?? setting?.createdAt ?? new Date().toISOString() });
   }
 
   if (path === '/api/audit-logs/retention-policy' && method === 'PUT') {

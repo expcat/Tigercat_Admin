@@ -111,9 +111,8 @@ public class ChatEndpoints : IEndpointDefinition
 
     private static ChatMessageResponse ToResponse(ChatMessageEntity message)
     {
-        var utc = message.CreatedAt.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(message.CreatedAt, DateTimeKind.Utc)
-            : message.CreatedAt.ToUniversalTime();
+        // 库内统一存 UTC，所有提供程序读出的时间都带 Kind=Utc。
+        var utc = message.CreatedAt.ToUniversalTime();
         return new ChatMessageResponse(
             message.PublicId,
             message.Content,

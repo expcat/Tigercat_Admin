@@ -64,49 +64,18 @@ public class UsersEndpoints : IEndpointDefinition
         var p = Math.Max(page ?? 1, 1);
         var ps = Math.Clamp(pageSize ?? 10, 1, 100);
 
-        IQueryable<UserEntity> query = db.Users.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (status.HasValue && status.Value != 0 && status.Value != 1)
         {
-            var kw = keyword.Trim().ToLowerInvariant();
-            query = query.Where(u =>
-                u.Username.ToLower().Contains(kw) ||
-                (u.DisplayName != null && u.DisplayName.ToLower().Contains(kw)));
+            return Results.Json(
+                ApiResult.Fail("Invalid 'status' query parameter value. Allowed values are 0 and 1.", 400),
+                AppJsonContext.Default.ApiResponseObject,
+                statusCode: 400);
         }
 
-        if (status.HasValue)
-        {
-            if (status.Value != 0 && status.Value != 1)
-            {
-                return Results.Json(
-                    ApiResult.Fail("Invalid 'status' query parameter value. Allowed values are 0 and 1.", 400),
-                    AppJsonContext.Default.ApiResponseObject,
-                    statusCode: 400);
-            }
-            query = query.Where(u => (int)u.Status == status.Value);
-        }
-
+        var query = FilterUsers(db.Users.AsNoTracking(), keyword, status);
         var total = await query.CountAsync(ct);
 
-        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
-        IOrderedQueryable<UserEntity> ordered = sortBy?.ToLowerInvariant() switch
-        {
-            "username" => desc
-                ? query.OrderByDescending(u => u.Username).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.Username).ThenBy(u => u.Id),
-            "displayname" => desc
-                ? query.OrderByDescending(u => u.DisplayName).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
-            "status" => desc
-                ? query.OrderByDescending(u => u.Status).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.Status).ThenBy(u => u.Id),
-            "createdat" => desc
-                ? query.OrderByDescending(u => u.CreatedAt).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
-            _ => desc ? query.OrderByDescending(u => u.Id) : query.OrderBy(u => u.Id),
-        };
-
-        var users = await ordered
+        var users = await OrderUsers(query, sortBy, sortOrder)
             .Skip((int)Math.Min((long)(p - 1) * ps, int.MaxValue))
             .Take(ps)
             .Select(u => new UserItemResponse(
@@ -125,6 +94,51 @@ public class UsersEndpoints : IEndpointDefinition
         return Results.Json(
             ApiResult.Ok(result),
             AppJsonContext.Default.ApiResponsePagedResponseUserItemResponse);
+    }
+
+    // Keyword and status filters shared by the list and /api/export/users.
+    // Callers validate the status value before calling.
+    internal static IQueryable<UserEntity> FilterUsers(IQueryable<UserEntity> query, string? keyword, int? status)
+    {
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLowerInvariant();
+            query = query.Where(u =>
+                u.Username.ToLower().Contains(kw) ||
+                (u.DisplayName != null && u.DisplayName.ToLower().Contains(kw)));
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(u => (int)u.Status == status.Value);
+        }
+
+        return query;
+    }
+
+    // Sort order shared by the list and /api/export/users; unknown sortBy values fall back to id.
+    internal static IOrderedQueryable<UserEntity> OrderUsers(
+        IQueryable<UserEntity> query,
+        string? sortBy,
+        string? sortOrder)
+    {
+        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        return sortBy?.ToLowerInvariant() switch
+        {
+            "username" => desc
+                ? query.OrderByDescending(u => u.Username).ThenByDescending(u => u.Id)
+                : query.OrderBy(u => u.Username).ThenBy(u => u.Id),
+            "displayname" => desc
+                ? query.OrderByDescending(u => u.DisplayName).ThenByDescending(u => u.Id)
+                : query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
+            "status" => desc
+                ? query.OrderByDescending(u => u.Status).ThenByDescending(u => u.Id)
+                : query.OrderBy(u => u.Status).ThenBy(u => u.Id),
+            "createdat" => desc
+                ? query.OrderByDescending(u => u.CreatedAt).ThenByDescending(u => u.Id)
+                : query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
+            _ => desc ? query.OrderByDescending(u => u.Id) : query.OrderBy(u => u.Id),
+        };
     }
 
     // GET /api/users/{id}
@@ -219,7 +233,7 @@ public class UsersEndpoints : IEndpointDefinition
                 {
                     ["targetUserId"] = user.Id,
                     ["targetUsername"] = user.Username,
-                    ["operator"] = GetOperatorUsername(httpContext),
+                    ["operator"] = httpContext.GetOperatorUsername(),
                     ["roleCount"] = request.RoleIds?.Distinct().Count() ?? 0
                 },
                 httpContext.TraceIdentifier),
@@ -328,7 +342,7 @@ public class UsersEndpoints : IEndpointDefinition
 
             if ((UserStatus)request.Status.Value == UserStatus.Disabled)
             {
-                if (string.Equals(user.Username, GetOperatorUsername(httpContext), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(user.Username, httpContext.GetOperatorUsername(), StringComparison.OrdinalIgnoreCase))
                 {
                     return Results.Json(ApiResult.Fail<UserItemResponse>("不能禁用当前登录用户", 400),
                         AppJsonContext.Default.ApiResponseUserItemResponse, statusCode: 400);
@@ -449,7 +463,7 @@ public class UsersEndpoints : IEndpointDefinition
                 {
                     ["targetUserId"] = user.Id,
                     ["targetUsername"] = user.Username,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier);
             await eventPublisher.PublishAsync(envelope, EventBusConstants.AuthStream, ct);
@@ -478,7 +492,7 @@ public class UsersEndpoints : IEndpointDefinition
                     {
                         ["targetUserId"] = user.Id,
                         ["targetUsername"] = user.Username,
-                        ["operator"] = GetOperatorUsername(httpContext),
+                        ["operator"] = httpContext.GetOperatorUsername(),
                         ["status"] = (int)user.Status,
                         ["roleCount"] = request.RoleIds?.Distinct().Count() ?? user.UserRoles.Count,
                         ["avatarMediaId"] = user.AvatarMediaId
@@ -561,7 +575,7 @@ public class UsersEndpoints : IEndpointDefinition
                 {
                     ["targetUserId"] = deletedUserId,
                     ["targetUsername"] = deletedUsername,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -658,7 +672,7 @@ public class UsersEndpoints : IEndpointDefinition
                     ["deletedCount"] = users.Count,
                     ["deletedIds"] = string.Join(",", deletedIds),
                     ["targetUsernames"] = string.Join(",", deletedUsernames),
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -766,7 +780,7 @@ public class UsersEndpoints : IEndpointDefinition
                     ["updatedCount"] = users.Count,
                     ["updatedIds"] = string.Join(",", users.Select(static user => user.Id)),
                     ["targetUsernames"] = string.Join(",", users.Select(static user => user.Username)),
-                    ["operator"] = GetOperatorUsername(httpContext),
+                    ["operator"] = httpContext.GetOperatorUsername(),
                     ["status"] = request.Status.Value
                 },
                 httpContext.TraceIdentifier),
@@ -797,13 +811,5 @@ public class UsersEndpoints : IEndpointDefinition
                 u.UpdatedAt,
                 u.UserRoles.Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
             .FirstOrDefaultAsync(ct);
-    }
-
-    private static string GetOperatorUsername(HttpContext httpContext)
-    {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
     }
 }

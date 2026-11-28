@@ -164,9 +164,6 @@ public class ApprovalsEndpoints : IEndpointDefinition
             }
         }
 
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-               operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
+        return httpContext.GetOperatorUsername();
     }
 }

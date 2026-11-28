@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
@@ -231,4 +232,14 @@ namespace Tigercat.Admin.Api.Serialization;
 [JsonSerializable(typeof(ApiResponse<ResolveApproversResponse>))]
 internal partial class AppJsonContext : JsonSerializerContext
 {
+    /// <summary>
+    /// Web-default options for payloads that are not bound to a single source-generated type
+    /// (Redis Stream envelopes, audit data). Types declared here resolve through this context first.
+    /// </summary>
+    internal static JsonSerializerOptions CreateSerializerOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
+        return options;
+    }
 }

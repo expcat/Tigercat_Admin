@@ -228,6 +228,21 @@ app.UseForwardedHeaders();
 app.UseCors();
 app.UseRateLimiter();
 app.UseMiddleware<HubAuthMiddleware>();
+
+// PostgreSQL rejects U+0000 in text values (SQLSTATE 22021), which surfaces as a 500. Refuse it here for
+// the query string of every request. Request bodies are checked by RequestNulFilter in
+// EndpointExtensions.cs, after model binding has produced the arguments the endpoint receives.
+app.Use(async (context, next) =>
+{
+    if (RequestNulCheck.ContainsNul(context.Request.Query))
+    {
+        await RequestNulCheck.Reject().ExecuteAsync(context);
+        return;
+    }
+
+    await next(context);
+});
+
 app.MapDefaultEndpoints();
 
 // Seed database with default roles, permissions, and admin user

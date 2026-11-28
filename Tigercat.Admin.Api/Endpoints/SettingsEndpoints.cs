@@ -139,15 +139,6 @@ public class SettingsEndpoints : IEndpointDefinition
                     statusCode: 400);
             }
 
-            // PostgreSQL rejects NUL in text values, so refuse it before anything is saved.
-            if (entry.Key.Contains('\0'))
-            {
-                return Results.Json(
-                    ApiResult.Fail<SettingItemResponse[]>("设置项 Key 不能包含 NUL 字符", 400),
-                    AppJsonContext.Default.ApiResponseSettingItemResponseArray,
-                    statusCode: 400);
-            }
-
             if (entry.Value is null)
             {
                 return Results.Json(
@@ -160,14 +151,6 @@ public class SettingsEndpoints : IEndpointDefinition
             {
                 return Results.Json(
                     ApiResult.Fail<SettingItemResponse[]>($"设置项 '{entry.Key}' 的 Value 长度不能超过 {MaxValueLength}", 400),
-                    AppJsonContext.Default.ApiResponseSettingItemResponseArray,
-                    statusCode: 400);
-            }
-
-            if (entry.Value.Contains('\0'))
-            {
-                return Results.Json(
-                    ApiResult.Fail<SettingItemResponse[]>($"设置项 '{entry.Key}' 的 Value 不能包含 NUL 字符", 400),
                     AppJsonContext.Default.ApiResponseSettingItemResponseArray,
                     statusCode: 400);
             }
@@ -253,7 +236,7 @@ public class SettingsEndpoints : IEndpointDefinition
                 new Dictionary<string, object?>
                 {
                     ["changedKeys"] = normalized.Select(s => s.Key).ToArray(),
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -267,13 +250,5 @@ public class SettingsEndpoints : IEndpointDefinition
         return Results.Json(
             ApiResult.Ok(updated),
             AppJsonContext.Default.ApiResponseSettingItemResponseArray);
-    }
-
-    private static string GetOperatorUsername(HttpContext httpContext)
-    {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
     }
 }

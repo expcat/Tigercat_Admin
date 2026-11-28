@@ -195,7 +195,7 @@ public class TasksEndpoints : IEndpointDefinition
             EstimateHours = request.EstimateHours ?? 2,
             Blocked = request.Blocked ?? false,
             BlockedReason = TicketsEndpoints.NormalizeOptional(request.BlockedReason),
-            CreatedBy = TicketsEndpoints.GetOperatorUsername(httpContext),
+            CreatedBy = httpContext.GetOperatorUsername(),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -367,7 +367,7 @@ public class TasksEndpoints : IEndpointDefinition
                     ["title"] = task.Title,
                     ["assignee"] = task.Assignee,
                     ["completionNote"] = task.CompletionNote,
-                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -427,7 +427,7 @@ public class TasksEndpoints : IEndpointDefinition
                     ["title"] = task.Title,
                     ["fromStatus"] = previousStatus,
                     ["toStatus"] = task.Status,
-                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -560,7 +560,7 @@ public class TasksEndpoints : IEndpointDefinition
                     ["assignee"] = task.Assignee,
                     ["blocked"] = task.Blocked,
                     ["blockedReason"] = task.BlockedReason,
-                    ["operator"] = TicketsEndpoints.GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,

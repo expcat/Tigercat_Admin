@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Tigercat.Admin.Api.Data.Entities;
 
@@ -33,6 +34,24 @@ public class AdminDbContext : DbContext
     public DbSet<ContentArticleEntity> ContentArticles => Set<ContentArticleEntity>();
     public DbSet<JobEntity> Jobs => Set<JobEntity>();
     public DbSet<ImportJobEntity> ImportJobs => Set<ImportJobEntity>();
+
+    // Values are always written as UTC. SQLite reads DateTime back with Kind=Unspecified, which
+    // serializes without a time zone marker and makes clients parse it as local time. Marking
+    // every DateTime as UTC at the provider boundary keeps the output identical on all providers.
+    // This must not add model metadata: the shared migration snapshot is provider-neutral.
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
+    }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+        value => value,
+        value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
+        value => value,
+        value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

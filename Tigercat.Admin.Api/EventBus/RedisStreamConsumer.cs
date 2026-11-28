@@ -17,7 +17,7 @@ public sealed class RedisStreamConsumer : BackgroundService
     private const int ReadBatchSize = 10;
     private const int ReadBlockMilliseconds = 1000;
     private const int PendingBatchSize = 10;
-    private static readonly JsonSerializerOptions SerializerOptions = CreateSerializerOptions();
+    private static readonly JsonSerializerOptions SerializerOptions = AppJsonContext.CreateSerializerOptions();
     private static readonly string[] StreamNames = EventBusConstants.Streams;
     private readonly IRedisClient _redis;
     private readonly IIdempotencyService _idempotency;
@@ -223,12 +223,5 @@ public sealed class RedisStreamConsumer : BackgroundService
         }
 
         return null;
-    }
-
-    private static JsonSerializerOptions CreateSerializerOptions()
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        options.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
-        return options;
     }
 }

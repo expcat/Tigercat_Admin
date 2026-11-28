@@ -8,7 +8,6 @@ using MiniExcelLibs;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Data;
-using Tigercat.Admin.Api.Data.Entities;
 using Tigercat.Admin.Api.Serialization;
 
 namespace Tigercat.Admin.Api.Endpoints;
@@ -47,9 +46,6 @@ public class ExportEndpoints : IEndpointDefinition
     private static readonly string[] ValidReportTypes = ["daily", "weekly", "monthly"];
 
     internal static readonly string[] SupportedFormats = ["csv", "json", "xlsx"];
-
-    private const int DefaultTrendDays = 7;
-    private const int MaxTrendDays = 90;
 
     /// <summary>Maximum number of rows allowed per export to prevent OOM on large tables.</summary>
     private const int MaxExportRows = 10_000;
@@ -95,48 +91,16 @@ public class ExportEndpoints : IEndpointDefinition
 
         var selectedFields = ParseFields(fields, ValidUserFields);
 
-        IQueryable<UserEntity> query = db.Users.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (status.HasValue && status.Value != 0 && status.Value != 1)
         {
-            var kw = keyword.Trim().ToLowerInvariant();
-            query = query.Where(u =>
-                u.Username.ToLower().Contains(kw) ||
-                (u.DisplayName != null && u.DisplayName.ToLower().Contains(kw)));
+            return Results.Json(
+                ApiResult.Fail<object>("Invalid 'status' query parameter value. Allowed values are 0 and 1.", 400),
+                AppJsonContext.Default.ApiResponseObject,
+                statusCode: 400);
         }
 
-        if (status.HasValue)
-        {
-            if (status.Value != 0 && status.Value != 1)
-            {
-                return Results.Json(
-                    ApiResult.Fail<object>("Invalid 'status' query parameter value. Allowed values are 0 and 1.", 400),
-                    AppJsonContext.Default.ApiResponseObject,
-                    statusCode: 400);
-            }
-
-            query = query.Where(u => (int)u.Status == status.Value);
-        }
-
-        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
-        IOrderedQueryable<UserEntity> ordered = sortBy?.ToLowerInvariant() switch
-        {
-            "username" => desc
-                ? query.OrderByDescending(u => u.Username).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.Username).ThenBy(u => u.Id),
-            "displayname" => desc
-                ? query.OrderByDescending(u => u.DisplayName).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
-            "status" => desc
-                ? query.OrderByDescending(u => u.Status).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.Status).ThenBy(u => u.Id),
-            "createdat" => desc
-                ? query.OrderByDescending(u => u.CreatedAt).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
-            _ => desc ? query.OrderByDescending(u => u.Id) : query.OrderBy(u => u.Id),
-        };
-
-        var users = await ordered
+        var query = UsersEndpoints.FilterUsers(db.Users.AsNoTracking(), keyword, status);
+        var users = await UsersEndpoints.OrderUsers(query, sortBy, sortOrder)
             .Include(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
             .Take(MaxExportRows)
@@ -173,29 +137,8 @@ public class ExportEndpoints : IEndpointDefinition
 
         var selectedFields = ParseFields(fields, ValidRoleFields);
 
-        IQueryable<RoleEntity> query = db.Roles.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            var kw = keyword.Trim().ToLowerInvariant();
-            query = query.Where(r =>
-                r.Name.ToLower().Contains(kw) ||
-                (r.Description != null && r.Description.ToLower().Contains(kw)));
-        }
-
-        var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
-        IOrderedQueryable<RoleEntity> ordered = sortBy?.ToLowerInvariant() switch
-        {
-            "name" => desc
-                ? query.OrderByDescending(r => r.Name).ThenByDescending(r => r.Id)
-                : query.OrderBy(r => r.Name).ThenBy(r => r.Id),
-            "createdat" => desc
-                ? query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-                : query.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
-            _ => desc ? query.OrderByDescending(r => r.Id) : query.OrderBy(r => r.Id),
-        };
-
-        var roles = await ordered
+        var query = RolesEndpoints.FilterRoles(db.Roles.AsNoTracking(), keyword);
+        var roles = await RolesEndpoints.OrderRoles(query, sortBy, sortOrder)
             .Include(r => r.RolePermissions)
             .ThenInclude(rp => rp.Permission)
             .Include(r => r.UserRoles)
@@ -254,37 +197,21 @@ public class ExportEndpoints : IEndpointDefinition
         }
 
         var selectedFields = ParseFields(null, ValidOverviewFields);
-        var d = Math.Clamp(days ?? DefaultTrendDays, 1, MaxTrendDays);
-
-        var totalUsers = await db.Users.CountAsync(ct);
-        var activeUsers = await db.Users.CountAsync(u => u.Status == UserStatus.Active, ct);
-        var disabledUsers = totalUsers - activeUsers;
-        var totalRoles = await db.Roles.CountAsync(ct);
-        var totalPermissions = await db.Permissions.CountAsync(ct);
-
-        var startDate = DateTime.UtcNow.Date.AddDays(-d + 1);
-        var endDateExclusive = startDate.AddDays(d);
-        var grouped = await db.Users
-            .Where(u => u.CreatedAt >= startDate && u.CreatedAt < endDateExclusive)
-            .GroupBy(u => u.CreatedAt.Date)
-            .Select(g => new { Date = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Date, x => x.Count, ct);
+        var overview = await StatsEndpoints.QueryOverviewAsync(db, ct);
+        var points = await StatsEndpoints.QueryTrendAsync(db, days ?? StatsEndpoints.DefaultTrendDays, ct);
 
         var rows = new List<ExportOverviewRow>
         {
-            new("overview", "totalUsers", "总用户数", totalUsers.ToString()),
-            new("overview", "activeUsers", "活跃用户", activeUsers.ToString()),
-            new("overview", "disabledUsers", "禁用用户", disabledUsers.ToString()),
-            new("overview", "totalRoles", "总角色数", totalRoles.ToString()),
-            new("overview", "totalPermissions", "总权限数", totalPermissions.ToString()),
+            new("overview", "totalUsers", "总用户数", overview.TotalUsers.ToString()),
+            new("overview", "activeUsers", "活跃用户", overview.ActiveUsers.ToString()),
+            new("overview", "disabledUsers", "禁用用户", overview.DisabledUsers.ToString()),
+            new("overview", "totalRoles", "总角色数", overview.TotalRoles.ToString()),
+            new("overview", "totalPermissions", "总权限数", overview.TotalPermissions.ToString()),
         };
 
-        for (var i = 0; i < d; i++)
+        foreach (var point in points)
         {
-            var date = startDate.AddDays(i);
-            grouped.TryGetValue(date, out var count);
-            var dateKey = date.ToString("yyyy-MM-dd");
-            rows.Add(new ExportOverviewRow("trend", dateKey, dateKey, count.ToString()));
+            rows.Add(new ExportOverviewRow("trend", point.Date, point.Date, point.Count.ToString()));
         }
 
         return BuildExportResult(rows, selectedFields, fmt, "overview");

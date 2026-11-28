@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
@@ -221,11 +223,20 @@ public class MediaEndpoints : IEndpointDefinition
 
     private const int FileNameMaxLength = 255;
 
+    private const string MultipartMessage = "multipart 表单无法解析";
+
+    private static IResult UploadRejected(string message) =>
+        Results.Json(
+            ApiResult.Fail<MediaItemResponse>(message, 400),
+            AppJsonContext.Default.ApiResponseMediaItemResponse,
+            statusCode: 400);
+
     private static async Task<IResult> UploadMedia(
         HttpRequest request,
         AdminDbContext db,
         IMediaStorageProvider storage,
         IOptions<MediaOptions> mediaOptions,
+        IOptions<FormOptions> formOptions,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -237,7 +248,30 @@ public class MediaEndpoints : IEndpointDefinition
                 statusCode: 400);
         }
 
-        var form = await request.ReadFormAsync(ct);
+        // Buffer the whole body before parsing it, so that parsing only reads the buffer back and a file
+        // section needs no buffer of its own. I/O failures while buffering or parsing are server faults and
+        // propagate. Only InvalidDataException is a malformed form and becomes a 400. The parser throws
+        // IOException both for a body that ends before the closing boundary and for a failed read of the
+        // buffer, and the two cannot be told apart, so it is not caught here.
+        request.EnableBuffering(formOptions.Value.MemoryBufferThreshold, formOptions.Value.BufferBodyLengthLimit);
+        await request.Body.DrainAsync(ct);
+        request.Body.Seek(0, SeekOrigin.Begin);
+
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(ct);
+        }
+        catch (InvalidDataException)
+        {
+            return UploadRejected(MultipartMessage);
+        }
+
+        if (RequestNulCheck.ContainsNul(form))
+        {
+            return UploadRejected(RequestNulCheck.Message);
+        }
+
         var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
         var usage = form.TryGetValue("usage", out var usageValue) ? usageValue.ToString() : null;
 
@@ -377,7 +411,7 @@ public class MediaEndpoints : IEndpointDefinition
             Sha256Hash = sha256Hash,
             Width = dimensions?.Width,
             Height = dimensions?.Height,
-            UploadedBy = GetOperatorUsername(httpContext),
+            UploadedBy = httpContext.GetOperatorUsername(),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -623,7 +657,7 @@ public class MediaEndpoints : IEndpointDefinition
                     {
                         ["matchedCount"] = orphans.Length,
                         ["deletedCount"] = deletedCount,
-                        ["operator"] = GetOperatorUsername(httpContext)
+                        ["operator"] = httpContext.GetOperatorUsername()
                     },
                     httpContext.TraceIdentifier),
                 EventBusConstants.AdminStream,
@@ -730,7 +764,7 @@ public class MediaEndpoints : IEndpointDefinition
                     ["mediaIds"] = mediaItems.Select(static media => media.Id).ToArray(),
                     ["fileNames"] = mediaItems.Select(static media => media.OriginalFileName).ToArray(),
                     ["referenceCount"] = referenceCount,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -754,7 +788,7 @@ public class MediaEndpoints : IEndpointDefinition
                     ["fileName"] = media.OriginalFileName,
                     ["referenceCount"] = referenceCount,
                     ["reason"] = reason,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -778,18 +812,10 @@ public class MediaEndpoints : IEndpointDefinition
                     ["fileNames"] = mediaItems.Select(static media => media.OriginalFileName).ToArray(),
                     ["referenceCount"] = referenceCount,
                     ["reason"] = reason,
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
             ct);
-    }
-
-    private static string GetOperatorUsername(HttpContext httpContext)
-    {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
     }
 }

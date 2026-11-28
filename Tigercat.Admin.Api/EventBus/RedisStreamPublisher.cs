@@ -8,7 +8,7 @@ namespace Tigercat.Admin.Api.EventBus;
 
 public sealed class RedisStreamPublisher : IEventPublisher
 {
-    private static readonly JsonSerializerOptions SerializerOptions = CreateSerializerOptions();
+    private static readonly JsonSerializerOptions SerializerOptions = AppJsonContext.CreateSerializerOptions();
     private readonly IRedisClient _redis;
     private readonly ILogger<RedisStreamPublisher> _logger;
 
@@ -42,12 +42,5 @@ public sealed class RedisStreamPublisher : IEventPublisher
         }
 
         return Task.CompletedTask;
-    }
-
-    private static JsonSerializerOptions CreateSerializerOptions()
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        options.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
-        return options;
     }
 }

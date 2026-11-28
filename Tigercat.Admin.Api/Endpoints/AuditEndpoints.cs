@@ -16,13 +16,14 @@ namespace Tigercat.Admin.Api.Endpoints;
 public class AuditEndpoints : IEndpointDefinition
 {
     private static readonly string[] AuditStreams = [EventBusConstants.AuthStream, EventBusConstants.AdminStream];
-    private static readonly JsonSerializerOptions SerializerOptions = CreateSerializerOptions();
+    private static readonly JsonSerializerOptions SerializerOptions = AppJsonContext.CreateSerializerOptions();
     private const int DefaultPageSize = 30;
     private const int MaxPageSize = 100;
     private const int MaxSearchWindow = 1000;
     private const string RetentionSettingKey = "ops.auditRetentionDays";
     private const int MinRetentionDays = 1;
     private const int MaxRetentionDays = 3650;
+    private const int DefaultRetentionDays = 90;
     private const string RetentionRangeMessage = "审计日志保留天数需在 1-3650 之间";
 
     public void DefineEndpoints(IEndpointRouteBuilder app)
@@ -151,9 +152,11 @@ public class AuditEndpoints : IEndpointDefinition
 
     private static async Task<IResult> GetRetentionPolicy(AdminDbContext db, CancellationToken ct)
     {
-        var retentionDays = await GetRetentionDaysAsync(db, ct);
+        var setting = await GetRetentionSettingAsync(db, ct);
         return Results.Json(
-            ApiResult.Ok(new AuditRetentionPolicyResponse(retentionDays, DateTime.UtcNow)),
+            ApiResult.Ok(new AuditRetentionPolicyResponse(
+                ResolveRetentionDays(setting),
+                setting?.UpdatedAt ?? setting?.CreatedAt ?? DateTime.UtcNow)),
             AppJsonContext.Default.ApiResponseAuditRetentionPolicyResponse);
     }
 
@@ -200,7 +203,7 @@ public class AuditEndpoints : IEndpointDefinition
                 new Dictionary<string, object?>
                 {
                     ["changedKeys"] = new[] { RetentionSettingKey },
-                    ["operator"] = GetOperatorUsername(httpContext)
+                    ["operator"] = httpContext.GetOperatorUsername()
                 },
                 httpContext.TraceIdentifier),
             EventBusConstants.AdminStream,
@@ -219,7 +222,7 @@ public class AuditEndpoints : IEndpointDefinition
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var retentionDays = await GetRetentionDaysAsync(db, ct);
+        var retentionDays = ResolveRetentionDays(await GetRetentionSettingAsync(db, ct));
         var cutoffUtc = DateTime.UtcNow.AddDays(-retentionDays);
         var result = TryCleanupRetention(services, cutoffUtc, request.DryRun, ct);
 
@@ -239,7 +242,7 @@ public class AuditEndpoints : IEndpointDefinition
                         ["cutoffUtc"] = cutoffUtc,
                         ["matchedCount"] = result.MatchedCount,
                         ["deletedCount"] = result.DeletedCount,
-                        ["operator"] = GetOperatorUsername(httpContext)
+                        ["operator"] = httpContext.GetOperatorUsername()
                     },
                     httpContext.TraceIdentifier),
                 EventBusConstants.AdminStream,
@@ -567,23 +570,17 @@ public class AuditEndpoints : IEndpointDefinition
             && days is >= MinRetentionDays and <= MaxRetentionDays;
     }
 
-    private static async Task<int> GetRetentionDaysAsync(AdminDbContext db, CancellationToken ct)
+    private static Task<SystemSettingEntity?> GetRetentionSettingAsync(AdminDbContext db, CancellationToken ct)
     {
-        var value = await db.SystemSettings
+        return db.SystemSettings
             .AsNoTracking()
             .Where(s => s.Key == RetentionSettingKey)
-            .Select(s => s.Value)
             .FirstOrDefaultAsync(ct);
-
-        return TryParseRetentionDays(value, out var days) ? days : 90;
     }
 
-    private static string GetOperatorUsername(HttpContext httpContext)
+    private static int ResolveRetentionDays(SystemSettingEntity? setting)
     {
-        return httpContext.Items.TryGetValue(AuthConstants.UsernameItemKey, out var operatorObj) &&
-            operatorObj is string operatorName
-            ? operatorName
-            : "unknown";
+        return TryParseRetentionDays(setting?.Value, out var days) ? days : DefaultRetentionDays;
     }
 
     private static string? FormatDataValue(object? value)
@@ -618,13 +615,6 @@ public class AuditEndpoints : IEndpointDefinition
         }
 
         return null;
-    }
-
-    private static JsonSerializerOptions CreateSerializerOptions()
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        options.TypeInfoResolverChain.Insert(0, AppJsonContext.Default);
-        return options;
     }
 }
 
