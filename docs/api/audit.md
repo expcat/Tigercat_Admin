@@ -28,7 +28,7 @@
 | `GET /api/audit-logs` | `audit:view` | Query：`page` 默认 `1`；`pageSize` 默认 `30`、范围 `1-100`；`category`、`eventType`、`actor`、`keyword`、`from`、`to` | 分页审计日志 | `503` Redis 不可用；先取最近 1000 条，再筛选、计算 total 和分页（同导出窗口） |
 | `GET /api/audit-logs/{id}` | `audit:view` | Path：`id` | 单条审计日志 | `404` 不存在；`503` Redis 不可用 |
 | `GET /api/audit-logs/export` | `audit:export` | Query：同审计列表筛选（`keyword`、`category`、`eventType`、`actor`、`from`、`to`）；`format=csv|json|xlsx` 默认 `csv`；`fields` 可选 | 文件流 `audit-logs.csv/json/xlsx`；CSV 带 UTF-8 BOM | `400` 不支持格式；`503` Redis 不可用；最多导出 1000 条 |
-| `GET /api/audit-logs/retention-policy` | `audit:view` | 无 | `retentionDays`、`updatedAtUtc` | 默认 90 天；存量值不是 `1-3650` 的整数时同样按 90 处理 |
+| `GET /api/audit-logs/retention-policy` | `audit:view` | 无 | `retentionDays`、`updatedAtUtc` | 默认 90 天；存量值不是 `1-3650` 的整数时同样按 90 处理。`updatedAtUtc` 是设置项 `ops.auditRetentionDays` 的更新时间，未更新过时为创建时间，库内没有该设置项时为当前时间。静态 Mock 同步 |
 | `PUT /api/audit-logs/retention-policy` | `setting:edit` | Body：`retentionDays`，整数，范围 `1-3650` | `retentionDays`、`updatedAtUtc` | `400` 范围非法；事件 `admin.setting.updated`。经 `PUT /api/settings` 修改 `ops.auditRetentionDays` 时按同一范围校验 |
 | `POST /api/audit-logs/retention/cleanup` | `setting:edit` | Body：`dryRun` | `dryRun`、`retentionDays`、`cutoffUtc`、`matchedCount`、`deletedCount` | `503` Redis 不可用；非 dry-run 发事件 `admin.audit.retention.cleaned` |
 

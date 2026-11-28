@@ -30,7 +30,7 @@
 | 方法与路径 | 权限 | 参数 / 请求体 | `data` / 返回 | 错误 / 事件 |
 | ---------- | ---- | ------------- | ------------- | ----------- |
 | `GET /api/media` | `media:view` | Query：`page` 默认 `1`；`pageSize` 默认 `20`、范围 `1-100`；`keyword`；`contentType`；`sortBy=name|size|type|createdAt`；`sortOrder=asc|desc` | 分页媒体对象 | 只返回未删除资源 |
-| `POST /api/media` | `media:upload` | `multipart/form-data`：`file` 必填；`usage=logo|avatar|file` 可选，`logo`/`avatar` 仅允许图片 | 媒体对象 | `400` 非 multipart、未选文件、空文件、过大、文件名超过 255、不支持 MIME/扩展名、MIME 与扩展名不匹配、Logo/头像非图片、图片尺寸超限；`409` 文件内容已存在，返回 `{ existing }` |
+| `POST /api/media` | `media:upload` | `multipart/form-data`：`file` 必填；`usage=logo|avatar|file` 可选，`logo`/`avatar` 仅允许图片 | 媒体对象 | `400` 非 multipart、表单无法解析、未选文件、空文件、过大、文件名超过 255、不支持 MIME/扩展名、MIME 与扩展名不匹配、Logo/头像非图片、图片尺寸超限；`409` 文件内容已存在，返回 `{ existing }` |
 | `GET /api/media/{id}` | `media:view` | Path：媒体 ID | 媒体详情 | `404` 媒体资源不存在 |
 | `PUT /api/media/{id}/annotations` | `media:upload` | Body：`{ annotations }` | 更新后的媒体详情 | `404` 不存在；`400` 非图片、形状字段无效、超过 100 个或 JSON 超过 64000 字符 |
 | `GET /api/media/{publicId}/content` | 否 | Path：`publicId` | 文件流 | `404` 媒体资源或本地文件不存在；响应含 `Cache-Control` 和 `X-Content-Type-Options: nosniff` |

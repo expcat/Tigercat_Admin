@@ -168,6 +168,8 @@ pnpm db:script:postgres
 
 存量值的显示时间与实际相差一个时区偏移，东八区晚 8 小时，UTC 以西的时区早相应的小时数。排序异常只出现在正偏移时区。存量记录存的是本地时间，文本比同一时刻的 UTC 大一个偏移，实际时间差小于这个偏移的存量记录和新记录会倒序。受影响的是升级前后各一个偏移之内写入的记录，东八区是 8 小时。窗口内，新工单可能排在旧工单后面，旧工单的新回复和评论可能排在旧内容前面，旧工单更新后 `updatedAt` 的显示值也可能倒退。升级后新写入的记录之间始终排序正常。重建本地开发库可恢复时间显示和排序。等窗口过去只避免之后新写入的记录再受影响，窗口内已经写入的记录与存量记录之间已经错排的顺序不会恢复，存量值的显示偏移也保留。
 
+`AdminDbContext` 在模型约定里把所有 `DateTime` 列的读出值标记为 UTC。此前 SQLite 提供程序读出的值不带 `Kind`，接口输出的时间没有时区后缀，前端按浏览器本地时间解析；PostgreSQL 和 InMemory 的输出带 `Z`，按 UTC 解析。现在三种提供程序的输出一致。用 SQLite 的本地开发环境里，按 UTC 写入的时间此前在页面上显示与实际相差一个时区偏移，东八区早 8 小时，现在显示为正确的本地时间。上面的存量限制不变：升级前按本地时间写入的值仍按 UTC 解释，不做转换。
+
 应用启动会幂等写入权限、角色、系统设置、通知和任务种子数据。非生产环境未配置初始密码时保留开发账号 `admin/admin123`；生产环境必须通过 `BootstrapAdmin:Password` 注入初始密码，否则不会创建 `admin` 账号，也不会生成可用的默认口令。已有管理员账号不因重启重置密码。
 
 ## 生产配置
@@ -402,7 +404,7 @@ RateLimiter、CORS、HealthChecks、Identity **仅** `PasswordHasher<T>`、显�
 
 ### JSON source-gen 覆盖
 
-`AppJsonContext`（`JsonSourceGenerationOptions`：camelCase）已注册 HTTP 请求/响应包络，并在 `ConfigureHttpJsonOptions` 与 Redis Stream / 审计日志的 `JsonSerializerOptions.TypeInfoResolverChain` 里插入。端点成功/失败路径普遍写 `Results.Json(..., AppJsonContext.Default.ApiResponse…)`，而不是反射 overload。
+`AppJsonContext`（`JsonSourceGenerationOptions`：camelCase）已注册 HTTP 请求/响应包络，并在 `ConfigureHttpJsonOptions` 与 Redis Stream / 审计日志的 `JsonSerializerOptions.TypeInfoResolverChain` 里插入；后两者共用 `AppJsonContext.CreateSerializerOptions()` 创建的选项。端点成功/失败路径普遍写 `Results.Json(..., AppJsonContext.Default.ApiResponse…)`，而不是反射 overload。
 
 已覆盖的域（`[JsonSerializable]`，约 210 条，含 `ApiResponse<T>` / `PagedResponse<T>` 包装）：
 
