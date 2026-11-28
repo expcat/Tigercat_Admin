@@ -10,9 +10,9 @@
 
 无 `tasks` 时写回兼容 2.4.2 **节点级**（一次同意推进当前 `kind=approve` 节点），操作人须是当前节点 `actor`；临时加签节点未设单数 `actor` 时按 `actors` 校验。有 `tasks[]` 时同意写到**当前用户任务**，会签按人累计。
 
-除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，无 `tasks` 时按上述节点处理人规则校验。指定他人 `taskId`、任务不属于当前用户或没有待办任务均返回 `400`，不会推进实例或关联工单。撤回仍只校验发起人，评论不推进流程。
+除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。`nodeKey` 是未知键或空白键时不在这一条内，按各自的节点查找规则处理。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
 
-同意 / 驳回 / 转交 / 加签 / 退回 / 撤回 / 评论 / `request_changes` 写回实例上的 `status`、`assignee`、`steps`、`tasks`、`history`。若实例带 `ticketId`，**同意 / 驳回**才会同步关联工单：通过且仍在审批中 → `accepted`（当前步为 `lead`/`start`）或 `progress`（后续步）；整单通过 → `resolved`；驳回 → `closed`。转交 / 评论 / 加签 / 退回 / 撤回不改工单状态；同步只允许前进（`open` < `accepted` < `progress` < `resolved`/`closed`），不会把已在 `progress` 的工单打回 `accepted`。工单详情自己的操作条走工单 `PUT`，完整 Viewer + 实例写回以本接口为准。
+同意 / 驳回 / 转交 / 加签 / 退回 / 撤回 / 评论 / `request_changes` 写回实例上的 `status`、`assignee`、`steps`、`tasks`、`history`。若实例带 `ticketId`，**同意 / 驳回**才会同步关联工单：通过且仍在审批中 → `accepted`（当前步为 `lead`/`start`）或 `progress`（后续步）；整单通过 → `resolved`；驳回 → `closed`。转交 / 评论 / 加签 / 退回 / 撤回不改工单状态；同步只允许前进（`open` < `accepted` < `progress` < `resolved`/`closed`），不会把已在 `progress` 的工单打回 `accepted`。工单回写失败时接口返回 `500`，实例、`history` 和 `actedBy` 保持动作前的状态，用同一动作重试即可。工单详情自己的操作条走工单 `PUT`，完整 Viewer + 实例写回以本接口为准。
 
 ## 对象
 
@@ -25,13 +25,15 @@
 | `category` | string | `工单`、`请假`、`报销` 等，最长 40 |
 | `ticketId` | string? | 可选关联工单号 |
 | `starter` | string | 发起人用户名 |
-| `assignee` | string | 当前处理人用户名（有 `tasks` 时取第一个未完成任务的人） |
+| `assignee` | string | 当前处理人用户名。有 `tasks` 时取第一个 `pending` / `active` 任务的人；无 `tasks` 时取当前节点的 `actor`，只有 `actors` 时取第一人 |
 | `cc` | string[] | 抄送用户名 |
 | `status` | string | `pending`、`approved`、`rejected`、`canceled` |
 | `currentStepKey` | string? | 当前步骤 key |
 | `currentStepTitle` | string? | 当前步骤标题 |
-| `createdAt` | string | 展示时间 `yyyy-MM-dd HH:mm` |
-| `updatedAt` | string | 展示时间 `yyyy-MM-dd HH:mm` |
+| `createdAt` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
+| `updatedAt` | string | 展示时间 `yyyy-MM-dd HH:mm`，服务器本地时间 |
+
+`createdAt`、`updatedAt`，以及动作写入的 `history[].at`、`steps[].time`、`tasks[].actedAt`，都是不带时区标记的服务器本地时间。MockApi 输出浏览器本地时间。关联工单的 `updatedAt` 按 UTC 保存，输出时换算成服务器本地时间，见[工单专题](tickets.md)。
 
 `ApprovalDetail` 在列表字段之外还包括：
 
@@ -44,7 +46,7 @@
 | `actedBy` | string[] | 已操作过的用户名（进入已办） |
 | `tasks` | array? | 按人任务。有此数组时会签进度以任务为准 |
 | `history` | array? | 动作历史 `{ at, actorId, action, comment?, nodeKey?, taskId? }` |
-| `resumeToNodeKey` | string? | `direct` 退回后，目标完成时跳回的节点 |
+| `resumeToNodeKey` | string? | `direct` 退回后，目标完成时跳回的节点；退回点被取消时清空，之后 `currentStepKey` 落到哪里见下面「退回点作废后的游标」 |
 | `returnTargets` | array? | 当前可退回节点（`start` + 路径上已通过的 `approve`，排除进行中的临时加签） |
 | `formValues` | object? | 详情 SchemaForm 模型（`title` / `category` / `reason` / `amount` 等） |
 
@@ -71,7 +73,7 @@
 | `POST /api/approvals/resolve` | 登录 | Body：`source` 或 `sources`（`ApproverSource`）；可选 `starter`、`formValues`、`starterPick` | `{ actors: [{ id, name }] }` | — |
 | `GET /api/approvals/{id}` | 登录 | Path：审批单号 | 详情（含 `steps` / `tasks` / `history` / `returnTargets`） | `404` 实例不存在 |
 | `POST /api/approvals` | 登录 | Body：`title` 必填；`category`、`reason`、`amount`、`ticketId`、`assignee`、`cc` 可选；`useTasks` 可选（按人任务）；`template` 可选 `ticket`（默认）/ `countersign` / `sources`；`starterPick` 可选（自选审批人 / 会签名单） | 创建后的详情 | `400` 标题为空或过长；`201` 成功 |
-| `POST /api/approvals/{id}/actions` | 登录 | Body：见下表 | 写回后的详情 | `400` 动作非法、已结束、缺必填字段、当前用户无待办任务；`404` 实例不存在 |
+| `POST /api/approvals/{id}/actions` | 登录 | Body：见下表 | 写回后的详情 | `400` 动作非法、已结束、缺必填字段、当前用户无待办任务、`nodeKey` 指向的节点不在进行中；`404` 实例不存在 |
 
 动作请求体：
 
@@ -81,12 +83,12 @@
 | `comment` | 意见；`comment` 动作必填 |
 | `transferTo` / `assignee` | 转交目标 |
 | `addsignTo` / `assignees` | 加签对象（不可含当前操作人） |
-| `position` | 加签 `before` \| `after`（默认 `before`）。或签节点禁用后加签；会签仅最后未批者可后加签 |
+| `position` | 加签 `before` \| `after`（默认 `before`）。API 接受后加签的条件见下表 `addsign` `after`。审批详情页的按钮另有限制：或签节点只给前加签；带 `tasks` 的会签节点上只剩本人一个未处理任务（`pending` 或 `active`）时才给后加签（`approvalAddsignPositions`） |
 | `signMode` | 加签人数 ≥ 2 时的 `countersign` / `orsign` / `sequential` |
 | `targetNodeKey` | 退回目标；`return` 必填 |
 | `resume` | `resequence`（默认，从目标重走）/ `direct`（目标完成后直达退回点） |
 | `taskId` / `nodeKey` | 可选，定位当前任务 |
-| `formValues` | 可选。只接受当前节点 `fieldPermissions=editable` 的路径（金额仅财务节点） |
+| `formValues` | 可选。只接受 `fieldPermissions=editable` 的路径（金额仅财务节点），其余路径不写入，实例保留现有值。权限表取自动作实际操作的节点：带 `nodeKey` 时取该节点的，省略 `nodeKey` 时取默认游标 `currentStepKey` 所在节点的。权限表里没有出现的路径，只在默认游标停在 `start`、且没有用 `nodeKey` 选中别的节点时放行 |
 
 语义：
 
@@ -95,12 +97,28 @@
 | `approve` | 当前任务通过；会签累计；或签关闭兄弟；依次唤醒下一个；节点全过才往下 |
 | `reject` | 当前任务拒绝，**实例 `rejected`**（会签一人拒即整单失败） |
 | `transfer` | 当前任务换人，**不推进节点** |
-| `addsign` `before` | 当前任务 `blocked`，前方插入临时审批节点；临时节点通过后恢复 |
-| `addsign` `after` | 当前任务视为通过；节点完成后插入临时节点（会签未齐则挂 `pendingAfterAddsign`） |
-| `return` | cursor 跳到已通过节点 / 发起；活实例 |
+| `addsign` `before` | 当前任务 `blocked`，前方插入临时审批节点。依次节点在前加签解除前，同节点其他人不可操作；会签节点在被暂停的任务解除前不会完成。前加签进行中时 `currentStepKey` 停在临时节点，其他人同意或转交原节点的任务都不移动它。临时节点通过后，原任务仍暂停或原节点未走完时回到原节点；原节点被或签通过时，由它派生的前加签（含挂在前加签节点上的多层前加签）及其待办全部取消。被取消的节点是 `direct` 退回的退回点时，`resumeToNodeKey` 一并清空，`currentStepKey` 按下面「退回点作废后的游标」落位 |
+| `addsign` `after` | 当前任务记为通过（`action=addsign`）。会签节点对持有待办的人都接受：原节点还有任务未完成时挂 `pendingAfterAddsign`，有人被前加签暂停时同样等它完成，原节点走完才插入临时节点；原节点就此走完时立即插入。或签节点上未取消的任务不少于两个（无 `tasks` 时审批人不少于两个）时返回 `400`，提示「加签对象不能为空」 |
+| `return` | cursor 跳到已通过节点 / 发起；活实例。`direct` 退回时退回点置 `pending` 并记入 `resumeToNodeKey`，目标完成后跳回退回点 |
 | `request_changes` | `return` 到 `start` + `direct` |
 | `cancel` / `withdraw` | 发起人结束本实例为 `canceled` |
 | `comment` | 只追加 `history`（及当前步意见），不推进 |
+
+退回点作废后的游标。`direct` 退回（含 `request_changes`）记下退回点 R（发起退回的节点，写入 `resumeToNodeKey`）和退回目标 T（这次退回要重走的节点）。或签节点 X 被同意时，挂在 X 上的前加签和挂在它们上面的多层前加签全部取消。R 是其中之一时退回点作废，`resumeToNodeKey` 清空，`currentStepKey` 按下表落位。R 不在其中时退回点保留，其余行为不变。
+
+| T 的状态 | T 的等待位置 | 动作前 `currentStepKey` | 动作后 `currentStepKey` | `resumeToNodeKey` |
+| --- | --- | --- | --- | --- |
+| `active` | T 自己，可以另有加签节点 | 任意 | T | 空 |
+| `active` 或 `pending` | 只有挂在 T 上的加签节点，一个或多个 | 其中之一 | 不动 | 空 |
+| `active` 或 `pending` | 同上 | 不在其中 | `steps` 展开后的顺序上第一个等待位置 | 空 |
+| `approved` 或已取消（含本次随 X 一起取消），或 T 上没有等待位置 | 无 | 任意 | 按 `approve` 的原顺序推进。X 上暂存的后加签先开启；X 是前加签，并且原任务仍暂停或原节点未走完时回原节点；否则开启下一个节点，没有可开启的节点、也没有能处理的待办时实例结束 | 空 |
+| 任意 | 任意 | 任意 | R 不是本次被取消的前加签，不作废 | 保留 |
+
+等待位置是 `active` 的节点，带有能处理的待办，也就是未完成的 `pending` 或 `active` 待办。会签和或签节点上有人被前加签暂停，不影响其他人的待办。依次节点上还要轮到本人，并且同节点没有人被前加签暂停。挂在 T 上的加签节点含多层，前加签、后加签都算。「任意」包括 T、X、另一个活动节点和不在进行中的节点，落点相同。被取消的节点保持 `canceled`，未完成的待办（`pending`、`active`、`blocked`）置 `canceled`，已通过的待办不变，`currentStepKey` 不会停在已取消的节点上。
+
+没有可开启的节点时，实例里还有能处理的待办（例如退回后留在 `start` 的待办）就保持 `pending`，`currentStepKey` 停在其中一个节点上。这些待办处理完、再次没有可开启的节点时，实例结束。
+
+作废之后、T 走完之前，同意、转交、加签每个动作结束时都按上表重新落位，带 `nodeKey` 操作其他节点也生效，游标仍回到 T 的等待位置。T 的处理人在 T 上前加签时，游标跟到新的等待位置；后加签让 T 走完时，游标跟到后加签节点，之后照常推进。评论不动游标，被拒绝的请求不改实例。之后再做 `direct` 退回，按新的退回点和退回目标处理。`assignee` 仍取第一个 `pending` 或 `active` 待办的人，可以和 `currentStepKey` 所在节点的人不同。
 
 演示身份：审批接口认 `X-Demo-Actor`（Mock 通讯录 id / username / 姓名）。只切换车道与写回操作人，不改登录会话。
 

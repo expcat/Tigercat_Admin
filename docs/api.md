@@ -50,7 +50,7 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 | 项目 | 18：8 条手写夹具加 `generateDemoProjects()` 的 10 条 |
 | 日历 | 5 条手写夹具加 `generateDemoCalendarEvents()` 的 12 条，日期相对本机当天 |
 
-生成器使用种子常量 `DEMO_CATALOG_SEED = 20261119`；当前标签页会话快照的根级字段 `catalogVersion` 记录目录版本，当前值为 `2026.11.19.3`，版本变化会重新播种。Mock 响应形状与真 API 相同，仅行数不同；只有 Mock 日历日期相对当天，.NET 种子与已有数据库不改。JOB 与审批不属于这套目录生成器。`editor / editor123` 与 `viewer / viewer123` 仅存在于 Mock，API 模式没有这两个可登录账号，也不渲染演示场景开关。
+生成器使用种子常量 `DEMO_CATALOG_SEED = 20261119`；当前标签页会话快照的根级字段 `catalogVersion` 记录目录版本，当前值为 `2026.11.19.4`，版本变化会重新播种。Mock 响应形状与真 API 相同，仅行数不同；只有 Mock 日历日期相对当天，.NET 种子与已有数据库不改。JOB 与审批不属于这套目录生成器。`editor / editor123` 与 `viewer / viewer123` 仅存在于 Mock，API 模式没有这两个可登录账号，也不渲染演示场景开关。
 
 ## OpenAPI
 
@@ -97,7 +97,7 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 | 实时监控 | [api/monitor.md](api/monitor.md) | `/api/monitor/snapshot`，SignalR `/hubs/monitor`（REST 保留） |
 | 任务面板 | [api/tasks.md](api/tasks.md) | `/api/tasks`（含负责人精确匹配、未完成筛选）、按 ID 详情、流转、完成 |
 | 工单 | [api/tickets.md](api/tickets.md) | `/api/tickets`、状态流转、工单消息 |
-| 审批 Mock | [api/approvals.md](api/approvals.md) | `/api/approvals`、通讯录 `/contacts`、`/resolve`、全动作写回（`tasks` / 加签 / 退回 / 撤回） |
+| 审批 Mock | [api/approvals.md](api/approvals.md) | `/api/approvals`、通讯录 `/contacts`、`/resolve`、全动作写回（`tasks` / 加签 / 退回 / 撤回），`nodeKey` 须指向进行中的节点 |
 | 聊天坞 | [api/chat.md](api/chat.md) | `/api/chat/messages`，SignalR `/hubs/chat`（发送仍走 POST，回复回显截断到 2000 以内） |
 | 评论 | [api/comments.md](api/comments.md) | `/api/comments`（`targetType=ticket\|project`） |
 | 项目 | [api/projects.md](api/projects.md) | `/api/projects`、`/api/projects/{id}` |
