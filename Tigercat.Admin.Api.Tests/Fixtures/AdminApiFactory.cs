@@ -31,8 +31,6 @@ public abstract class AdminApiFactory : WebApplicationFactory<Program>
 
     protected virtual string EnvironmentName => Environments.Development;
 
-    protected string MediaRoot => _mediaRoot;
-
     public string MediaRootPath => _mediaRoot;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -109,7 +107,7 @@ public class InMemoryApiFactory : AdminApiFactory
         ["Database:InMemoryName"] = $"TigercatAdminTests_{Guid.NewGuid():N}",
         ["ConnectionStrings:Redis"] = "localhost:1",
         ["ConnectionStrings:DefaultConnection"] = "",
-        ["Media:LocalRoot"] = MediaRoot,
+        ["Media:LocalRoot"] = MediaRootPath,
     };
 }
 
@@ -134,22 +132,41 @@ public class SqliteApiFactory : AdminApiFactory
         _deleteDatabaseOnDispose = deleteDatabaseOnDispose;
     }
 
+    internal static void DeleteDatabase(string dbPath)
+    {
+        // EF Core 10 switches the database to WAL mode, so SQLite keeps -wal and -shm files next to the database.
+        foreach (var path in new[] { dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal" })
+        {
+            if (File.Exists(path))
+            {
+                try { File.Delete(path); } catch { /* best effort */ }
+            }
+        }
+    }
+
     protected override Dictionary<string, string?> ConfigurationOverrides => new()
     {
         ["Infrastructure:UseInMemory"] = "true",
         ["Database:Provider"] = "Sqlite",
         ["ConnectionStrings:Redis"] = "localhost:1",
-        ["ConnectionStrings:DefaultConnection"] = $"Data Source={_dbPath}",
-        ["Media:LocalRoot"] = MediaRoot,
+        // EF Core records a collation and several functions on every connection object it creates
+        // (SqliteRelationalConnection.InitializeDbConnection). Microsoft.Data.Sqlite registers them on the
+        // physical connection in each Open() and unregisters them in Deactivate() before returning it to the pool.
+        // SQLite refuses to remove or replace a collation on a handle that still has an active statement
+        // (SQLITE_BUSY), and under concurrent requests this intermittently failed both the unregister on return
+        // and the register on the next open. With Pooling=False every Open() creates its own physical connection,
+        // which is disposed on close instead of reused, so nothing is ever removed from or replaced on a handle in use.
+        ["ConnectionStrings:DefaultConnection"] = $"Data Source={_dbPath};Pooling=False",
+        ["Media:LocalRoot"] = MediaRootPath,
     };
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
 
-        if (_deleteDatabaseOnDispose && File.Exists(_dbPath))
+        if (_deleteDatabaseOnDispose)
         {
-            try { File.Delete(_dbPath); } catch { /* best effort */ }
+            DeleteDatabase(_dbPath);
         }
     }
 }

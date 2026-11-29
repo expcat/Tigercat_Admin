@@ -242,7 +242,7 @@ public class MenusEndpointsTestsSqlite : MenusEndpointsTests<SqliteRedisStubApiF
         }
         finally
         {
-            if (File.Exists(dbPath)) File.Delete(dbPath);
+            SqliteApiFactory.DeleteDatabase(dbPath);
         }
     }
 }

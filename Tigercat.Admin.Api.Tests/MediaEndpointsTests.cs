@@ -224,6 +224,52 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
     }
 
     [Fact]
+    public async Task Upload_LosslessWebp_ReportsRealDimensions()
+    {
+        var token = await LoginAsAdminAsync();
+
+        // A real 100x100 lossless file (cwebp -lossless on a solid-color image): RIFF header, then one VP8L
+        // chunk whose 0x2F signature byte is followed by width - 1 and height - 1 as 14-bit little-endian fields.
+        byte[] bytes =
+        [
+            0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+            0x56, 0x50, 0x38, 0x4c, 0x17, 0x00, 0x00, 0x00, 0x2f, 0x63, 0xc0, 0x18,
+            0x00, 0x07, 0xd0, 0xc5, 0x82, 0x54, 0xa9, 0xff, 0x61, 0x00, 0x12, 0xc2,
+            0xff, 0xfd, 0x52, 0x44, 0xff, 0x53, 0x89, 0x00,
+        ];
+
+        var media = await UploadAsync(token, "lossless.webp", "image/webp", bytes);
+
+        Assert.Equal(100, media.Width);
+        Assert.Equal(100, media.Height);
+        var detail = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/media/{media.Id}", token));
+        var detailBody = await detail.ReadApiResponseAsync<MediaDetailResponse>();
+        Assert.Equal(100, detailBody?.Data?.Width);
+        Assert.Equal(100, detailBody?.Data?.Height);
+    }
+
+    [Fact]
+    public async Task Upload_FileNameOver255_Returns400AndStoresNothing()
+    {
+        var token = await LoginAsAdminAsync();
+        Directory.CreateDirectory(_factory.MediaRootPath);
+        var listBefore = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/media?page=1&pageSize=1", token));
+        var totalBefore = (await listBefore.ReadApiResponseAsync<PagedResponse<MediaItemResponse>>())!.Data!.Total;
+        var fileCount = Directory.GetFiles(_factory.MediaRootPath, "*", SearchOption.AllDirectories).Length;
+
+        // 252 letters plus ".png" is 256 UTF-16 code units, the first length over the limit.
+        var response = await UploadRawAsync(token, new string('a', 252) + ".png", "image/png", "file", FakePngBytes("long-file-name"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<MediaItemResponse>();
+        Assert.NotNull(body);
+        Assert.Contains("文件名长度不能超过 255", body.Message);
+        Assert.Equal(fileCount, Directory.GetFiles(_factory.MediaRootPath, "*", SearchOption.AllDirectories).Length);
+        var listAfter = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/media?page=1&pageSize=1", token));
+        Assert.Equal(totalBefore, (await listAfter.ReadApiResponseAsync<PagedResponse<MediaItemResponse>>())!.Data!.Total);
+    }
+
+    [Fact]
     public async Task GetMediaById_ReturnsProductionMetadataAndReferences()
     {
         var token = await LoginAsAdminAsync();
@@ -284,6 +330,7 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
     {
         var token = await LoginAsAdminAsync();
         Directory.CreateDirectory(_factory.MediaRootPath);
+        var known = await UploadAsync(token, "cleanup-known.png", "image/png", FakePngBytes("cleanup-known"));
         var orphanName = $"orphan-{Guid.NewGuid():N}.txt";
         var orphanPath = Path.Combine(_factory.MediaRootPath, orphanName);
         await File.WriteAllTextAsync(orphanPath, "orphan media file");
@@ -295,7 +342,10 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         dryRunResponse.EnsureSuccessStatusCode();
         var dryRunBody = await dryRunResponse.ReadApiResponseAsync<MediaOrphanCleanupResponse>();
         Assert.NotNull(dryRunBody?.Data);
-        Assert.Equal(1, dryRunBody.Data.MatchedCount);
+        // Other tests in this class share the media root, so the exact count is not stable.
+        Assert.Contains(dryRunBody.Data.Items, item => item.StoredFileName == orphanName);
+        Assert.DoesNotContain(dryRunBody.Data.Items, item => item.StoredFileName.StartsWith(known.PublicId, StringComparison.Ordinal));
+        Assert.Equal(dryRunBody.Data.Items.Length, dryRunBody.Data.MatchedCount);
         Assert.Equal(0, dryRunBody.Data.DeletedCount);
         Assert.True(File.Exists(orphanPath));
 
@@ -306,8 +356,11 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         executeResponse.EnsureSuccessStatusCode();
         var executeBody = await executeResponse.ReadApiResponseAsync<MediaOrphanCleanupResponse>();
         Assert.NotNull(executeBody?.Data);
-        Assert.Equal(1, executeBody.Data.DeletedCount);
+        Assert.Contains(executeBody.Data.Items, item => item.StoredFileName == orphanName);
+        Assert.Equal(executeBody.Data.Items.Length, executeBody.Data.MatchedCount);
+        Assert.Equal(executeBody.Data.MatchedCount, executeBody.Data.DeletedCount);
         Assert.False(File.Exists(orphanPath));
+        Assert.True(File.Exists(Path.Combine(_factory.MediaRootPath, known.PublicId + ".png")), "Cleanup must keep registered files");
     }
 
     private async Task<string> LoginAsAdminAsync()

@@ -241,6 +241,8 @@ public abstract class ContentJobsImportEndpointsTests<TFixture> : IClassFixture<
             _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/import-jobs/{id}", token))));
         foreach (var get in gets)
         {
+            var body = await get.Content.ReadAsStringAsync();
+            Assert.True(get.IsSuccessStatusCode, $"{(int)get.StatusCode}: {body}");
             var result = (await get.ReadApiResponseAsync<ImportJobResponse>())!.Data!;
             Assert.Equal(latest.Rows, result.Rows);
             Assert.Equal(7, result.Processed);

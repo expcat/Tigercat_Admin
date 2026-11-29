@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
+using Tigercat.Admin.Api.Data;
 using Tigercat.Admin.Api.Endpoints;
 using Tigercat.Admin.Api.Tests.Fixtures;
 using Xunit;
@@ -12,9 +15,11 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
     where TFixture : AdminApiFactory
 {
     private readonly HttpClient _client;
+    private readonly TFixture _factory;
 
     protected ApprovalsEndpointsTests(TFixture factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -274,6 +279,7 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
     public async Task ApproveLinkedTicket_UpdatesTicketStatus()
     {
         var token = await LoginAsAdminAsync();
+        var actedAfter = DateTime.UtcNow;
         var created = await _client.SendAsync(AuthJson(
             HttpMethod.Post,
             "/api/approvals",
@@ -318,6 +324,13 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
         var ticketAfter = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/tickets/TK-2050", token));
         var ticketAfterBody = await ticketAfter.ReadApiResponseAsync<TicketResponse>();
         Assert.Equal("progress", ticketAfterBody?.Data?.Status);
+
+        // The linked ticket's write-back must store UTC. A local-time value (DateTime.Now) is hours away from
+        // UtcNow whenever the machine's UTC offset is not zero.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+        var storedTicket = await db.Tickets.AsNoTracking().SingleAsync(item => item.PublicId == "TK-2050");
+        Assert.InRange(storedTicket.UpdatedAt, actedAfter, DateTime.UtcNow);
     }
 
     [Fact]
@@ -724,16 +737,10 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
 
     private async Task<ApprovalDetailResponse> CreateAndActAsync(string token, string title, string action, string comment)
     {
-        var created = await _client.SendAsync(AuthJson(
-            HttpMethod.Post,
-            "/api/approvals",
-            token,
-            new { title, category = "工单", reason = title, assignee = "admin" }));
-        created.EnsureSuccessStatusCode();
-        var createdBody = await created.ReadApiResponseAsync<ApprovalDetailResponse>();
+        var id = await CreateTicketAsync(token, title);
         var acted = await _client.SendAsync(AuthJson(
             HttpMethod.Post,
-            $"/api/approvals/{createdBody!.Data!.Id}/actions",
+            $"/api/approvals/{id}/actions",
             token,
             new { action, comment }));
         acted.EnsureSuccessStatusCode();

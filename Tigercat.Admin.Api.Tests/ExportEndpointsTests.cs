@@ -112,6 +112,23 @@ public abstract class ExportEndpointsTests<TFixture> : IClassFixture<TFixture>
         Assert.Equal(400, body.Code);
     }
 
+    [Fact]
+    public async Task ExportUsers_Csv_UsesCamelCaseHeader()
+    {
+        var token = await LoginAsAdminAsync();
+        var request = AuthRequest(HttpMethod.Get, "/api/export/users?format=csv&fields=id,username,displayName", token);
+        var response = await _client.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+        var csv = await response.Content.ReadAsStringAsync();
+        var header = csv.TrimStart('\uFEFF').Split('\n')[0].TrimEnd('\r');
+        // The JSON export, MockApi and the docs name fields in camelCase. Comparing as a set keeps the
+        // assertion on field naming only.
+        Assert.Equal(
+            new[] { "displayName", "id", "username" },
+            header.Split(',').OrderBy(name => name, StringComparer.Ordinal).ToArray());
+    }
+
     private async Task<string> LoginAsAdminAsync()
     {
         var response = await _client.PostAsJsonAsync("/api/auth/login",

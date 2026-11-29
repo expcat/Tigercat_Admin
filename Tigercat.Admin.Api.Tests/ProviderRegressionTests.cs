@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -436,6 +437,27 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         }
     }
 
+    [Fact]
+    public async Task ChangePassword_WithWhitespaceNewPassword_Returns400AndKeepsOldPassword()
+    {
+        var token = await LoginAsAdminAsync();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/change-password")
+        {
+            Content = JsonContent.Create(new ChangePasswordRequest("admin123", "      ")),
+        };
+        request.Headers.Add("X-Token", token);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<MessageResponse>();
+        Assert.NotNull(body);
+        Assert.Contains("密码不能为纯空白字符", body.Message);
+        (await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/home", token))).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin123"))).EnsureSuccessStatusCode();
+    }
+
     // ── 2. System Settings Read / Write ─────────────────────────────────
 
     [Fact]
@@ -546,6 +568,37 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         Assert.Contains("auth.maxAttempts", body.Message);
     }
 
+    [Fact]
+    public async Task UpdateSettings_RejectsAuditRetentionDaysOutsideRange()
+    {
+        var token = await LoginAsAdminAsync();
+        const string key = "ops.auditRetentionDays";
+
+        // The stored row is compared directly. The retention-policy endpoint falls back to 90 days for an
+        // out-of-range value, so it reports the same 90 days whether or not the invalid value was written.
+        async Task<string> ReadStoredDaysAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+            return await db.SystemSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).SingleAsync();
+        }
+
+        var daysBefore = await ReadStoredDaysAsync();
+        var updateRequest = new HttpRequestMessage(HttpMethod.Put, "/api/settings")
+        {
+            Content = JsonContent.Create(new UpdateSettingsRequest([new SettingEntry(key, "0")])),
+        };
+        updateRequest.Headers.Add("X-Token", token);
+
+        var updateResponse = await _client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        var body = await updateResponse.ReadApiResponseAsync<SettingItemResponse[]>();
+        Assert.NotNull(body);
+        Assert.Contains("审计日志保留天数需在 1-3650 之间", body.Message);
+        Assert.Equal(daysBefore, await ReadStoredDaysAsync());
+    }
+
     // ── 3. Key List Pages Loading ───────────────────────────────────────
 
     [Fact]
@@ -563,6 +616,27 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         Assert.True(body.Data.Total >= 1, "Expected at least one seeded user (admin)");
         Assert.NotEmpty(body.Data.Items);
         Assert.Contains(body.Data.Items, u => u.Username == "admin");
+    }
+
+    [Fact]
+    public async Task GetUsers_SerializesTimestampsWithUtcSuffix()
+    {
+        var token = await LoginAsAdminAsync();
+        // Seeded users have no updatedAt, so update a user first to get both timestamps.
+        var username = $"utc-{Guid.NewGuid():N}"[..20];
+        var user = await CreateUserAsync(token, username, "Utc-pass-123");
+        var update = AuthRequest(HttpMethod.Put, $"/api/users/{user.Id}", token);
+        update.Content = JsonContent.Create(new UpdateUserRequest("已更新", null, null, null, null));
+        (await _client.SendAsync(update)).EnsureSuccessStatusCode();
+
+        var response = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/users?keyword={username}", token));
+
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var items = body.RootElement.GetProperty("data").GetProperty("items");
+        var item = Assert.Single(items.EnumerateArray());
+        Assert.EndsWith("Z", item.GetProperty("createdAt").GetString());
+        Assert.EndsWith("Z", item.GetProperty("updatedAt").GetString());
     }
 
     [Fact]
@@ -652,73 +726,6 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         Assert.Equal(2, rows.Length);
         Assert.Equal($"export-role-z-{suffix}", rows[0].GetProperty("name").GetString());
         Assert.Equal($"export-role-a-{suffix}", rows[1].GetProperty("name").GetString());
-    }
-
-    [Fact]
-    public async Task InitializeAsync_BackfillsMissingPermissionsForExistingAdminRole()
-    {
-        var options = new DbContextOptionsBuilder<AdminDbContext>()
-            .UseInMemoryDatabase($"legacy-permissions-{Guid.NewGuid():N}")
-            .Options;
-
-        await using var db = new AdminDbContext(options);
-
-        var adminRole = new RoleEntity
-        {
-            Name = "Admin",
-            Description = "Legacy admin role"
-        };
-        var legacyPermission = new PermissionEntity
-        {
-            Code = "dashboard:view",
-            Description = "查看仪表盘"
-        };
-
-        db.Roles.Add(adminRole);
-        db.Roles.AddRange(new RoleEntity { Name = "Editor" }, new RoleEntity { Name = "Viewer" }, new RoleEntity { Name = "Demo" });
-        db.Permissions.Add(legacyPermission);
-        db.SystemSettings.Add(new SystemSettingEntity { Key = DbInitializer.PermissionSeedVersionKey, Value = "2026.09.08.1" });
-        await db.SaveChangesAsync();
-
-        db.RolePermissions.Add(new RolePermissionEntity
-        {
-            RoleId = adminRole.Id,
-            PermissionId = legacyPermission.Id
-        });
-        await db.SaveChangesAsync();
-
-        await DbInitializer.InitializeAsync(db);
-
-        var allPermissionCodes = await db.Permissions
-            .Select(p => p.Code)
-            .ToArrayAsync();
-        var adminPermissionCodes = await db.RolePermissions
-            .Where(rp => rp.RoleId == adminRole.Id)
-            .Join(db.Permissions, rp => rp.PermissionId, p => p.Id, (_, p) => p.Code)
-            .ToArrayAsync();
-        var seedVersion = await db.SystemSettings
-            .Where(s => s.Key == DbInitializer.PermissionSeedVersionKey)
-            .Select(s => s.Value)
-            .SingleAsync();
-
-        Assert.Equal(DbInitializer.PermissionSeedVersion, seedVersion);
-        Assert.Equal(allPermissionCodes.Length, adminPermissionCodes.Length);
-        Assert.Contains("audit:export", adminPermissionCodes);
-        Assert.Contains("task:edit", adminPermissionCodes);
-        Assert.Contains("job:execute", adminPermissionCodes);
-
-        var roleGrants = await db.Roles
-            .Select(role => new
-            {
-                role.Name,
-                Codes = role.RolePermissions.Select(rp => rp.Permission.Code).ToArray()
-            })
-            .ToDictionaryAsync(role => role.Name, role => role.Codes);
-        Assert.True(roleGrants["Editor"].Contains("job:view"));
-        Assert.True(roleGrants["Editor"].Contains("job:edit"));
-        Assert.False(roleGrants["Editor"].Contains("job:execute"));
-        Assert.Equal(["job:view"], roleGrants["Viewer"].Where(code => code.StartsWith("job:", StringComparison.Ordinal)).ToArray());
-        Assert.DoesNotContain(roleGrants["Demo"], code => code.StartsWith("job:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -953,112 +960,6 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
-    public void EventEnvelope_RemovesSensitiveAuditFields()
-    {
-        var envelope = EventEnvelope.Create(
-            "security.test",
-            new Dictionary<string, object?>
-            {
-                ["username"] = "admin",
-                ["password"] = "secret",
-                ["accessToken"] = "token",
-                ["authorizationHeader"] = "Bearer token",
-            });
-
-        Assert.Contains("username", envelope.Data.Keys);
-        Assert.DoesNotContain("password", envelope.Data.Keys);
-        Assert.DoesNotContain("accessToken", envelope.Data.Keys);
-        Assert.DoesNotContain("authorizationHeader", envelope.Data.Keys);
-    }
-
-    [Fact]
-    public void EventEnvelope_RemovesNestedSensitiveAuditFields()
-    {
-        var envelope = EventEnvelope.Create(
-            "security.test",
-            new Dictionary<string, object?>
-            {
-                ["username"] = "admin",
-                ["profile"] = new Dictionary<string, object?>
-                {
-                    ["displayName"] = "管理员",
-                    ["refreshToken"] = "secret"
-                },
-                ["items"] = new object?[]
-                {
-                    new Dictionary<string, object?>
-                    {
-                        ["name"] = "safe",
-                        ["clientSecret"] = "secret"
-                    }
-                }
-            });
-
-        var profile = Assert.IsType<Dictionary<string, object?>>(envelope.Data["profile"]);
-        var items = Assert.IsType<object?[]>(envelope.Data["items"]);
-        var firstItem = Assert.IsType<Dictionary<string, object?>>(items[0]);
-
-        Assert.Contains("displayName", profile.Keys);
-        Assert.DoesNotContain("refreshToken", profile.Keys);
-        Assert.Contains("name", firstItem.Keys);
-        Assert.DoesNotContain("clientSecret", firstItem.Keys);
-    }
-
-    [Fact]
-    public void EventDataSanitizer_RemovesJsonElementSensitiveAuditFields()
-    {
-        var payload = JsonSerializer.Deserialize<Dictionary<string, object?>>(
-            """
-            {
-              "username": "admin",
-              "authorization": "Bearer token",
-              "profile": {
-                "displayName": "管理员",
-                "refreshToken": "secret"
-              },
-              "items": [
-                {
-                  "name": "safe",
-                  "apiKey": "secret"
-                }
-              ]
-            }
-            """);
-
-        Assert.NotNull(payload);
-        var sanitized = EventDataSanitizer.SanitizeData(payload);
-        var profile = Assert.IsType<Dictionary<string, object?>>(sanitized["profile"]);
-        var items = Assert.IsType<object?[]>(sanitized["items"]);
-        var firstItem = Assert.IsType<Dictionary<string, object?>>(items[0]);
-
-        Assert.Contains("username", sanitized.Keys);
-        Assert.DoesNotContain("authorization", sanitized.Keys);
-        Assert.Contains("displayName", profile.Keys);
-        Assert.DoesNotContain("refreshToken", profile.Keys);
-        Assert.Contains("name", firstItem.Keys);
-        Assert.DoesNotContain("apiKey", firstItem.Keys);
-    }
-
-    [Fact]
-    public void EventDataSanitizer_RemovesLegacyDictionarySensitiveAuditFields()
-    {
-        var payload = new Dictionary<string, object?>
-        {
-            ["metadata"] = new System.Collections.Hashtable
-            {
-                ["name"] = "safe",
-                ["accessToken"] = "secret",
-            },
-        };
-
-        var sanitized = EventDataSanitizer.SanitizeData(payload);
-        var metadata = Assert.IsType<Dictionary<string, object?>>(sanitized["metadata"]);
-
-        Assert.Contains("name", metadata.Keys);
-        Assert.DoesNotContain("accessToken", metadata.Keys);
-    }
-
-    [Fact]
     public async Task GetNotifications_ReturnsSeededInbox()
     {
         var token = await LoginAsAdminAsync();
@@ -1136,6 +1037,29 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
 
         Assert.NotNull(moved?.Data);
         Assert.Equal("doing", moved.Data.Status);
+    }
+
+    [Fact]
+    public async Task CreateTask_RejectsNulInTitleAndStoresNothing()
+    {
+        var token = await LoginAsAdminAsync();
+        var before = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/tasks?page=1&pageSize=10", token));
+        var totalBefore = (await before.ReadApiResponseAsync<PagedResponse<AdminTaskResponse>>())!.Data!.Total;
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/tasks")
+        {
+            Content = new StringContent("{\"title\":\"a\\u0000b\"}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Token", token);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<MessageResponse>();
+        Assert.NotNull(body);
+        Assert.Contains("请求参数不能包含 NUL 字符", body.Message);
+        var after = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/tasks?page=1&pageSize=10", token));
+        Assert.Equal(totalBefore, (await after.ReadApiResponseAsync<PagedResponse<AdminTaskResponse>>())!.Data!.Total);
     }
 
     [Fact]

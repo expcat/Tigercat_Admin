@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
+using Tigercat.Admin.Api.Data;
 using Tigercat.Admin.Api.Endpoints;
 using Tigercat.Admin.Api.Tests.Fixtures;
 using Xunit;
@@ -12,9 +15,11 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
     where TFixture : AdminApiFactory
 {
     private readonly HttpClient _client;
+    private readonly TFixture _factory;
 
     protected CollaborationEndpointsTests(TFixture factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -43,6 +48,7 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
     public async Task CreateTicket_Returns200()
     {
         var token = await LoginAsAdminAsync();
+        var createdAfter = DateTime.UtcNow;
         var request = AuthRequest(HttpMethod.Post, "/api/tickets", token);
         request.Content = JsonContent.Create(new
         {
@@ -65,6 +71,14 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
         Assert.Equal("open", body.Data.Status);
         Assert.Equal("low", body.Data.Priority);
         Assert.False(string.IsNullOrWhiteSpace(body.Data.Requester));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+        var ticket = await db.Tickets.AsNoTracking().SingleAsync(item => item.PublicId == body.Data.Id);
+        // The stored value must be UTC. A local-time write (DateTime.Now) is hours away from UtcNow
+        // whenever the machine's UTC offset is not zero.
+        Assert.InRange(ticket.CreatedAt, createdAfter, DateTime.UtcNow);
+        Assert.InRange(ticket.UpdatedAt, createdAfter, DateTime.UtcNow);
     }
 
     [Fact]
