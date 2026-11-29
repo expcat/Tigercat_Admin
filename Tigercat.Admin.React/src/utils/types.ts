@@ -35,11 +35,6 @@ export interface TwoFactorStatus {
 
 export type ForgotChannel = 'email' | 'phone';
 
-export interface Notice {
-  type: 'success' | 'error' | '';
-  message: string;
-}
-
 export interface PermissionInfo {
   id: number;
   code: string;

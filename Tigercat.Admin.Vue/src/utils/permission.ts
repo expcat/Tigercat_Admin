@@ -9,7 +9,7 @@ export const permissionCodes = ref<Set<string>>(new Set());
 /** Whether permissions have been loaded at least once. */
 const loaded = ref(false);
 
-/** Whether a load request is currently in flight. */
+/** Whether the latest load request is still in flight. */
 const loading = ref(false);
 
 /** Latest permission load failure, if any. */
@@ -17,9 +17,6 @@ const error = ref('');
 
 /** Monotonically increasing id for permission load requests. */
 let currentRequestId = 0;
-
-/** Number of active permission load requests. */
-let activeRequests = 0;
 
 /**
  * Fetch the current user's permissions from the API and store them.
@@ -30,7 +27,6 @@ let activeRequests = 0;
  */
 export async function loadPermissions(token: string): Promise<void> {
   const requestId = ++currentRequestId;
-  activeRequests += 1;
   loading.value = true;
   error.value = '';
   try {
@@ -51,9 +47,9 @@ export async function loadPermissions(token: string): Promise<void> {
       Message.error({ content: `权限加载失败：${content}`, duration: 3000 });
     }
   } finally {
-    activeRequests -= 1;
-    if (activeRequests < 0) activeRequests = 0;
-    loading.value = activeRequests > 0;
+    // loading 只跟随最新一次加载：clearPermissions() 或更晚的 loadPermissions() 之后，
+    // 旧请求无论何时结束都不影响当前会话。
+    if (requestId === currentRequestId) loading.value = false;
   }
 }
 
@@ -61,7 +57,6 @@ export async function loadPermissions(token: string): Promise<void> {
 export function clearPermissions(): void {
   // Invalidate any in-flight requests so their results are ignored.
   currentRequestId += 1;
-  activeRequests = 0;
   loading.value = false;
   permissionCodes.value = new Set();
   loaded.value = false;

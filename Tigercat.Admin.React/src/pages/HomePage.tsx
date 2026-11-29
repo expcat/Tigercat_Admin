@@ -44,13 +44,7 @@ import {
   type ExportFormat,
 } from '../utils/export';
 
-interface Notice {
-  type: 'success' | 'error' | '';
-  message: string;
-}
-
 interface HomePageContext {
-  notice: Notice;
   homeMessage: string;
   homeError: string;
   username?: string;
@@ -129,7 +123,7 @@ const quickActions = [
 function HomePage() {
   const navigate = useNavigate();
   const { has: hasPerm } = usePermission();
-  const { notice, homeMessage, homeError, username } =
+  const { homeMessage, homeError, username } =
     useOutletContext<HomePageContext>();
 
   // --- 统计数据状态 ---
@@ -258,16 +252,6 @@ function HomePage() {
 
   return (
     <div className="space-y-5">
-      {/* 通知提示 */}
-      {notice?.message && (
-        <Alert
-          type={notice.type || 'info'}
-          title={notice.type === 'error' ? '操作失败' : '操作成功'}
-          description={notice.message}
-          closable
-        />
-      )}
-
       <PageHeader
         icon={<DashboardIcon size={24} />}
         title={`欢迎回来，${username || 'Admin'}！`}

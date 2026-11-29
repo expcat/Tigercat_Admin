@@ -60,7 +60,6 @@ import {
   apiRequest,
   normalizeInput,
   Session,
-  Notice,
   usePermission,
   getThemePreferences,
   saveThemePreferences,
@@ -163,7 +162,6 @@ function GuestLayout({ children }: { children: React.ReactNode }) {
 }
 
 interface HomeContext {
-  notice: Notice;
   homeMessage: string;
   homeError: string;
   username?: string;
@@ -352,7 +350,6 @@ function App() {
     () => safeParse<Session>(localStorage.getItem(SESSION_KEY)) || null,
   );
   const [homeMessage, setHomeMessage] = useState('');
-  const [notice, setNotice] = useState<Notice>({ type: '', message: '' });
   const [homeError, setHomeError] = useState('');
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeSaving, setChangeSaving] = useState(false);
@@ -542,16 +539,11 @@ function App() {
     if (changeSaving) return;
     setChangeSaving(true);
     setChangeError('');
-    setNotice({ type: '', message: '' });
     try {
       const payload = await apiRequest('/api/auth/change-password', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify(changeForm),
-      });
-      setNotice({
-        type: '',
-        message: '',
       });
       Message.success({
         content: payload?.data?.message || '密码修改成功',
@@ -572,7 +564,6 @@ function App() {
     if (changeSaving) return;
     setChangeOpen(false);
     setChangeError('');
-    setNotice({ type: '', message: '' });
     setChangeForm({ oldPassword: '', newPassword: '' });
   };
 
@@ -585,12 +576,11 @@ function App() {
   }, [boundRoutes, location.pathname]);
   const homeContext = useMemo(
     () => ({
-      notice,
       homeMessage,
       homeError,
       username: session?.username,
     }),
-    [notice, homeMessage, homeError, session?.username],
+    [homeMessage, homeError, session?.username],
   );
   const handleNavigate = useCallback(
     (key: string) => {

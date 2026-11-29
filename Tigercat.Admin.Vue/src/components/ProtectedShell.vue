@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject } from 'vue'
+import { Alert } from '@expcat/tigercat-vue/Alert'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Input } from '@expcat/tigercat-vue/Input'
@@ -10,6 +11,7 @@ import type { Session, ThemePreferences } from '../utils'
 const session = inject<import('vue').Ref<Session | null>>('session')!
 const changeForm = inject<import('vue').Ref<{ oldPassword: string; newPassword: string }>>('changeForm')!
 const changeOpen = inject<import('vue').Ref<boolean>>('changeOpen')!
+const changeError = inject<import('vue').Ref<string>>('changeError')!
 const changeSaving = inject<import('vue').Ref<boolean>>('changeSaving')!
 const handleLogout = inject<() => void>('handleLogout')!
 const handleChangePassword = inject<() => Promise<false | void>>('handleChangePassword')!
@@ -20,6 +22,7 @@ const updateTheme = inject<(prefs: ThemePreferences) => void>('updateTheme')!
 function closeChangeModal() {
   if (changeSaving.value) return
   changeOpen.value = false
+  changeError.value = ''
   changeForm.value = { oldPassword: '', newPassword: '' }
 }
 
@@ -64,6 +67,7 @@ function handleChangeOpen(open: boolean) {
       @ok="handleChangePassword"
       @cancel="closeChangeModal"
     >
+      <Alert v-if="changeError" type="error" title="密码修改失败" :description="changeError" class="mb-4" />
       <Form :model-value="changeForm" :label-width="88">
         <FormItem name="oldPassword" label="旧密码">
           <Input

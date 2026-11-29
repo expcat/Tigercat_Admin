@@ -18,7 +18,7 @@ export interface PermissionContextValue {
   codes: Set<string>;
   /** Whether permissions have been loaded at least once. */
   loaded: boolean;
-  /** Whether a load request is currently in flight. */
+  /** Whether the latest load request is still in flight. */
   loading: boolean;
   /** Latest permission load failure, if any. */
   error: string;
@@ -44,13 +44,11 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Monotonically increasing id to discard stale responses.
+  // Monotonically increasing id to discard stale responses and their loading updates.
   const requestIdRef = useRef(0);
-  const activeRef = useRef(0);
 
   const load = useCallback(async (token: string) => {
     const requestId = ++requestIdRef.current;
-    activeRef.current += 1;
     setLoading(true);
     setError('');
     try {
@@ -70,15 +68,13 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
         Message.error({ content: `权限加载失败：${content}`, duration: 3000 });
       }
     } finally {
-      activeRef.current -= 1;
-      if (activeRef.current < 0) activeRef.current = 0;
-      setLoading(activeRef.current > 0);
+      // loading 只跟随最新一次加载：clear() 或更晚的 load() 之后，旧请求无论何时结束都不影响当前会话。
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, []);
 
   const clear = useCallback(() => {
     requestIdRef.current += 1;
-    activeRef.current = 0;
     setLoading(false);
     setCodes(EMPTY_SET);
     setLoaded(false);

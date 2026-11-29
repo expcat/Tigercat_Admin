@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* 主题靠 html.dark 切换（applyTheme）；v4 不自动加载 JS 配置，需在此声明按类生效的 dark 变体，否则 dark: 工具类跟随系统偏好。 */
+@custom-variant dark (&:where(.dark, .dark *));
 @plugin "./tigercat-modern-plugin.js";
 
 @source "../node_modules/@expcat/tigercat-react/dist/**/*.{js,mjs}";

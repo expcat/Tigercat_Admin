@@ -40,6 +40,7 @@ const homeMessage = ref('')
 const changeSaving = ref(false)
 const homeError = ref('')
 const changeOpen = ref(false)
+const changeError = ref('')
 
 /* ── Theme ────────────────────────────────────── */
 const themePrefs = ref<ThemePreferences>(getThemePreferences())
@@ -194,6 +195,7 @@ onUnmounted(() => {
 const handleChangePassword = async () => {
   if (changeSaving.value) return
   changeSaving.value = true
+  changeError.value = ''
   try {
     const payload = await apiRequest<{ message: string }>('/api/auth/change-password', {
       method: 'POST',
@@ -209,10 +211,7 @@ const handleChangePassword = async () => {
     clearAuthenticatedState()
     router.replace({ name: 'login' })
   } catch (error: any) {
-    Message.error({
-      content: error.message,
-      duration: 3000
-    })
+    changeError.value = error.message || '密码修改失败'
     return false
   } finally {
     changeSaving.value = false
@@ -238,6 +237,7 @@ if (session.value?.token && !permission.loaded.value) {
 provide('session', session)
 provide('changeForm', changeForm)
 provide('changeOpen', changeOpen)
+provide('changeError', changeError)
 provide('changeSaving', changeSaving)
 provide('handleLogout', handleLogout)
 provide('handleChangePassword', handleChangePassword)
