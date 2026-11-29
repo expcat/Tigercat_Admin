@@ -32,7 +32,7 @@
 - Key 和 Value 不能包含 NUL 字符（U+0000），按[通用错误](../api.md#通用错误)的全局规则返回 `400`。
 - 保存 `site.logo` 时会同步媒体引用；通知中心会生成可跳转到 `/settings?key=...` 的提醒。
 
-静态 Mock 的 `PUT /api/settings` 同步 `null` 元素、Key 空白、Value 为 `null`、非字符串的 `value` 和审计保留天数这几条校验，Key 同样去除首尾空白后匹配已有设置项。
+静态 Mock 的 `GET /api/settings` 同样按 `key` 升序返回。`PUT /api/settings` 同步 `null` 元素、空数组、Key 空白、Value 为 `null`、非字符串或超过 2000、`auth.*` 取值、审计保留天数这几条校验，以及 Key 不存在时的 `404`；Key 同样去除首尾空白后与已有 Key 精确匹配，响应只含更新项并按 `key` 升序。类型不符的请求体在 Mock 返回统一信封的 `400`，`site.logo` 的媒体校验 Mock 未同步。
 
 ## 预置设置
 
