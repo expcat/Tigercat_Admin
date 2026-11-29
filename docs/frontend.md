@@ -35,10 +35,13 @@ Tailwind CSS v4 样式入口必须保留 Tigercat modern 预设插件和组件 s
 
 ```css
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @plugin "./tigercat-modern-plugin.js";
 @source "../node_modules/@expcat/tigercat-react/dist/**/*.{js,mjs}";
 @source "../node_modules/@expcat/tigercat-core/dist/**/*.{js,mjs}";
 ```
+
+`@custom-variant dark` 让 `dark:` 工具类按根节点 `.dark` 生效，与 `index.html` 内联脚本和 `utils/theme.ts` 的 `applyTheme` 切换的类一致。Tailwind v4 不读取 `tailwind.config.js`，不声明时 `dark:` 默认编译进 `prefers-color-scheme` 媒体查询，应用显式选择 light / dark 时会与 `.dark` token 块不一致；上游缺口见 [需求 2.6](tigercat-upstream-requirements.md#theme-dark-variant)。
 
 ```js
 import { createTigercatPlugin } from '@expcat/tigercat-core/tailwind'
@@ -110,7 +113,7 @@ Vue 端将 `@expcat/tigercat-react` 替换为 `@expcat/tigercat-vue`。根 `Conf
 | — | `/403` `/404` `/500` | 异常页（公共独立布局，不进菜单） | 无（独立兜底页） |
 | — | `/login` `/register` `/forgot-password` `/register-success` | 游客认证页（Guest shell，不进菜单） | 无（游客路由） |
 
-React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-router-dom` 管路由；Vue 通过 `vue-router`、`ProtectedShell`、`GuestShell` 与路由 meta `requiresPermission` 守卫管理。业务页 path / permission 来自 schema 记录（`home` 仍不把 `dashboard:view` 写成路由守卫，以免权限接口失败时仪表盘进不去）。未知路径统一重定向 `/404`；已登录但缺少入口权限（`/users` 需 `user:view`、`/roles` 需 `role:view`、`/menus` 需 `menu:view`、`/files` 需 `media:view`）重定向 `/403`，权限加载完成前守卫保持加载态避免误判。刷新后都从 `SESSION_KEY` 读取会话并加载权限；MockApi 演示账号 `demo` 为只读权限（无 `user:view`/`role:view`/`menu:view`/`media:view`），用于演示 403 场景。项目详情与审批详情都是动态参数路由：双端参数名均为 `id`（React `useParams().id`，Vue `useRoute().params.id`）；未知 id 渲染页内空态，不跳出 Shell。审批详情高亮侧栏 `approvals`。
+React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-router-dom` 管路由；Vue 通过 `vue-router`、`ProtectedShell`、`GuestShell` 与路由 meta `requiresPermission` 守卫管理。业务页 path / permission 来自 schema 记录（`home` 仍不把 `dashboard:view` 写成路由守卫，以免权限接口失败时仪表盘进不去）。未知路径统一重定向 `/404`；已登录但缺少入口权限（`/users` 需 `user:view`、`/roles` 需 `role:view`、`/menus` 需 `menu:view`、`/files` 需 `media:view`）重定向 `/403`，权限加载完成前守卫保持加载态避免误判。带有效会话（token 非空）打开游客页时也先等权限加载完成，再决定跳回原页还是显示表单：Vue 守卫 `await permission.load`，React `GuestRoute` 记住进入地址时的会话 token，权限未加载完成且未失败时显示「加载中...」，登录成功流程里会话是后来写入的，表单保持不动。刷新后都从 `SESSION_KEY` 读取会话并加载权限；MockApi 演示账号 `demo` 为只读权限（无 `user:view`/`role:view`/`menu:view`/`media:view`），用于演示 403 场景。项目详情与审批详情都是动态参数路由：双端参数名均为 `id`（React `useParams().id`，Vue `useRoute().params.id`）；未知 id 渲染页内空态，不跳出 Shell。审批详情高亮侧栏 `approvals`。
 
 ## 视觉与布局规则
 
@@ -132,7 +135,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - `ActivityFeed` 在低于 `sm` 时将时间排在标题下方；标题与标签允许换行。监控、审计和日历直接消费上游共享布局。
 - Performance 移动日志按既有 48px 虚拟行高排两行：级别和时间在上，消息在下；不靠行内容撑高虚拟列表。
 - `WorkflowDesigner` 摘要标题和类型标签允许换行，长标题不挤压标签；画布宽度不足时仍在自身容器内横向滚动。
-- 暗色模式通过根节点 `.dark` 和 Tigercat token 生效，不在页面内写孤立深色配色。
+- 暗色模式通过根节点 `.dark` 和 Tigercat token 生效，`dark:` 工具类同样按这个类生效（见「技术基线」的 `@custom-variant dark`），不在页面内写孤立深色配色。
 - 多标签条固定 48px 高，在当前标签、打开列表或容器宽度变化后，将 `[data-active="true"]` 用 `scrollIntoView({ block: 'nearest', inline: 'nearest' })` 滚入可见区域；ResizeObserver 随组件卸载清理。Tabs 溢出菜单文案读取 `locale.tabs.moreTabs`，由 `appLocale` 中的官方 `zhCN` 提供「更多」；单个实例可用 `labels.moreTabs` 覆盖。
 - 个人中心头像角标明确 `standalone={false}` / `:standalone="false"`，让 Avatar 作为 Badge 子内容显示。项目卡片本身承接点击与键盘导航，页脚仅显示「查看详情 →」，避免在可操作卡片内部嵌套 Button；Upload 已有按钮触发器时，其子内容也只放文本/图标。
 
@@ -336,7 +339,7 @@ AuditLogs 的列表 effect / watch 只依赖权限、查询、页码与目标事
 - 用户角色选项与菜单角色预览顺序读取全部角色分页。角色权限目录加载失败时显示错误与重试并禁用保存；角色菜单预览包含主菜单、底栏和项目图标。
 - 系统设置初次 GET 失败时仅显示错误与重试，不展示可编辑空表单。保存只 PUT 有变化的项，成功使用响应更新已保存值；失败保留草稿和确认框，取消不发送 PUT。Logo 上传只改表单引用，预览 / 当前表单值与当前持久化值分别显示；恢复默认值也需确认保存。服务端 `theme.mode` / `theme.primaryColor` / `theme.compactMode` 与 Shell 本机外观偏好分别保存，水印开关为本机立即生效。
 - Logo 选择沿用原生文件输入与 `uploadMediaFile`，保持 React 开发 StrictMode 可用；校验图片 MIME 和 2 MB 上限，上传失败 / 取消保留旧草稿与持久化值。上传期间禁保存 / 恢复，取消中止请求、忽略迟到响应并将焦点恢复到选择按钮；离页中止上传。工单没有附件接口，新建表单只说明该边界，不提供无效文件选择。
-- Vue `Modal` 的 `@ok` 校验失败或请求失败必须 `return false`，否则组件会关闭 `v-model:open`。双端直接返回提交 Promise，让组件在处理中阻止重复确认；取消路径只关闭弹层。修改密码弹层使用受控 `:open` + `@update:open`，保存中的关闭请求与取消都必须保留弹层。
+- Vue `Modal` 的 `@ok` 校验失败或请求失败必须 `return false`，否则组件会关闭 `v-model:open`。双端直接返回提交 Promise，让组件在处理中阻止重复确认；取消路径只关闭弹层。修改密码弹层使用受控 `:open` + `@update:open`，保存中的关闭请求与取消都必须保留弹层；失败原因显示在弹层内的 `Alert`，双端一致。
 - 通知 `linkUrl` 只允许站内路径，跳转前检查目标页面权限。
 
 ### 认证、个人中心与异常恢复

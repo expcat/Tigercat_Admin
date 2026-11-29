@@ -93,6 +93,15 @@
 - **当前处理：** Content、Settings Logo 和 Import 双端沿用 FilesPage 的原生文件输入和现有 API，保留重试、AbortController 取消和名额校验；Logo 支持取消与焦点恢复，工单未接附件 API 因而移除演示选择器。不关闭全局 StrictMode，不修改 node_modules。
 - **建议：** 使控制器创建与清理适配 effect 重放，验证初次选择、失败重试、移除取消、真正卸载与迟到回调。Vue Upload 的 `update:fileList` 事件及实现中 `abort(uid?)` 的类型遗漏也需保持文档 / 类型对齐。
 
+<a id="theme-dark-variant"></a>
+
+### 2.6 Tailwind 插件未声明按类生效的 dark 变体 — P1（3.0.2 实装缺口）
+
+- **场景：** 组件库的 `dark:` 工具类应与预设写入的 `.dark` token 块同步。Admin 在根节点切换 `.dark`（显式 light / dark，或跟随系统）。
+- **实装依据：** 已安装 `@expcat/tigercat-core` `3.0.2` 的 `dist/tailwind.js` 里，`createTigercatPlugin` 只 `addBase` 写入 `:root` / `.dark` 变量并扩展 theme，没有声明 `dark` 变体；`tigercat-react` `dist/chunk-2LR5H2HU.mjs` 与 `tigercat-vue` `dist/chunk-BYQ6US6W.mjs` 的 TaskBoard 超限样式输出 `dark:bg-red-950/30`、`dark:border-red-900/30`。Tailwind v4 默认把 `dark:` 编译进 `@media (prefers-color-scheme: dark)`，也不读取 `tailwind.config.js`。Admin 构建产物里这些 `dark:` 规则都包在该媒体查询内；浏览器已复现同一机制：系统浅色 + 应用暗色时，页面里的 `dark:text-red-400` 不生效。
+- **当前处理：** Admin 双端样式入口在 `@import "tailwindcss"` 后写 `@custom-variant dark (&:where(.dark, .dark *));`，并删除不再被读取的 `tailwind.config.js`，见 [frontend.md「技术基线」](frontend.md#技术基线)。
+- **建议：** 插件内声明与 `.dark` token 块一致的 `dark` 变体，或在接入文档中把 `@custom-variant dark` 列为必需步骤；消费方切换 `.dark` 时，组件内的 `dark:` 类应随之生效。
+
 ## 3. 本次不纳入的额外范围
 
 - 当前已有动态菜单管理与审批工作流；不把它们列为未实现。不给现有域之外新增部门、岗位、字典、租户等产品域。
