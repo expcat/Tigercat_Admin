@@ -296,7 +296,7 @@ function emptyToNull(value: string | undefined): string | undefined {
 }
 
 function normalizePlacement(value: string | null | undefined): 'items' | 'bottomItems' {
-  return value === 'bottomItems' ? 'bottomItems' : 'items';
+  return value?.toLowerCase() === 'bottomitems' ? 'bottomItems' : 'items';
 }
 
 function normalizeParentKey(value: string | null | undefined): string | null {
@@ -342,6 +342,21 @@ function validateKey(key: string | undefined, required: boolean): string | null 
   return null;
 }
 
+// 浏览器解析 URL 前会先去掉制表符和换行。以 / 开头的地址里，第二个字符是 / 或 \ 的是协议相对地址
+// （//host、/\host），在页面上会解析到站外，一律拒绝，没有主机的 // 也算在内；其余的都是同源的站内路径。
+// .NET 的 IsSafeIframeSrc 只排除 // 开头而放行了 /\ 开头的地址（S08-H07）。
+
+// 站内路径或绝对的 HTTP(S) URL。
+function isSafeIframeSrc(src: string): boolean {
+  if (src.startsWith('/')) return !/^\/[/\\]/.test(src.replace(/[\t\n\r]/g, ''));
+  try {
+    const { protocol } = new URL(src);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function validateFields(input: MockMenuNodeWrite): string | null {
   if (input.label && input.label.length > 50) return '显示名长度不能超过 50';
   if (input.icon && input.icon.length > 32) return '图标名长度不能超过 32';
@@ -352,10 +367,13 @@ function validateFields(input: MockMenuNodeWrite): string | null {
   }
   if (input.permission && input.permission.length > 64) return '权限码长度不能超过 64';
   if (input.iframeSrc && input.iframeSrc.length > 512) return 'iframe 地址长度不能超过 512';
+  const iframeSrc = input.iframeSrc?.trim();
+  if (iframeSrc && !isSafeIframeSrc(iframeSrc)) return 'iframe 地址只支持站内路径或 HTTP(S) URL';
+  const placement = input.placement?.toLowerCase();
   if (
-    input.placement
-    && input.placement !== 'items'
-    && input.placement !== 'bottomItems'
+    placement
+    && placement !== 'items'
+    && placement !== 'bottomitems'
   ) {
     return 'placement 只能是 items 或 bottomItems';
   }

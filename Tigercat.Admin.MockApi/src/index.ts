@@ -1,4 +1,4 @@
-import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, type ImportJobItem } from './import-users';
+import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, trimDotNet, parseDotNetBool, type ImportJobItem } from './import-users';
 import type { ImageAnnotation } from '@expcat/tigercat-core';
 import {
   cloneMenuSchemaPayload,
@@ -138,7 +138,7 @@ type NotificationItem = {
 type TaskItem = {
   id: string;
   title: string;
-  description?: string;
+  description?: string | null;
   assignee: string;
   priority: 'low' | 'medium' | 'high';
   status: 'backlog' | 'todo' | 'doing' | 'review' | 'done';
@@ -647,6 +647,30 @@ function media(
   };
 }
 
+// 与 .NET 的 MediaFileRules 默认白名单一致。
+const MEDIA_CONTENT_TYPE_EXTENSIONS: Record<string, string[]> = {
+  'image/png': ['.png'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/gif': ['.gif'],
+  'image/webp': ['.webp'],
+  'image/svg+xml': ['.svg'],
+  'application/pdf': ['.pdf'],
+  'text/plain': ['.txt'],
+  'text/csv': ['.csv'],
+  'application/json': ['.json'],
+  'application/vnd.ms-excel': ['.xls'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+};
+
+// 与 .NET 的 Path.GetExtension + NormalizeExtension 一致：取文件名最后一个点之后的部分（点在首字符时也算），
+// 去首尾空白并转小写；没有点或点在末尾时没有扩展名，超过 20 个字符或含字母、数字、点以外的字符时同样视为无扩展名。
+function mediaExtensionOf(fileName: string): string {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0 || dot === fileName.length - 1) return '';
+  const extension = trimDotNet(fileName.slice(dot)).toLowerCase();
+  return extension.length <= 20 && /^[a-z0-9.]+$/.test(extension) ? extension : '';
+}
+
 function mediaReferencesFor(state: DemoState, item: MediaItem): MediaReference[] {
   const references: MediaReference[] = [];
   if (state.settings.some((setting) => setting.key === 'site.logo' && setting.value === item.url)) {
@@ -1055,7 +1079,9 @@ function normalizeStringList(value: unknown, itemMaxLength: number, maxCount: nu
   return items;
 }
 
-function applyJobStatusMachine(job: JobItem, wasEnabled: boolean) {
+// 与 .NET 的 ApplyStatusMachine 一致：停用即暂停；重新启用时回到运行中并忽略请求里的状态；
+// 已失败的保持失败；其余情况写入请求里的状态，再补上空的下次执行时间。
+function applyJobStatusMachine(job: JobItem, wasEnabled: boolean, requestedStatus: JobStatus | null) {
   if (!job.enabled) {
     job.status = 'paused';
     job.nextRun = '—';
@@ -1067,8 +1093,19 @@ function applyJobStatusMachine(job: JobItem, wasEnabled: boolean) {
     return;
   }
   if (job.status === 'failed') return;
-  job.status = 'running';
+  if (requestedStatus) job.status = requestedStatus;
   if (!job.nextRun || job.nextRun === '—') job.nextRun = '待调度';
+}
+
+// 与 .NET 的 ValidateJobInput 一致，返回错误文案。
+function validateJobInput(name: string, cron: string, concurrency: number | null, timeout: string, batchSize: string, allowEmptyName = false): string | null {
+  if (!allowEmptyName && !trimDotNet(name)) return '任务名称不能为空';
+  if (name.length > 120) return '任务名称长度不能超过 120';
+  if (cron.length > 64) return '调度表达式长度不能超过 64';
+  if (concurrency !== null && (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 20)) return '并发数需在 1-20 之间';
+  if (timeout.length > 16) return '超时时间长度不能超过 16';
+  if (batchSize.length > 16) return '批量条数长度不能超过 16';
+  return null;
 }
 
 function processImportJobs(storageKey: string) {
@@ -1108,26 +1145,6 @@ function nowTicketLabel() {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function pageTickets(items: TicketItem[], url: URL) {
-  return pageItems(items, url, 50);
-}
-
-function pageItems<T>(items: T[], url: URL, defaultPageSize: number) {
-  const current = Math.max(Number(url.searchParams.get('page') ?? '1') || 1, 1);
-  const rawSize = Number(url.searchParams.get('pageSize') ?? String(defaultPageSize));
-  const pageSize = Math.min(
-    Math.max(Number.isFinite(rawSize) && rawSize > 0 ? rawSize : defaultPageSize, 1),
-    200,
-  );
-  const start = (current - 1) * pageSize;
-  return {
-    items: items.slice(start, start + pageSize),
-    total: items.length,
-    page: current,
-    pageSize,
-  };
 }
 
 function actorName(state: DemoState, request: Request | null, init: RequestInit) {
@@ -1674,6 +1691,21 @@ function toUserItem(state: DemoState, user: DemoUser): UserItem {
   return { ...rest, roles };
 }
 
+// 与 .NET 的 RolesEndpoints 一致，按名称忽略大小写识别 Admin：更新角色时允许只改大小写并写回名称，
+// 按精确大小写比较会在改名后失去保护。判断只保留这一处，最后管理员保护、批量禁用和删除、角色的更新与删除共用。
+function isAdminRoleName(name: string): boolean {
+  return name.toLowerCase() === 'admin';
+}
+
+// 该用户是否是唯一仍可用的 Admin：禁用或移除其 Admin 角色都会让系统失去管理员。
+function isLastActiveAdmin(state: DemoState, user: DemoUser): boolean {
+  const adminRole = state.roles.find((role) => isAdminRoleName(role.name));
+  if (!adminRole || !user.roleIds.includes(adminRole.id)) return false;
+  return !state.users.some(
+    (other) => other.id !== user.id && other.status === 0 && other.roleIds.includes(adminRole.id),
+  );
+}
+
 function toRoleItem(state: DemoState, role: DemoRole): RoleItem {
   return {
     id: role.id,
@@ -1687,6 +1719,11 @@ function toRoleItem(state: DemoState, role: DemoRole): RoleItem {
       .filter((user) => user.roleIds.includes(role.id))
       .map((user) => ({ id: user.id, username: user.username, displayName: user.displayName })),
   };
+}
+
+// 与 .NET 一致：权限 ID 去重后逐个核对，返回不存在的那些。
+function missingPermissionIds(ids: number[]): number[] {
+  return [...new Set(ids)].filter((id) => !permissions.some((item) => item.id === id));
 }
 
 function sortUsers(items: UserItem[], url: URL): UserItem[] {
@@ -1713,9 +1750,13 @@ function sortRoles(items: RoleItem[], url: URL): RoleItem[] {
   return items;
 }
 
-function page<T>(items: T[], url: URL, defaultPageSize = 10) {
-  const current = Math.max(Number(url.searchParams.get('page') ?? '1'), 1);
-  const pageSize = Math.min(Math.max(Number(url.searchParams.get('pageSize') ?? String(defaultPageSize)), 1), 100);
+// 与 .NET 各列表端点一致：page 最小为 1，pageSize 夹在 1 到 maxPageSize 之间。空白的 pageSize 回落到默认页大小；
+// 非数字的值在 .NET 是框架级 400，这里也回落到默认值。
+function page<T>(items: T[], url: URL, defaultPageSize = 10, maxPageSize = 100) {
+  const current = Math.max(Number(url.searchParams.get('page') ?? '1') || 1, 1);
+  const requestedSize = trimDotNet(url.searchParams.get('pageSize') ?? '');
+  const rawSize = requestedSize ? Number(requestedSize) : defaultPageSize;
+  const pageSize = Math.min(Math.max(Number.isInteger(rawSize) ? rawSize : defaultPageSize, 1), maxPageSize);
   const start = (current - 1) * pageSize;
   return {
     items: items.slice(start, start + pageSize),
@@ -1727,16 +1768,9 @@ function page<T>(items: T[], url: URL, defaultPageSize = 10) {
 
 const AUDIT_RETENTION_SETTING_KEY = 'ops.auditRetentionDays';
 const DEFAULT_AUDIT_RETENTION_DAYS = 90;
-// 与 .NET 的 string.Trim() 使用同一空白集合（Unicode White_Space，不含 U+FEFF）。
-const DOT_NET_WHITE_SPACE = '[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]';
-const DOT_NET_TRIM = new RegExp('^' + DOT_NET_WHITE_SPACE + '+|' + DOT_NET_WHITE_SPACE + '+$', 'g');
 // 对齐 .NET 的保留天数校验。只接受 ASCII 数字、一个可选的正负号、
 // 首尾的 U+0009 至 U+000D 和空格。原生 int.TryParse 接受的尾随 NUL 在此拒绝。
 const RETENTION_DAYS_PATTERN = /^[ \t\n\v\f\r]*[+-]?[0-9]+[ \t\n\v\f\r]*$/;
-
-function trimDotNet(value: string): string {
-  return value.replace(DOT_NET_TRIM, '');
-}
 
 // 与 System.Text.Json 默认编码器一致：非 ASCII、U+007F、控制字符、双引号、& ' + < > 和反引号写成 6 个字符的 \uXXXX，
 // \b \t \n \f \r 和反斜杠用两个字符的短转义，其余 ASCII 原样输出。按 UTF-16 码元逐个计量。
@@ -1823,6 +1857,88 @@ function parseRetentionDays(value: string): number | null {
   return days >= 1 && days <= 3650 ? days : null;
 }
 
+// 与 .NET 的 AuthPolicySettings.ValidateSettingValue 一致：四个整数项按 int.TryParse 的格式和各自的范围校验，
+// 密码复杂度开关只接受 true 或 false，其余 Key 不限。
+const AUTH_SETTING_RANGES: Record<string, [number, number]> = {
+  'auth.sessionTimeout': [5, 43200],
+  'auth.maxAttempts': [1, 20],
+  'auth.loginLockoutMinutes': [1, 1440],
+  'auth.passwordMinLength': [6, 128],
+};
+
+function validateAuthSettingValue(key: string, value: string): string | null {
+  const range = AUTH_SETTING_RANGES[key];
+  if (range) {
+    if (!RETENTION_DAYS_PATTERN.test(value)) return `${key} 必须为整数`;
+    const parsed = Number(value);
+    // int.TryParse 在超出 Int32 范围时同样失败。
+    if (!Number.isInteger(parsed) || parsed > 2147483647 || parsed < -2147483648) return `${key} 必须为整数`;
+    return parsed < range[0] || parsed > range[1] ? `${key} 需在 ${range[0]}-${range[1]} 之间` : null;
+  }
+  if (key === 'auth.requireComplexPassword' && parseDotNetBool(value) === null) return `${key} 只能为 true 或 false`;
+  return null;
+}
+
+// 与 .NET TicketsEndpoints 的 NormalizeOptional、NormalizeChoice 一致：空白视为未提供并去掉首尾空白，
+// 选项转小写，不在列表里时回落。
+function normalizeOptional(value: string | null | undefined): string | null {
+  const trimmed = value == null ? '' : trimDotNet(value);
+  return trimmed || null;
+}
+
+function normalizeChoice<T extends string>(value: string | null | undefined, allowed: readonly T[], fallback: T): T {
+  const normalized = normalizeOptional(value)?.toLowerCase();
+  return normalized && (allowed as readonly string[]).includes(normalized) ? (normalized as T) : fallback;
+}
+
+const TASK_STATUSES: TaskItem['status'][] = ['backlog', 'todo', 'doing', 'review', 'done'];
+const TASK_PRIORITIES: TaskItem['priority'][] = ['low', 'medium', 'high'];
+type TaskInput = {
+  title: string | null; description: string | null; assignee: string | null; priority: string | null; status: string | null;
+  dueAt: string | null; estimateHours: number | null; blocked: boolean | null; blockedReason: string | null;
+};
+
+// 请求里类型不符的字段按未提供处理（.NET 是框架级 400）。
+function readTaskInput(body: Record<string, unknown>): TaskInput {
+  const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : null);
+  return {
+    title: text('title'),
+    description: text('description'),
+    assignee: text('assignee'),
+    priority: text('priority'),
+    status: text('status'),
+    dueAt: text('dueAt'),
+    estimateHours: typeof body.estimateHours === 'number' ? body.estimateHours : null,
+    blocked: typeof body.blocked === 'boolean' ? body.blocked : null,
+    blockedReason: text('blockedReason'),
+  };
+}
+
+// 与 .NET 的 ValidateTaskInput 一致，传入合并后的值（请求值，缺省时为现有值）。
+// 标题按去掉首尾空白后判断空白和长度，其余字段的长度按原始值计。
+function validateTaskInput(
+  title: string,
+  description: string | null,
+  assignee: string | null,
+  priority: string | null,
+  status: string | null,
+  estimateHours: number | null,
+  blockedReason: string | null,
+): string | null {
+  const trimmedTitle = trimDotNet(title);
+  const priorityValue = normalizeOptional(priority)?.toLowerCase();
+  const statusValue = normalizeOptional(status)?.toLowerCase();
+  if (!trimmedTitle) return '任务标题不能为空';
+  if (trimmedTitle.length > 120) return '任务标题长度不能超过 120';
+  if (description !== null && description.length > 1000) return '任务说明长度不能超过 1000';
+  if (assignee !== null && assignee.length > 80) return '负责人长度不能超过 80';
+  if (priorityValue && !TASK_PRIORITIES.includes(priorityValue as TaskItem['priority'])) return '无效的任务优先级';
+  if (statusValue && !TASK_STATUSES.includes(statusValue as TaskItem['status'])) return '无效的任务状态';
+  if (estimateHours !== null && (estimateHours < 0 || estimateHours > 1000)) return '预估工时需在 0-1000 之间';
+  if (blockedReason !== null && blockedReason.length > 500) return '阻塞原因长度不能超过 500';
+  return null;
+}
+
 // 两个写入入口共用设置项 ops.auditRetentionDays，存量非法值按 90 处理。
 function auditRetentionDays(state: DemoState): number {
   const stored = state.settings.find((item) => item.key === AUDIT_RETENTION_SETTING_KEY)?.value ?? '';
@@ -1832,7 +1948,9 @@ function auditRetentionDays(state: DemoState): number {
 function parseBody(value: BodyInit | null | undefined): unknown {
   if (!value || typeof value !== 'string') return {};
   try {
-    return JSON.parse(value);
+    const parsed = JSON.parse(value);
+    // 与非法 JSON 的空对象回退一致：JSON null、数组和标量没有端点声明的成员，按空对象交给各路由。
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -1966,8 +2084,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const pending = state.pendingForgot[`${channel}:${target.toLowerCase()}`];
     if (!target) return makeError('请输入邮箱或手机号', 400);
     if (!pending || code !== DEMO_OTP_CODE) return makeError('验证码错误', 400);
-    if (password.length < 6) return makeError('密码长度不能少于 6 位', 400);
-    if (!password.trim()) return makeError('密码不能为纯空白字符', 400);
+    // 与 .NET 一样按当前的密码策略（最小长度、空白、复杂度）校验。
+    const passwordError = validateImportPassword(password, state);
+    if (passwordError) return makeError(passwordError, 400);
     const username = resolveForgotUsername(channel, target);
     if (state.passwords[username] !== undefined) {
       state.passwords[username] = password;
@@ -1978,9 +2097,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
-    const username = String(body.username ?? '').trim().toLowerCase();
+    const username = trimDotNet(String(body.username ?? '')).toLowerCase();
     const password = String(body.password ?? '');
-    if (!username || !password.trim()) return makeError('用户名或密码不能为空', 400);
+    if (!username || !trimDotNet(password)) return makeError('用户名或密码不能为空', 400);
     const passwordError = validateImportPassword(password, state);
     if (passwordError) return makeError(passwordError, 400);
     if (state.users.some((user) => user.username.toLowerCase() === username)) return makeError('用户已存在', 409);
@@ -2098,21 +2217,23 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/users' && method === 'POST') {
-    const username = String(body.username ?? '').trim().toLowerCase();
+    const username = trimDotNet(String(body.username ?? '')).toLowerCase();
     const password = String(body.password ?? '');
     const displayName = body.displayName == null ? null : String(body.displayName);
     const validationError = validateImportUser(username, password, displayName, state);
     if (validationError) return makeError(validationError, 400);
     if (state.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
     const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds as number[])] : [];
-    if (roleIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || !state.roles.some((role) => role.id === id))) {
-      return makeError('角色 ID 无效', 400);
+    const missingRoleIds = roleIds.filter((id) => typeof id !== 'number' || !Number.isInteger(id) || !state.roles.some((role) => role.id === id));
+    if (missingRoleIds.length) {
+      return makeError(`以下角色 ID 不存在: ${missingRoleIds.join(', ')}`, 400);
     }
     const passwordHash = await hashImportPassword(password);
     const latest = readState(storageKey);
     if (latest.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
-    if (roleIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || !latest.roles.some((role) => role.id === id))) {
-      return makeError('角色 ID 无效', 400);
+    const missingLatestRoleIds = roleIds.filter((id) => !latest.roles.some((role) => role.id === id));
+    if (missingLatestRoleIds.length) {
+      return makeError(`以下角色 ID 不存在: ${missingLatestRoleIds.join(', ')}`, 400);
     }
     const user: DemoUser = {
       id: latest.nextUserId++,
@@ -2137,16 +2258,57 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!user) return makeError('用户不存在', 404);
     if (method === 'GET') return makeJson(toUserItem(state, user));
     if (method === 'PUT') {
-      user.displayName = (body.displayName as string | null | undefined) ?? user.displayName;
-      user.status = typeof body.status === 'number' ? body.status : user.status;
-      user.roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds as number[])] : user.roleIds;
-      if (typeof body.avatarMediaId === 'number') {
-        user.avatarMediaId = body.avatarMediaId > 0 ? body.avatarMediaId : null;
-        user.avatarUrl = state.media.find((item) => item.id === user.avatarMediaId)?.url ?? null;
+      // 与 .NET 一致：displayName 传 null 等于未提供；status 只接受 0 和 1；roleIds 全部存在才写入；
+      // 带密码时按当前密码策略校验后重置，密码由管理员在编辑表单里填写。
+      const displayName = body.displayName == null ? null : String(body.displayName);
+      if (displayName !== null && displayName.length > 100) return makeError('显示名称长度不能超过 100', 400);
+      const status = body.status == null ? null : body.status;
+      if (status !== null && status !== 0 && status !== 1) return makeError('无效的用户状态', 400);
+      if (status === 1) {
+        if (user.username.toLowerCase() === sessionUsername(request, init).toLowerCase()) {
+          return makeError('不能禁用当前登录用户', 400);
+        }
+        if (isLastActiveAdmin(state, user)) return makeError('不能禁用最后一个可用管理员用户', 400);
       }
-      user.updatedAt = new Date().toISOString();
-      writeState(storageKey, state);
-      return makeJson(toUserItem(state, user));
+      const password = typeof body.password === 'string' && trimDotNet(body.password) ? body.password : '';
+      const passwordError = password ? validateImportPassword(password, state) : null;
+      if (passwordError) return makeError(passwordError, 400);
+      let avatarMediaId = user.avatarMediaId;
+      if (typeof body.avatarMediaId === 'number') {
+        const media = state.media.find((item) => item.id === body.avatarMediaId);
+        if (body.avatarMediaId > 0 && !media) return makeError('头像媒体资源不存在', 400);
+        if (media && !media.contentType.startsWith('image/')) return makeError('头像只能使用图片媒体资源', 400);
+        avatarMediaId = body.avatarMediaId > 0 ? body.avatarMediaId : null;
+      }
+      const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds as number[])] : null;
+      const passwordHash = password ? await hashImportPassword(password) : null;
+      // Re-read after async password hashing so another request cannot overwrite newer users.
+      // 只写请求明确更新的字段，省略的 displayName 保留异步期间其他请求保存的值。
+      const latest = readState(storageKey);
+      const latestUser = latest.users.find((item) => item.id === user.id);
+      if (!latestUser) return makeError('用户不存在', 404);
+      // 角色和最后管理员的校验放在异步哈希之后、按最新状态做，期间的角色删除和管理员变化才拦得住；
+      // 禁用校验因此在这里再查一次。与 .NET UpdateUser 一致，Admin 角色移除校验读本次更新后的状态。
+      if (status === 1 && isLastActiveAdmin(latest, latestUser)) return makeError('不能禁用最后一个可用管理员用户', 400);
+      if (roleIds) {
+        const missingRoleIds = roleIds.filter((id) => typeof id !== 'number' || !Number.isInteger(id) || !latest.roles.some((role) => role.id === id));
+        if (missingRoleIds.length) return makeError(`以下角色 ID 不存在: ${missingRoleIds.join(', ')}`, 400);
+        const adminRoleId = latest.roles.find((role) => isAdminRoleName(role.name))?.id;
+        if (adminRoleId !== undefined && !roleIds.includes(adminRoleId) && (status ?? latestUser.status) === 0 && isLastActiveAdmin(latest, latestUser)) {
+          return makeError('不能移除最后一个可用管理员用户的 Admin 角色', 400);
+        }
+      }
+      if (displayName !== null) latestUser.displayName = displayName;
+      if (status !== null) latestUser.status = status;
+      if (roleIds) latestUser.roleIds = roleIds;
+      if (avatarMediaId !== user.avatarMediaId) {
+        latestUser.avatarMediaId = avatarMediaId;
+        latestUser.avatarUrl = latest.media.find((item) => item.id === avatarMediaId)?.url ?? null;
+      }
+      if (passwordHash) latest.passwords[latestUser.username] = passwordHash;
+      latestUser.updatedAt = new Date().toISOString();
+      writeState(storageKey, latest);
+      return makeJson(toUserItem(latest, latestUser));
     }
     if (method === 'DELETE') {
       if (user.username === 'admin') return makeError('不能删除自己');
@@ -2171,7 +2333,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       if (users.some((user) => user.username.toLowerCase() === username.toLowerCase())) {
         return makeError('不能禁用当前登录用户', 400);
       }
-      const adminRoleId = state.roles.find((role) => role.name === 'Admin')?.id;
+      const adminRoleId = state.roles.find((role) => isAdminRoleName(role.name))?.id;
       if (adminRoleId !== undefined && users.some((user) => user.roleIds.includes(adminRoleId)) &&
         !state.users.some((user) => !ids.includes(user.id) && user.status === 0 && user.roleIds.includes(adminRoleId))) {
         return makeError('不能禁用最后一个可用管理员用户', 400);
@@ -2197,7 +2359,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (users.some((user) => user.username.toLowerCase() === username.toLowerCase())) {
       return makeError('不能删除当前登录用户', 400);
     }
-    const adminRoleId = state.roles.find((role) => role.name === 'Admin')?.id;
+    const adminRoleId = state.roles.find((role) => isAdminRoleName(role.name))?.id;
     if (adminRoleId !== undefined && users.some((user) => user.roleIds.includes(adminRoleId)) &&
       !state.users.some((user) => !ids.includes(user.id) && user.roleIds.includes(adminRoleId))) {
       return makeError('不能删除最后一个管理员用户', 400);
@@ -2229,16 +2391,24 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/roles' && method === 'POST') {
     const name = String(body.name ?? '').trim();
-    if (!name) return makeError('请输入角色名称');
+    // 与 .NET 一致：名称 2-50 字符且不能用保留名 Admin，描述最长 200，权限 ID 全部存在才创建。
+    if (!name) return makeError('角色名称不能为空', 400);
+    if (name.length < 2 || name.length > 50) return makeError('角色名称长度需在 2-50 之间', 400);
+    if (isAdminRoleName(name)) return makeError('角色名称为系统保留，不能使用 Admin', 400);
+    const description = body.description == null ? null : String(body.description);
+    if (description !== null && description.length > 200) return makeError('描述长度不能超过 200', 400);
+    const permissionIds = Array.isArray(body.permissionIds) ? [...new Set(body.permissionIds as number[])] : [];
+    const missing = missingPermissionIds(permissionIds);
+    if (missing.length) return makeError(`以下权限 ID 不存在: ${missing.join(', ')}`, 400);
     if (state.roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) {
       return makeError('角色名称已存在', 409);
     }
     const role: DemoRole = {
       id: state.nextRoleId++,
       name,
-      description: (body.description as string | null) ?? null,
+      description,
       createdAt: new Date().toISOString(),
-      permissionIds: Array.isArray(body.permissionIds) ? (body.permissionIds as number[]) : [],
+      permissionIds,
     };
     state.roles.push(role);
     writeState(storageKey, state);
@@ -2249,8 +2419,12 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (rolePermissionMatch && method === 'PUT') {
     const role = state.roles.find((item) => item.id === Number(rolePermissionMatch[1]));
     if (!role) return makeError('角色不存在', 404);
+    if (isAdminRoleName(role.name)) return makeError('不能修改管理员角色的权限', 400);
     if (!Array.isArray(body.permissionIds)) return makeError('请提供权限 ID 列表', 400);
-    role.permissionIds = body.permissionIds as number[];
+    const permissionIds = [...new Set(body.permissionIds as number[])];
+    const missing = missingPermissionIds(permissionIds);
+    if (missing.length) return makeError(`以下权限 ID 不存在: ${missing.join(', ')}`, 400);
+    role.permissionIds = permissionIds;
     writeState(storageKey, state);
     return makeJson(toRoleItem(state, role));
   }
@@ -2261,14 +2435,34 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!role) return makeError('角色不存在', 404);
     if (method === 'GET') return makeJson(toRoleItem(state, role));
     if (method === 'PUT') {
-      role.name = String(body.name ?? role.name).trim();
-      role.description = (body.description as string | null | undefined) ?? role.description;
-      role.permissionIds = Array.isArray(body.permissionIds) ? (body.permissionIds as number[]) : role.permissionIds;
+      // 与 .NET 一致：Admin 不能改名、不能带 permissionIds；其余校验全部通过后写入，重名返回 409。
+      const isAdminRole = isAdminRoleName(role.name);
+      if (isAdminRole && body.name != null && !isAdminRoleName(String(body.name).trim())) {
+        return makeError('不能重命名管理员角色', 400);
+      }
+      if (isAdminRole && body.permissionIds != null) return makeError('不能修改管理员角色的权限', 400);
+      const name = body.name == null ? role.name : String(body.name).trim();
+      if (body.name != null && (name.length < 2 || name.length > 50)) return makeError('角色名称长度需在 2-50 之间', 400);
+      if (isAdminRoleName(name) && !isAdminRole) return makeError('不能使用保留的角色名称', 400);
+      const requestedDescription = body.description == null ? null : String(body.description);
+      if (requestedDescription !== null && requestedDescription.length > 200) return makeError('描述长度不能超过 200', 400);
+      const description = requestedDescription ?? role.description;
+      const permissionIds = body.permissionIds == null || !Array.isArray(body.permissionIds)
+        ? role.permissionIds
+        : [...new Set(body.permissionIds as number[])];
+      const missing = missingPermissionIds(permissionIds);
+      if (missing.length) return makeError(`以下权限 ID 不存在: ${missing.join(', ')}`, 400);
+      if (state.roles.some((item) => item.id !== role.id && item.name.toLowerCase() === name.toLowerCase())) {
+        return makeError('角色名称已存在', 409);
+      }
+      role.name = name;
+      role.description = description;
+      role.permissionIds = permissionIds;
       writeState(storageKey, state);
       return makeJson(toRoleItem(state, role));
     }
     if (method === 'DELETE') {
-      if (role.name === 'Admin') return makeError('不能删除管理员角色');
+      if (isAdminRoleName(role.name)) return makeError('不能删除管理员角色');
       state.roles = state.roles.filter((item) => item.id !== role.id);
       state.users.forEach((user) => {
         user.roleIds = user.roleIds.filter((id) => id !== role.id);
@@ -2281,28 +2475,43 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (path === '/api/settings' && method === 'GET') {
     const denied = requireMenuPermission(state, request, init, 'setting:view');
     if (denied) return denied;
-    return makeJson(state.settings);
+    // 与 .NET 和文档一致：按 Key 升序返回，设置页按这个顺序排列分组。
+    return makeJson([...state.settings].sort((a, b) => a.key.localeCompare(b.key)));
   }
 
   if (path === '/api/settings' && method === 'PUT') {
-    const updates = Array.isArray(body.settings) ? (body.settings as Array<{ key: string; value: string }>) : [];
+    // 与 .NET 一致：数组不能为空；逐项校验后按去掉首尾空白的 Key 去重（后值覆盖）；
+    // 有不存在的 Key 时整体 404、不写入；响应只含更新项，按 Key 升序。
+    // Key 按 docs/api/settings.md 的规则精确匹配（区分大小写）；.NET 的查找忽略大小写，这里不照搬。
+    if (!Array.isArray(body.settings) || !body.settings.length) return makeError('设置项不能为空', 400);
+    const updates = body.settings as Array<{ key: string; value: string }>;
     for (const update of updates) {
       if (update == null || typeof update.key !== 'string' || !trimDotNet(update.key)) return makeError('设置项 Key 不能为空', 400);
       if (update.value == null) return makeError(`设置项 '${update.key}' 的 Value 不能为 null`, 400);
       if (typeof update.value !== 'string') return makeError(`设置项 '${update.key}' 的 Value 必须为字符串`, 400);
-      if (trimDotNet(update.key) === AUDIT_RETENTION_SETTING_KEY && parseRetentionDays(update.value) === null) {
-        return makeError('审计日志保留天数需在 1-3650 之间', 400);
-      }
+      if (update.value.length > 2000) return makeError(`设置项 '${update.key}' 的 Value 长度不能超过 2000`, 400);
+      const key = trimDotNet(update.key);
+      const valueError = validateAuthSettingValue(key, update.value)
+        ?? (key === AUDIT_RETENTION_SETTING_KEY && parseRetentionDays(update.value) === null ? '审计日志保留天数需在 1-3650 之间' : null);
+      if (valueError) return makeError(valueError, 400);
     }
-    const changedKeys: string[] = [];
+    const normalized = new Map<string, string>();
     for (const update of updates) {
-      const item = state.settings.find((setting) => setting.key === trimDotNet(update.key));
-      if (item) {
-        item.value = update.value;
-        item.updatedAt = new Date().toISOString();
-        changedKeys.push(item.key);
-      }
+      normalized.set(trimDotNet(update.key), update.value);
     }
+    const missingKeys = [...normalized.keys()].filter((key) => !state.settings.some((setting) => setting.key === key));
+    if (missingKeys.length) return makeError(`以下设置项不存在: ${missingKeys.join(', ')}`, 404);
+    const changedKeys: string[] = [];
+    const updated: SettingItem[] = [];
+    const updatedAt = new Date().toISOString();
+    for (const [key, value] of normalized) {
+      const item = state.settings.find((setting) => setting.key === key)!;
+      item.value = value;
+      item.updatedAt = updatedAt;
+      changedKeys.push(item.key);
+      updated.push(item);
+    }
+    updated.sort((a, b) => a.key.localeCompare(b.key));
     if (changedKeys.length > 0) {
       const notificationId = `notif-setting-${Date.now()}-${state.nextMessageSeq++}`;
       const notificationTime = new Date().toISOString();
@@ -2330,7 +2539,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       ));
     }
     writeState(storageKey, state);
-    return makeJson(state.settings);
+    return makeJson(updated);
   }
 
   const settingMatch = path.match(/^\/api\/settings\/(.+)$/);
@@ -2365,7 +2574,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       return makeError('无效的通知类型', 400);
     }
     const rawLink = body.linkUrl == null ? '' : trimDotNet(String(body.linkUrl));
-    if (rawLink && !(rawLink.startsWith('/') && !rawLink.startsWith('//'))) {
+    if (rawLink && !(rawLink.startsWith('/') && !rawLink.startsWith('//') && !rawLink.includes('\\'))) {
       return makeError('通知链接必须是站内路径', 400);
     }
     if (rawLink.length > 500) return makeError('通知链接长度不能超过 500', 400);
@@ -2415,17 +2624,21 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/notifications/mark-read' && method === 'POST') {
-    const groupKey = body.groupKey ? String(body.groupKey) : null;
+    // 与 .NET 一致：分组键去掉首尾空白并转小写后精确匹配，空白键等同于不传；返回标记的条数。
+    const rawGroupKey = trimDotNet(String(body.groupKey ?? ''));
+    const groupKey = rawGroupKey ? rawGroupKey.toLowerCase() : null;
     const now = new Date().toISOString();
+    let markedCount = 0;
     state.notifications.forEach((item) => {
       if ((!groupKey || item.groupKey === groupKey) && !item.read) {
         item.read = true;
         item.readAt = now;
         item.updatedAt = now;
+        markedCount += 1;
       }
     });
     writeState(storageKey, state);
-    return makeJson({ message: '标记已读成功' });
+    return makeJson({ message: `已标记 ${markedCount} 条通知为已读` });
   }
 
   if (path === '/api/tasks' || path.startsWith('/api/tasks/')) {
@@ -2436,7 +2649,10 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/tasks' && method === 'GET') {
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase();
-    const status = url.searchParams.get('status');
+    const status = url.searchParams.get('status')?.trim().toLowerCase();
+    if (status && !TASK_STATUSES.includes(status as TaskItem['status'])) {
+      return makeError('无效的任务状态', 400);
+    }
     const assignee = url.searchParams.get('assignee')?.trim().toLowerCase();
     const assigneeExact = url.searchParams.get('assigneeExact')?.trim().toLowerCase();
     const unfinished = url.searchParams.get('unfinished');
@@ -2454,27 +2670,35 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (dueFrom) items = items.filter((item) => new Date(item.dueAt).getTime() >= new Date(dueFrom).getTime());
     if (dueTo) items = items.filter((item) => new Date(item.dueAt).getTime() <= new Date(dueTo).getTime());
     items.sort((a, b) => a.status.localeCompare(b.status) || new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
-    return makeJson(pageItems(items, url, 100));
+    return makeJson(page(items, url, 100, 200));
   }
 
   if (path === '/api/tasks' && method === 'POST') {
+    const input = readTaskInput(body);
+    const validationError = validateTaskInput(
+      input.title ?? '', input.description, input.assignee, input.priority, input.status, input.estimateHours, input.blockedReason,
+    );
+    if (validationError) return makeError(validationError, 400);
+    // 与 .NET 一致：缺省状态为 todo，截止时间为两天后；未阻塞的任务不保留阻塞原因。
+    const now = new Date().toISOString();
+    const status = normalizeChoice(input.status, TASK_STATUSES, 'todo');
     const id = `task-demo-${state.nextTaskId++}`;
     const item: TaskItem = {
       id,
-      title: String(body.title ?? '新建演示任务'),
-      description: (body.description as string | undefined) ?? '',
-      assignee: String(body.assignee ?? '待分配'),
-      priority: (body.priority as TaskItem['priority']) ?? 'medium',
-      status: (body.status as TaskItem['status']) ?? 'backlog',
-      dueAt: String(body.dueAt ?? new Date(Date.now() + 86400000).toISOString()),
-      estimateHours: Number(body.estimateHours ?? 2),
-      blocked: Boolean(body.blocked),
-      blockedReason: body.blocked ? String(body.blockedReason ?? '') || null : null,
+      title: trimDotNet(input.title ?? ''),
+      description: normalizeOptional(input.description),
+      assignee: normalizeOptional(input.assignee) ?? '待分配',
+      priority: normalizeChoice(input.priority, TASK_PRIORITIES, 'medium'),
+      status,
+      dueAt: input.dueAt ?? new Date(Date.now() + 2 * 86400000).toISOString(),
+      estimateHours: input.estimateHours ?? 2,
+      blocked: input.blocked ?? false,
+      blockedReason: input.blocked ? normalizeOptional(input.blockedReason) : null,
       completionNote: null,
-      createdBy: 'admin',
-      createdAt: new Date().toISOString(),
+      createdBy: sessionUsername(request, init) || 'admin',
+      createdAt: now,
       updatedAt: null,
-      completedAt: null,
+      completedAt: status === 'done' ? now : null,
     };
     state.tasks.push(item);
     writeState(storageKey, state);
@@ -2490,28 +2714,48 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (taskMatch && method === 'PUT') {
     const item = state.tasks.find((taskItem) => taskItem.id === decodeURIComponent(taskMatch[1]));
     if (!item) return makeError('任务不存在', 404);
-    item.title = String(body.title ?? item.title);
-    item.description = (body.description as string | undefined) ?? item.description;
-    item.assignee = String(body.assignee ?? item.assignee);
-    item.priority = (body.priority as TaskItem['priority']) ?? item.priority;
-    item.status = (body.status as TaskItem['status']) ?? item.status;
-    item.dueAt = String(body.dueAt ?? item.dueAt);
-    item.estimateHours = Number(body.estimateHours ?? item.estimateHours);
-    if (typeof body.blocked === 'boolean') item.blocked = body.blocked;
-    item.blockedReason = item.blocked ? (String(body.blockedReason ?? item.blockedReason ?? '') || null) : null;
-    item.updatedAt = new Date().toISOString();
+    const input = readTaskInput(body);
+    const validationError = validateTaskInput(
+      input.title ?? item.title,
+      input.description ?? item.description ?? null,
+      input.assignee ?? item.assignee,
+      input.priority ?? item.priority,
+      input.status ?? item.status,
+      input.estimateHours ?? item.estimateHours,
+      input.blockedReason ?? item.blockedReason ?? null,
+    );
+    if (validationError) return makeError(validationError, 400);
+    // 与 .NET 一致：按字段逐个写入，null 表示不改；未阻塞的任务不保留阻塞原因。
+    const now = new Date().toISOString();
+    if (input.title !== null) item.title = trimDotNet(input.title);
+    if (input.description !== null) item.description = normalizeOptional(input.description);
+    if (input.assignee !== null) item.assignee = normalizeOptional(input.assignee) ?? '待分配';
+    if (input.priority !== null) item.priority = normalizeChoice(input.priority, TASK_PRIORITIES, 'medium');
+    if (input.status !== null) {
+      item.status = normalizeChoice(input.status, TASK_STATUSES, item.status);
+      item.completedAt = item.status === 'done' ? item.completedAt ?? now : null;
+    }
+    if (input.dueAt !== null) item.dueAt = input.dueAt;
+    if (input.estimateHours !== null) item.estimateHours = input.estimateHours;
+    if (input.blocked !== null) item.blocked = input.blocked;
+    if (input.blockedReason !== null) item.blockedReason = normalizeOptional(input.blockedReason);
+    if (!item.blocked) item.blockedReason = null;
+    item.updatedAt = now;
     writeState(storageKey, state);
     return makeJson(item);
   }
 
   const taskStatusMatch = path.match(/^\/api\/tasks\/([^/]+)\/status$/);
   if (taskStatusMatch && method === 'PUT') {
+    const status = typeof body.status === 'string' ? normalizeOptional(body.status)?.toLowerCase() : null;
+    if (!status || !TASK_STATUSES.includes(status as TaskItem['status'])) return makeError('无效的任务状态', 400);
     const item = state.tasks.find((taskItem) => taskItem.id === decodeURIComponent(taskStatusMatch[1]));
     if (!item) return makeError('任务不存在', 404);
-    if (item.blocked && body.status === 'done') return makeError('阻塞任务不能直接移动到已完成');
-    item.status = (body.status as TaskItem['status']) ?? item.status;
+    if (item.blocked && status === 'done') return makeError('阻塞任务不能直接移动到已完成');
+    // 与 .NET 的 ApplyStatus 一致：已是 done 时保留原完成时间，离开 done 时清空。
+    item.status = status as TaskItem['status'];
     item.updatedAt = new Date().toISOString();
-    item.completedAt = item.status === 'done' ? item.updatedAt : null;
+    item.completedAt = status === 'done' ? item.completedAt ?? item.updatedAt : null;
     writeState(storageKey, state);
     return makeJson(item);
   }
@@ -2522,11 +2766,13 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!item) return makeError('任务不存在', 404);
     if (!body.confirm) return makeError('完成任务前需要确认', 400);
     if (item.blocked) return makeError('阻塞任务不能直接完成', 400);
-    if (String(body.completionNote ?? '').trim().length > 500) return makeError('完成说明长度不能超过 500', 400);
+    const completionNote = typeof body.completionNote === 'string' ? normalizeOptional(body.completionNote) : null;
+    if (completionNote && completionNote.length > 500) return makeError('完成说明长度不能超过 500', 400);
     item.status = 'done';
-    item.completionNote = String(body.completionNote ?? '') || null;
+    item.completionNote = completionNote;
     item.updatedAt = new Date().toISOString();
-    item.completedAt = item.updatedAt;
+    // 与状态端点、.NET 的 ApplyStatus 同一规则：重复提交时保留原完成时间。
+    item.completedAt = item.completedAt ?? item.updatedAt;
     state.notifications.unshift({
       id: `notif-task-${Date.now()}`,
       groupKey: 'ops',
@@ -2559,8 +2805,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/audit-logs/retention-policy' && method === 'PUT') {
-    const days = Number(body.retentionDays);
-    if (!Number.isInteger(days) || days < 1 || days > 3650) return makeError('保留天数必须在 1 到 3650 之间', 400);
+    // 与 .NET 一致：只接受 JSON 整数，范围错误用端点的文案。
+    const days = typeof body.retentionDays === 'number' ? body.retentionDays : Number.NaN;
+    if (!Number.isInteger(days) || days < 1 || days > 3650) return makeError('审计日志保留天数需在 1-3650 之间', 400);
     const setting = state.settings.find((item) => item.key === AUDIT_RETENTION_SETTING_KEY);
     if (!setting) return makeError('设置项不存在', 404);
     setting.value = String(days);
@@ -2757,12 +3004,24 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!(file instanceof File)) return makeError('请选择要上传的文件', 400);
     if (!file.size) return makeError('不能上传空文件', 400);
     if (file.size > 10 * 1024 * 1024) return makeError('文件大小不能超过 10485760 字节', 400);
+    // 与 .NET 一致：依次校验 MIME 白名单、用途、扩展名白名单、扩展名与 MIME 的对应关系、文件名长度。
+    // 扩展名与 MIME 不在白名单里的文件在 .NET 同样被拒绝，演示页面也会收到同样的错误。
+    // MIME 带参数时与 .NET 一样按分号前的基础类型查白名单，保存的也是基础类型。
+    const contentType = trimDotNet(file.type.split(';')[0]).toLowerCase() || 'application/octet-stream';
+    // 只认白名单自身的键：constructor 这类继承属性不是白名单里的类型，同样按不支持的文件类型拒绝。
+    if (!Object.prototype.hasOwnProperty.call(MEDIA_CONTENT_TYPE_EXTENSIONS, contentType)) return makeError('不支持的文件类型', 400);
     const usage = form?.get('usage');
-    if ((usage === 'logo' || usage === 'avatar') && !file.type.startsWith('image/')) return makeError('Logo / 头像必须为图片', 400);
+    const usageValue = usage == null ? '' : String(usage).toLowerCase();
+    if ((usageValue === 'logo' || usageValue === 'avatar') && !contentType.startsWith('image/')) return makeError('Logo 和头像只能上传图片', 400);
     // Browsers escape quotes, CR and LF in multipart file names. The API counts that
     // representation, so apply the same escaping before removing the path and counting.
     const wireFileName = file.name.replace(/["\r\n]/g, (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
     const fileName = wireFileName.slice(Math.max(wireFileName.lastIndexOf('/'), wireFileName.lastIndexOf('\\')) + 1);
+    const extension = mediaExtensionOf(fileName);
+    if (!Object.values(MEDIA_CONTENT_TYPE_EXTENSIONS).some((extensions) => extensions.includes(extension))) {
+      return makeError('不支持的文件扩展名', 400);
+    }
+    if (!MEDIA_CONTENT_TYPE_EXTENSIONS[contentType].includes(extension)) return makeError('文件扩展名与 MIME 类型不匹配', 400);
     if (fileName.length > 255) return makeError('文件名长度不能超过 255', 400);
     const bytes = await file.arrayBuffer();
     const sha256Hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -2774,21 +3033,22 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     });
     let width: number | null = null;
     let height: number | null = null;
-    if (file.type.startsWith('image/')) {
+    if (contentType.startsWith('image/')) {
       try {
         const image = await createImageBitmap(file);
         width = image.width;
         height = image.height;
         image.close();
-      } catch { return makeError('图片内容无效', 400); }
+      } catch { /* 与 .NET 一致：读不出尺寸时仍接受上传，宽高留空。 */ }
     }
     init.signal?.throwIfAborted();
     // File decoding can overlap another upload. Persist against the latest state.
     Object.assign(state, readState(storageKey));
-    const duplicate = state.media.find((item) => item.sha256Hash === sha256Hash);
+    const duplicate = state.media.find((item) => item.sha256Hash === sha256Hash && item.sizeBytes === file.size);
     if (duplicate) return makeError('文件已存在，可复用已有媒体资源', 409, { existing: mediaResponse(state, duplicate) });
     const id = state.nextMediaId++;
-    const item = media(id, `demo-upload-${id}`, fileName, file.type || 'application/octet-stream', file.size, fileName.split('.').pop() ?? '', 0);
+    // 与 .NET 一致，保存去路径后的原名，非空时不去首尾空白；空白名在扩展名校验之后不会走到这里。
+    const item = media(id, `demo-upload-${id}`, fileName, contentType, file.size, extension.slice(1), 0);
     Object.assign(item, { url: dataUrl, width, height, sha256Hash, createdAt: new Date().toISOString(), uploadedBy: sessionUsername(request, init), annotations: [] });
     state.media.unshift(item);
     writeState(storageKey, state);
@@ -2863,6 +3123,17 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   const TICKET_STATUSES: TicketStatus[] = ['open', 'accepted', 'progress', 'resolved', 'closed'];
   const TICKET_PRIORITIES: TicketPriority[] = ['high', 'medium', 'low'];
   const COMMENT_TARGETS: CommentTargetType[] = ['ticket', 'project'];
+  // 字段规则与 .NET 的 ValidateTicketInput 一致，长度按原始值计；只校验请求带上的字段（null 表示未提供）。
+  // 旧会话里保存的工单可能带有超过后来限长的字段，只改状态时不应被拦截。
+  const validateTicketInput = (title: string | null, category: string | null, priority: string | null, description: string | null): string | null => {
+    const priorityValue = normalizeOptional(priority)?.toLowerCase();
+    if (title != null && !trimDotNet(title)) return '工单标题不能为空';
+    if (title != null && title.length > 120) return '工单标题长度不能超过 120';
+    if (category !== null && category.length > 40) return '工单分类长度不能超过 40';
+    if (priorityValue && !TICKET_PRIORITIES.includes(priorityValue as TicketPriority)) return '无效的工单优先级';
+    if (description !== null && description.length > 2000) return '工单描述长度不能超过 2000';
+    return null;
+  };
 
   if (path === '/api/approvals' && method === 'GET') {
     const username = approvalActor(request, init);
@@ -2874,7 +3145,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       url.searchParams.get('keyword'),
     );
     if (listed.error) return makeError(listed.error, 400);
-    return makeJson(pageItems(listed.items, url, 50));
+    return makeJson(page(listed.items, url, 50, 200));
   }
 
   if (path === '/api/approvals/contacts' && method === 'GET') {
@@ -2970,26 +3241,28 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       items = items.filter((item) => `${item.title} ${item.requester} ${item.id}`.toLowerCase().includes(keyword));
     }
     items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
-    return makeJson(pageTickets(items, url));
+    return makeJson(page(items, url, 50, 200));
   }
 
   if (path === '/api/tickets' && method === 'POST') {
-    const title = String(body.title ?? '').trim();
-    if (!title) return makeError('工单标题不能为空', 400);
-    const priority = String(body.priority ?? 'medium').trim().toLowerCase();
-    if (!TICKET_PRIORITIES.includes(priority as TicketPriority)) return makeError('无效的工单优先级', 400);
+    const title = body.title == null ? '' : String(body.title);
+    const category = body.category == null ? null : String(body.category);
+    const priority = body.priority == null ? null : String(body.priority);
+    const description = body.description == null ? null : String(body.description);
+    const validationError = validateTicketInput(title, category, priority, description);
+    if (validationError) return makeError(validationError, 400);
     const stamp = nowTicketLabel();
     const item: TicketItem = {
       id: `TK-${state.nextTicketNumber++}`,
-      title,
+      title: trimDotNet(title),
       requester: actorName(state, request, init),
-      category: String(body.category ?? '缺陷').trim() || '缺陷',
-      priority: priority as TicketPriority,
+      category: normalizeOptional(category) ?? '缺陷',
+      priority: normalizeChoice(priority, TICKET_PRIORITIES, 'medium'),
       status: 'open',
       createdAt: stamp,
       updatedAt: stamp,
       satisfaction: 0,
-      description: String(body.description ?? '').trim() || '（无描述）',
+      description: normalizeOptional(description) ?? '（无描述）',
       messages: [],
     };
     state.tickets.unshift(item);
@@ -2999,10 +3272,12 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   const ticketMessageMatch = path.match(/^\/api\/tickets\/([^/]+)\/messages$/);
   if (ticketMessageMatch && method === 'POST') {
+    // 与 .NET 一致：先校验内容，再找工单。
+    const content = typeof body.content === 'string' ? normalizeOptional(body.content) : null;
+    if (!content) return makeError('消息内容不能为空', 400);
+    if (content.length > 2000) return makeError('消息内容长度不能超过 2000', 400);
     const item = state.tickets.find((ticket) => ticket.id === decodeURIComponent(ticketMessageMatch[1]));
     if (!item) return makeError('工单不存在', 404);
-    const content = String(body.content ?? '').trim();
-    if (!content) return makeError('消息内容不能为空', 400);
     const stamp = nowTicketLabel();
     item.messages = [
       ...item.messages,
@@ -3023,23 +3298,24 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (ticketMatch && method === 'PUT') {
     const item = state.tickets.find((ticket) => ticket.id === decodeURIComponent(ticketMatch[1]));
     if (!item) return makeError('工单不存在', 404);
-    if (body.priority != null) {
-      const priority = String(body.priority).trim().toLowerCase();
-      if (!TICKET_PRIORITIES.includes(priority as TicketPriority)) return makeError('无效的工单优先级', 400);
-      item.priority = priority as TicketPriority;
+    // 只校验并写入请求带上的字段，未带上的保留现有值。
+    const title = body.title == null ? null : String(body.title);
+    const category = body.category == null ? null : String(body.category);
+    const priority = body.priority == null ? null : String(body.priority);
+    const description = body.description == null ? null : String(body.description);
+    const validationError = validateTicketInput(title, category, priority, description);
+    if (validationError) return makeError(validationError, 400);
+    const status = body.status == null ? null : trimDotNet(String(body.status)).toLowerCase();
+    if (status !== null && !TICKET_STATUSES.includes(status as TicketStatus)) return makeError('无效的工单状态', 400);
+    if (body.satisfaction != null && (typeof body.satisfaction !== 'number' || body.satisfaction < 0 || body.satisfaction > 5)) {
+      return makeError('满意度需在 0-5 之间', 400);
     }
-    if (body.status != null) {
-      const status = String(body.status).trim().toLowerCase();
-      if (!TICKET_STATUSES.includes(status as TicketStatus)) return makeError('无效的工单状态', 400);
-      item.status = status as TicketStatus;
-    }
-    if (body.title != null) {
-      const title = String(body.title).trim();
-      if (!title) return makeError('工单标题不能为空', 400);
-      item.title = title;
-    }
-    if (body.category != null) item.category = String(body.category).trim() || item.category;
-    if (body.description != null) item.description = String(body.description).trim() || '（无描述）';
+    if (title !== null) item.title = trimDotNet(title);
+    // 空白分类按 docs/api/tickets.md 的默认值处理；.NET 在更新时写入空串（S08-H07）。
+    if (category !== null) item.category = normalizeOptional(category) ?? '缺陷';
+    if (priority !== null) item.priority = normalizeChoice(priority, TICKET_PRIORITIES, item.priority);
+    if (status !== null) item.status = status as TicketStatus;
+    if (description !== null) item.description = normalizeOptional(description) ?? '（无描述）';
     if (typeof body.satisfaction === 'number') item.satisfaction = body.satisfaction;
     item.updatedAt = nowTicketLabel();
     writeState(storageKey, state);
@@ -3075,7 +3351,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (path === '/api/comments' && method === 'GET') {
     if (!sessionUsername(request, init)) return makeError('未授权', 401);
     const targetType = url.searchParams.get('targetType')?.trim().toLowerCase();
-    const targetId = url.searchParams.get('targetId')?.trim();
+    // 与 POST 和 .NET 的 GET 一样用 NormalizeOptional，写入和读取按同一规则去空白，按同一 ID 写入后能读回。
+    const targetId = normalizeOptional(url.searchParams.get('targetId'));
     if (!targetType || !COMMENT_TARGETS.includes(targetType as CommentTargetType)) {
       return makeError('无效的评论目标类型', 400);
     }
@@ -3088,13 +3365,16 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/comments' && method === 'POST') {
     const targetType = String(body.targetType ?? '').trim().toLowerCase();
-    const targetId = String(body.targetId ?? '').trim();
-    const content = String(body.body ?? '').trim();
+    // 与 .NET 的 NormalizeOptional 一致：目标 ID 和正文按 .NET 的空白集合去首尾空白后再判空、计长。
+    const targetId = normalizeOptional(String(body.targetId ?? ''));
+    const content = normalizeOptional(String(body.body ?? ''));
     if (!COMMENT_TARGETS.includes(targetType as CommentTargetType)) {
       return makeError('无效的评论目标类型', 400);
     }
     if (!targetId) return makeError('目标 ID 不能为空', 400);
+    if (targetId.length > 64) return makeError('目标 ID 长度不能超过 64', 400);
     if (!content) return makeError('评论内容不能为空', 400);
+    if (content.length > 2000) return makeError('评论内容长度不能超过 2000', 400);
     const item: CommentItem = {
       id: nextMockId(state, 'c'),
       targetType: targetType as CommentTargetType,
@@ -3134,7 +3414,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       items = items.filter((item) => `${item.name} ${item.owner} ${item.id}`.toLowerCase().includes(keyword));
     }
     items.sort((a, b) => a.id.localeCompare(b.id));
-    return makeJson(pageItems(items, url, 6));
+    return makeJson(page(items, url, 6, 200));
   }
 
   const projectMatch = path.match(/^\/api\/projects\/([^/]+)$/);
@@ -3202,31 +3482,36 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const item = state.articles.find((article) => article.id === decodeURIComponent(articleMatch[1]));
     if (!item) return makeError('文章不存在', 404);
     const published = typeof body.published === 'boolean' ? body.published : item.published;
-    const title = body.title == null ? item.title : String(body.title).trim();
+    // 与 .NET 一致：按固定顺序校验，各字段用自己的错误文案，全部通过后写入。
+    const title = body.title == null ? item.title : trimDotNet(String(body.title));
     if (published && !title) return makeError('内容标题不能为空', 400);
+    if (title.length > 120) return makeError('内容标题长度不能超过 120', 400);
     const editorType = body.editorType == null
       ? item.editorType
-      : String(body.editorType).trim().toLowerCase();
+      : trimDotNet(String(body.editorType)).toLowerCase();
     if (!ARTICLE_EDITOR_TYPES.includes(editorType as ArticleEditorType)) {
       return makeError('无效的编辑器类型', 400);
     }
+    const articleBody = body.body == null ? item.body : String(body.body);
+    if (articleBody.length > 20000) return makeError('正文长度不能超过 20000', 400);
+    const category = body.category == null ? item.category : trimDotNet(String(body.category));
+    if (category.length > 40) return makeError('分类长度不能超过 40', 400);
     const tags = body.tags == null ? item.tags : normalizeStringList(body.tags, 40, 12);
     if (!tags) return makeError('标签最多 12 个，且单项长度不能超过 40', 400);
     const column = body.column == null ? item.column : normalizeStringList(body.column, 40, 8);
     if (!column) return makeError('栏目路径无效', 400);
-    if (title.length > 120 || String(body.body ?? item.body).length > 20000 || String(body.category ?? item.category).trim().length > 40) return makeError('文章字段长度超出限制', 400);
     if (body.attachmentIds != null) {
-      if (!Array.isArray(body.attachmentIds) || body.attachmentIds.some((id) => typeof id !== 'number' || !Number.isInteger(id) || id <= 0)) return makeError('附件 ID 必须为正整数', 400);
+      if (!Array.isArray(body.attachmentIds) || body.attachmentIds.some((id) => typeof id !== 'number' || !Number.isInteger(id))) return makeError('附件 ID 必须为正整数', 400);
       const ids = [...new Set(body.attachmentIds as number[])];
-      if (ids.length > 12) return makeError('附件最多 12 个', 400);
+      if (ids.length > 12 || ids.some((id) => id <= 0)) return makeError('附件最多 12 个，且 ID 必须为正整数', 400);
       if (ids.some((id) => !state.media.some((media) => media.id === id))) return makeError('附件不存在或已删除，请重新选择', 400);
       item.attachmentIds = ids;
     }
     item.title = title;
     item.editorType = editorType as ArticleEditorType;
-    if (body.body != null) item.body = String(body.body);
+    item.body = articleBody;
     item.tags = tags;
-    if (body.category != null) item.category = String(body.category).trim();
+    item.category = category;
     item.column = column;
     item.published = published;
     writeState(storageKey, state);
@@ -3243,16 +3528,17 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (path === '/api/jobs' && method === 'POST') {
     const denied = requireMenuPermission(state, request, init, 'job:edit');
     if (denied) return denied;
-    const name = String(body.name ?? '').trim();
-    if (!name) return makeError('任务名称不能为空', 400);
+    const concurrency = typeof body.concurrency === 'number' ? body.concurrency : null;
+    const validationError = validateJobInput(String(body.name ?? ''), String(body.cron ?? ''), concurrency, String(body.timeout ?? ''), String(body.batchSize ?? ''));
+    if (validationError) return makeError(validationError, 400);
     const enabled = body.enabled !== false;
     const item: JobItem = {
       id: `JOB-${state.nextJobNumber++}`,
-      name,
-      cron: String(body.cron ?? '0 2 * * *').trim() || '0 2 * * *',
-      concurrency: Math.min(20, Math.max(1, Number(body.concurrency ?? 2) || 2)),
-      timeout: String(body.timeout ?? '60').trim() || '60',
-      batchSize: String(body.batchSize ?? '500').trim() || '500',
+      name: trimDotNet(String(body.name ?? '')),
+      cron: normalizeOptional(typeof body.cron === 'string' ? body.cron : null) ?? '0 2 * * *',
+      concurrency: concurrency ?? 2,
+      timeout: normalizeOptional(typeof body.timeout === 'string' ? body.timeout : null) ?? '60',
+      batchSize: normalizeOptional(typeof body.batchSize === 'string' ? body.batchSize : null) ?? '500',
       enabled,
       status: enabled ? 'running' : 'paused',
       lastRun: '—',
@@ -3274,26 +3560,24 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (denied) return denied;
     const item = state.jobs.find((job) => job.id === decodeURIComponent(jobMatch[1]));
     if (!item) return makeError('任务不存在', 404);
-    if (body.name != null) {
-      const name = String(body.name).trim();
-      if (!name) return makeError('任务名称不能为空', 400);
-      item.name = name;
-    }
-    if (body.cron != null) item.cron = String(body.cron).trim() || item.cron;
-    if (body.concurrency != null) {
-      item.concurrency = Math.min(20, Math.max(1, Number(body.concurrency) || item.concurrency));
-    }
-    if (body.timeout != null) item.timeout = String(body.timeout).trim() || item.timeout;
-    if (body.batchSize != null) item.batchSize = String(body.batchSize).trim() || item.batchSize;
+    // 与 .NET 一致：先用请求值和现有值合并校验，全部通过后按字段写入。
+    const name = body.name == null ? item.name : String(body.name);
+    const cron = body.cron == null ? item.cron : String(body.cron);
+    const concurrency = typeof body.concurrency === 'number' ? body.concurrency : item.concurrency;
+    const timeout = body.timeout == null ? item.timeout : String(body.timeout);
+    const batchSize = body.batchSize == null ? item.batchSize : String(body.batchSize);
+    const validationError = validateJobInput(name, cron, concurrency, timeout, batchSize, body.name == null);
+    if (validationError) return makeError(validationError, 400);
+    const requestedStatus = typeof body.status === 'string' ? normalizeOptional(body.status)?.toLowerCase() : null;
+    if (requestedStatus && !JOB_STATUSES.includes(requestedStatus as JobStatus)) return makeError('无效的任务状态', 400);
+    if (body.name != null) item.name = trimDotNet(name);
+    if (body.cron != null) item.cron = normalizeOptional(cron) ?? '0 2 * * *';
+    if (typeof body.concurrency === 'number') item.concurrency = Math.min(20, Math.max(1, body.concurrency));
+    if (body.timeout != null) item.timeout = normalizeOptional(timeout) ?? item.timeout;
+    if (body.batchSize != null) item.batchSize = normalizeOptional(batchSize) ?? item.batchSize;
     const wasEnabled = item.enabled;
     if (typeof body.enabled === 'boolean') item.enabled = body.enabled;
-    if (body.status != null) {
-      const status = String(body.status).trim().toLowerCase();
-      if (JOB_STATUSES.includes(status as JobStatus) && item.enabled && wasEnabled && item.status !== 'failed') {
-        item.status = status as JobStatus;
-      }
-    }
-    applyJobStatusMachine(item, wasEnabled);
+    applyJobStatusMachine(item, wasEnabled, requestedStatus as JobStatus | null);
     writeState(storageKey, state);
     return makeJson(item);
   }

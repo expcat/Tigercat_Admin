@@ -9,18 +9,33 @@ export type ImportJobItem = {
 };
 type ImportState = { users: { username: string }[]; roles: { id: number }[]; settings: { key: string; value: string }[] };
 
+// 与 .NET 的 string.Trim()、IsNullOrWhiteSpace 使用同一空白集合（Unicode White_Space，不含 U+FEFF）。
+const DOT_NET_WHITE_SPACE = '[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]';
+const DOT_NET_TRIM = new RegExp('^' + DOT_NET_WHITE_SPACE + '+|' + DOT_NET_WHITE_SPACE + '+$', 'g');
+
+export function trimDotNet(value: string): string {
+  return value.replace(DOT_NET_TRIM, '');
+}
+
+// 与 .NET 的 bool.TryParse 一致：去掉首尾空白后忽略大小写，只接受 true 和 false，其余返回 null。
+// auth.requireComplexPassword 写入时的校验和读取共用这一个函数，保存的值才能按同一语义读回。
+export function parseDotNetBool(value: string): boolean | null {
+  const trimmed = trimDotNet(value).toLowerCase();
+  return trimmed === 'true' ? true : trimmed === 'false' ? false : null;
+}
+
 export function validateImportPassword(password: string, state: ImportState): string | null {
   const rawMin = Number(state.settings.find(s => s.key === 'auth.passwordMinLength')?.value ?? 6);
   const min = Number.isInteger(rawMin) ? Math.min(128, Math.max(6, rawMin)) : 6;
   if (password.length < min) return `密码长度不能少于 ${min} 位`;
-  if (!password.trim()) return '密码不能为纯空白字符';
-  if (state.settings.find(s => s.key === 'auth.requireComplexPassword')?.value.toLowerCase() === 'true' &&
+  if (!trimDotNet(password)) return '密码不能为纯空白字符';
+  if (parseDotNetBool(state.settings.find(s => s.key === 'auth.requireComplexPassword')?.value ?? '') === true &&
     (!/[\p{L}]/u.test(password) || !/[\p{Nd}]/u.test(password))) return '密码必须同时包含字母和数字';
   return null;
 }
 
 export function validateImportUser(username: string, password: string, displayName: string | null, state: ImportState): string | null {
-  if (!username.trim() || !password.trim()) return '用户名或密码不能为空';
+  if (!trimDotNet(username) || !trimDotNet(password)) return '用户名或密码不能为空';
   if (username.length < 2 || username.length > 50) return '用户名长度需在 2-50 之间';
   // .NET char.IsLetterOrDigit works on UTF-16 characters, so astral code points are not accepted.
   if (!/^[\p{L}\p{Nd}_.-]+$/u.test(username) || Array.from(username).some(c => c.length > 1)) return '用户名只能包含字母、数字、下划线、短横线和点';
@@ -104,7 +119,7 @@ export async function prepareUserImport(body: Record<string, unknown>, state: Im
   const rows: PreparedImportRow[] = [];
   for (const record of records.slice(1)) {
     const value = (index: number | null) => index == null ? '' : record.cells[index] ?? '';
-    const password = value(mappings.password), username = value(mappings.username).trim().toLowerCase();
+    const password = value(mappings.password), username = trimDotNet(value(mappings.username)).toLowerCase();
     const displayName = mappings.displayName == null ? null : value(mappings.displayName);
     const roleIds = value(mappings.roleIds).trim();
     let error = record.cells.length !== headers.length ? '列数与表头不一致' : mappings.username == null || mappings.password == null ? '请映射用户名和密码必填列' : validateImportUser(username, password, displayName, state);
@@ -118,7 +133,7 @@ export async function prepareUserImport(body: Record<string, unknown>, state: Im
   }
   const rawMin = Number(state.settings.find(s => s.key === 'auth.passwordMinLength')?.value ?? 6);
   const min = Number.isInteger(rawMin) ? Math.min(128, Math.max(6, rawMin)) : 6;
-  const complex = state.settings.find(s => s.key === 'auth.requireComplexPassword')?.value.toLowerCase() === 'true';
+  const complex = parseDotNetBool(state.settings.find(s => s.key === 'auth.requireComplexPassword')?.value ?? '') === true;
   return { headers, mappings, total: rows.length, valid: rows.filter(r => r.status === 'ready').length, skipped: rows.filter(r => r.status === 'skipped').length,
     failed: rows.filter(r => r.status === 'failed').length, passwordHint: `密码至少 ${min} 位` + (complex ? '，且同时包含字母和数字' : ''), rows };
 }

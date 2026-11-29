@@ -1283,7 +1283,15 @@ export function applyApprovalAction(
   // 权限表里没有出现的路径只在选中的节点就是默认游标所在的节点、且该节点是 start 时放行。
   const onCursor = formStep?.key === cursorStep?.key;
   if (action === 'comment') {
-    (item.history ??= []).push({ at: now, actorId: actorName, action, comment, nodeKey: item.currentStepKey, taskId: body.taskId });
+    // 与 .NET 的 CurrentNode 一致：history 记请求里的节点（未知键不记），没带时记游标所在的节点，
+    // 再依次回落到进行中的节点、第一个待处理的节点。
+    const requestedNodeKey = body.nodeKey ?? '';
+    const historyNode = requestedNodeKey.trim()
+      ? findStepDeep(item.steps, (step) => step.key === requestedNodeKey)
+      : findStepDeep(item.steps, (step) => step.key === item.currentStepKey)
+        ?? findStepDeep(item.steps, (step) => step.status === 'active')
+        ?? findStepDeep(item.steps, (step) => step.status === 'pending');
+    (item.history ??= []).push({ at: now, actorId: actorName, action, comment, nodeKey: historyNode?.key, taskId: body.taskId });
     applySubmittedFormValues(item, body.formValues, formStep, onCursor);
     const active = item.steps.find((step) => step.status === 'active') ?? item.steps.find((step) => step.key === item.currentStepKey);
     if (active) {
