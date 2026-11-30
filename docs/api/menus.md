@@ -17,7 +17,7 @@
 | 字段 | 类型 | 说明 |
 | ---- | ---- | ---- |
 | `items` | array | 主侧栏 `MenuSchemaNode[]`，至少含仪表盘 |
-| `bottomItems` | array | 底栏 `MenuSchemaNode[]`，当前为「关于」 |
+| `bottomItems` | array | 底栏 `MenuSchemaNode[]`，初始只含「关于」，允许为空数组 |
 
 `MenuSchemaNode`：
 
@@ -46,11 +46,13 @@
 | `hideInMenu` | boolean? | 默认 false |
 | `hideInBreadcrumb` | boolean? | 默认 false |
 | `flatMenu` | boolean? | 默认 false |
-| `iframeSrc` | string? | 最长 512；仅允许站内绝对路径或 HTTP(S) URL，拒绝 `javascript:` 等其他协议 |
+| `iframeSrc` | string? | 最长 512。仅允许站内绝对路径或绝对 HTTP(S) URL。以 `/` 开头的地址先去掉制表符、回车和换行，第二个字符是 `/` 或 `\` 时按协议相对地址拒绝（如 `//host`、`/\host`） |
 | `parentKey` | string? | 空则挂到对应根；非空必须已存在 |
 | `placement` | string? | `items` 或 `bottomItems`；仅 `parentKey` 为空时生效，默认 `items` |
 
 `key` 需以字母开头，仅含字母、数字、下划线或连字符，最长 64。更新时若 `parentKey` / `placement` 变化则移动节点。
+
+浏览器解析 `iframeSrc` 时会去掉制表符、回车和换行，并把斜杠后的反斜杠当作第二个斜杠。`/\host` 和 `/<制表符>/host` 都会被解析为协议相对地址。静态 Mock 会拒绝这类地址。.NET 当前只拦截直接以 `//` 开头的协议相对地址，仍会接受上述两种写法。双端 Shell 在绑定路由和渲染 iframe 时都会按浏览器规则过滤这些地址。
 
 ## 端点
 
