@@ -15,6 +15,7 @@ export type SettingControl =
 export const SETTINGS_GROUP_LABELS: Record<string, string> = {
   site: '站点设置',
   auth: '认证安全',
+  ops: '运维设置',
   security: '安全基线',
   theme: '主题与个性化',
 };
@@ -63,10 +64,16 @@ export const SETTING_CONTROLS: Record<string, SettingControl> = {
   'theme.compactMode': {
     type: 'switch',
   },
-  'theme.watermark': {
-    type: 'switch',
-  },
 };
+
+// 与 .NET bool.TryParse 的裁剪范围一致：首尾的 char.IsWhiteSpace 空白（Unicode White_Space，含 U+0085，不含 U+FEFF）和 U+0000。
+const DOT_NET_BOOL_TRIM_CHARS = '[\\u0000\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]';
+const DOT_NET_BOOL_TRIM = new RegExp(`^${DOT_NET_BOOL_TRIM_CHARS}+|${DOT_NET_BOOL_TRIM_CHARS}+$`, 'g');
+
+/** 布尔设置项是否开启。与 .NET bool.TryParse 的语义一致：去掉首尾空白和 U+0000、忽略大小写，只认 true。 */
+export function isSettingTrue(value: string | undefined): boolean {
+  return (value ?? '').replace(DOT_NET_BOOL_TRIM, '').toLowerCase() === 'true';
+}
 
 /** 获取设置项的控件类型 */
 export function getControl(key: string): SettingControl {

@@ -21,7 +21,7 @@ import PageHeader from '../components/PageHeader.vue'
 import AppLogo from '../components/AppLogo.vue'
 import { apiRequest, getAuthHeaders } from '../utils'
 import { usePermission } from '../utils/permission'
-import { SETTINGS_GROUP_LABELS, getColorPresets, getControl, getControlOptions, groupSettings } from '../utils/settings'
+import { SETTINGS_GROUP_LABELS, getColorPresets, getControl, getControlOptions, groupSettings, isSettingTrue } from '../utils/settings'
 import type { SettingItem } from '../utils/types'
 import { uploadMediaFile } from '../utils/media'
 import { WATERMARK_SETTING_KEY, useWatermarkEnabled } from '../utils/watermark'
@@ -245,9 +245,9 @@ function handleSettingGroupsChange(keys: (string | number)[]) {
               <Button id="logo-upload-select" variant="outline" :disabled="!canEdit || logoUploading || saving" @click="logoInputRef?.click()">
                 {{ logoUploading ? '正在上传…' : '选择 Logo 图片' }}
               </Button>
-              <input ref="logoInputRef" type="file" accept="image/*" class="hidden" @change="handleLogoInputChange" />
+              <input ref="logoInputRef" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" class="hidden" @change="handleLogoInputChange" />
               <Button v-if="logoUploading" variant="outline" @click="cancelLogoUpload">取消上传</Button>
-              <Text size="sm" color="secondary">图片不超过 2 MB</Text>
+              <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
             </div>
 
             <div class="p2-muted-panel space-y-1 break-all px-4 py-3 text-sm">
@@ -320,7 +320,7 @@ function handleSettingGroupsChange(keys: (string | number)[]) {
               <Switch
                 v-if="getControl(item.key).type === 'switch'"
                 :aria-label="item.description ?? item.key"
-                :model-value="editValues[item.key] === 'true'"
+                :model-value="isSettingTrue(editValues[item.key])"
                 @update:model-value="(val: boolean) => (editValues[item.key] = String(val))"
                 :disabled="!canEdit"
               />

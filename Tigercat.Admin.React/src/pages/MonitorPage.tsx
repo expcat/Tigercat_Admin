@@ -233,7 +233,7 @@ function MonitorPage() {
               onChange={handleIntervalChange}
               options={intervalOptions}
             />
-            <Tag variant={paused ? 'warning' : 'success'} size="sm">
+            <Tag variant={paused ? 'warning' : errorMessage ? 'danger' : 'success'} size="sm">
               {paused ? '已暂停' : errorMessage ? '连接失败' : loading ? '加载中' : '刷新中'}
             </Tag>
             <Tag variant="info" size="sm">

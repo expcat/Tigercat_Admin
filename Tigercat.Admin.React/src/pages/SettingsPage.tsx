@@ -26,6 +26,7 @@ import {
   getControl,
   getControlOptions,
   groupSettings,
+  isSettingTrue,
 } from '../utils/settings';
 import type { SettingItem } from '../utils/types';
 import { uploadMediaFile } from '../utils/media';
@@ -262,13 +263,13 @@ function SettingsPage() {
                   <Button id="logo-upload-select" variant="outline" disabled={!canEdit || logoUploading || saving} onClick={() => logoInputRef.current?.click()}>
                     {logoUploading ? '正在上传…' : '选择 Logo 图片'}
                   </Button>
-                  <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => {
+                  <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" className="hidden" onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
                     event.currentTarget.value = '';
                     if (file) void handleLogoUpload(file);
                   }} />
                   {logoUploading && <Button variant="outline" onClick={cancelLogoUpload}>取消上传</Button>}
-                  <Text size="sm" color="secondary">图片不超过 2 MB</Text>
+                  <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
                 </div>
 
                 <div className="p2-muted-panel space-y-1 break-all px-4 py-3 text-sm">
@@ -343,7 +344,7 @@ function SettingsPage() {
                         {ctrl.type === 'switch' ? (
                           <Switch
                             aria-label={item.description ?? item.key}
-                            checked={editValues[item.key] === 'true'}
+                            checked={isSettingTrue(editValues[item.key])}
                             onChange={(val) =>
                               setEditValues((prev) => ({
                                 ...prev,
