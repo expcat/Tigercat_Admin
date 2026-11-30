@@ -39,7 +39,7 @@ export function DemoScenarioSwitch() {
       value={scenario}
       options={DEMO_SCENARIO_OPTIONS}
       aria-label="演示场景"
-      className="!hidden w-36 xl:!block"
+      className="!hidden !w-36 xl:!block"
       onOpenChange={(open) => {
         if (open) setScenario(readDemoScenario());
       }}

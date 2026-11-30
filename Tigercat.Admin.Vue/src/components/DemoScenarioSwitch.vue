@@ -52,7 +52,7 @@ onUnmounted(() => {
     :model-value="scenario"
     :options="DEMO_SCENARIO_OPTIONS"
     aria-label="演示场景"
-    class="!hidden w-36 xl:!block"
+    class="!hidden !w-36 xl:!block"
     @open-change="handleOpenChange"
     @update:model-value="handleScenarioChange"
   />
