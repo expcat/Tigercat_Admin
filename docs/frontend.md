@@ -353,7 +353,7 @@ AuditLogs 的列表 effect / watch 只依赖权限、查询、页码与目标事
 - 个人资料、统计、设备 / 历史明确数据来源。手机号、签名、登录提醒、异地保护和偏好仅为页面演示，不声称已持久化或已启用通知 / 防护；全站主题仍使用 Shell 配置。免打扰时段用两个单值 `TimePicker` 保存开始 / 结束，支持 `22:00–07:00` 跨午夜；界面字号 `Slider` 使用明确的可访问名称。
 - 锁屏只保留 InputOTP 与数字键盘的 roving tabindex 实际 Tab 停靠点，隐藏无操作的确认键；矮视口下遮罩可纵向滚动，不裁掉 PIN 或数字键盘。
 - 403 / 404 / 500 复用页面时更新状态、历史判断和倒计时；手动返回取消自动跳转，回首页使用 replace。`/500` 仍是独立演示入口。
-- 异常页优先读取路由历史的 `idx` / `back`；无这些标记的原生 hash 跳转仅在历史长度超过初始空白页与当前页时允许后退，直接新开页面回首页 / 登录。Vue 未匹配路径先同步菜单，再以原 query / hash 重新匹配；内部 `router.push` 保留上一页，已经写入浏览器历史的 hash 跳转才替换当前项。访客重定向同样避免把未知 hash 留成返回登录的循环。
+- 异常页按路由历史里的标记判断能否后退，判定无法后退时回首页 / 登录。React 端在 React Router 的 `idx` 大于 0 时允许后退，仅在 `idx` 为 `null` 或缺失时才检查 `history.length > 2`。Vue 端在 vue-router 的 `back` 非空时允许后退。`back` 为空时，若 `forward` 非空或 `position` 等于 `history.length - 1`，就按首条目处理，其余才检查 `history.length > 2`。`router.push` 离开当前条目前会写入 `forward`，手动改 hash 时新条目也可能继承该值。双端的长度门槛都是近似判断，因为 `history.length` 也包含前进条目。Vue 未匹配路径先同步菜单，再以原 query / hash 重新匹配。内部 `router.push` 保留上一页，已经写入浏览器历史的 hash 跳转才替换当前项。访客重定向同样避免把未知 hash 留成返回登录的循环。
 - Iframe 通过 load / error 事件及 15s 计时提供恢复提示；load 仅表示 frame 响应，不能证明跨域内容可读。浏览器无法可靠区分跨域 CSP / X-Frame-Options 拦截，重载与新窗口入口始终可用。
 
 ## 页面生成验收
