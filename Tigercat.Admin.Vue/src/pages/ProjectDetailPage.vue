@@ -314,7 +314,7 @@ function getScrollContainer(): HTMLElement | Window {
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Card v-for="member in project.members" :key="member.id">
                   <div class="flex items-center gap-3">
-                    <Avatar size="lg" :bg-color="member.color" text-color="#ffffff">
+                    <Avatar size="lg" :bg-color="member.color" :text-color="getProjectAvatarTextColor(member.color)">
                       {{ member.name.slice(0, 1) }}
                     </Avatar>
                     <div class="min-w-0">

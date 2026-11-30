@@ -351,7 +351,7 @@ function ProjectDetailContent({
                   {project.members.map((member) => (
                     <Card key={member.id}>
                       <div className="flex items-center gap-3">
-                        <Avatar size="lg" bgColor={member.color} textColor="#ffffff">
+                        <Avatar size="lg" bgColor={member.color} textColor={getProjectAvatarTextColor(member.color)}>
                           {member.name.slice(0, 1)}
                         </Avatar>
                         <div className="min-w-0">

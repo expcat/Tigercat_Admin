@@ -396,7 +396,7 @@ function openDrawer() {
 async function submitTicket() {
   if (creating.value) return
   const title = form.value.title.trim()
-  if (!title || title.length > 120 || form.value.description.length > 2000) {
+  if (!title || title.length > 120 || form.value.description.trim().length > 2000) {
     document.getElementById('ticket-title')?.focus()
     Message.warning({ content: '请填写 1–120 字标题，描述不超过 2000 字', duration: 2000 })
     return
