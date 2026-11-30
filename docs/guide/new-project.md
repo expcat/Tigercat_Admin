@@ -90,7 +90,8 @@ pnpm add -D @tailwindcss/postcss
 | --- | --- | --- |
 | `src/components/MainLayout.tsx` / `MainLayout.vue` | 后台 Shell 骨架（Sidebar + Header + 多标签条 + 可选全局水印 + Content + 页脚） | 基本原样 |
 | `src/components/MainSidebar.tsx` / `MainSidebar.vue` | 侧栏（240px / 折叠 64px、移动 Drawer、展开态菜单搜索） | 替换 Logo、品牌文案 |
-| `src/components/MainHeader.tsx` / `MainHeader.vue` | 面包屑、官方 FullscreenButton、主题配置抽屉入口、主题切换、账号菜单 | 按需裁剪菜单项 |
+| `src/components/MainHeader.tsx` / `MainHeader.vue` | 面包屑、官方 FullscreenButton、主题配置抽屉入口、主题切换、账号菜单 | 按需裁剪菜单项；Header 静态导入 `DemoScenarioSwitch`，见下一行 |
+| `src/components/DemoScenarioSwitch.tsx` / `DemoScenarioSwitch.vue` | Header 的演示场景选择器，只在 `VITE_TIGERCAT_DEMO=true` 的构建里渲染 | 不保留演示模式时不必复制，但要同时删掉 Header 里的 import 和 `<DemoScenarioSwitch />`（React `MainHeader.tsx`，Vue `MainHeader.vue`），否则构建找不到模块 |
 | `src/components/ChatDock.tsx` / `ChatDock.vue`、`ShellQuickActions.tsx` / `ShellQuickActions.vue` | Header 客服、帮助与反馈及返回顶部 | 按需保留；布局和滚动绑定见 frontend 的 App Shell 蓝图 |
 | `src/components/CommandPalette.tsx` / `CommandPalette.vue`、`NotificationBell.tsx` / `NotificationBell.vue`、`OnboardingTour.tsx` / `OnboardingTour.vue` | 命令面板、通知和引导 | 随 Shell 调用方及 `utils/notifications.ts` 一起复制；通知沿用资源权限 |
 | `src/components/ShellFooter.tsx` / `ShellFooter.vue` | 内容区底部 `Footer` | 替换产品名 / 版本文案 |
