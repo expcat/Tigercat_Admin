@@ -1351,7 +1351,6 @@ function UsersPage() {
         cancelText="取消"
         onOk={confirmBatchDelete}
         onCancel={() => setBatchDeleteConfirmVisible(false)}
-        role="alertdialog"
         aria-label={`确认批量删除 ${selectedRowKeys.length} 个用户`}>
         <p className="p2-text-secondary">
           确定要删除选中的
@@ -1371,7 +1370,6 @@ function UsersPage() {
         cancelText="取消"
         onOk={confirmBatchStatus}
         onCancel={() => setBatchStatusConfirm((prev) => ({ ...prev, open: false }))}
-        role="alertdialog"
         aria-label={`确认批量${batchStatusConfirm.status === 0 ? '启用' : '禁用'} ${batchStatusIds.length} 个用户`}>
         <p className="p2-text-secondary">
           将选中的

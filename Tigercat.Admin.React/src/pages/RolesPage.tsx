@@ -84,6 +84,13 @@ function focusRoleAction(roleId?: number) {
   });
 }
 
+// 服务端拒绝 Admin 角色的更新请求带 permissionIds；表单里的权限没有改动时省略该字段，只提交名称和描述。
+function shouldOmitPermissionIds(role: RoleItem | undefined, selectedIds: number[]) {
+  if (!role || role.name.toLowerCase() !== 'admin') return false;
+  const storedIds = new Set(role.permissions.map((p) => p.id));
+  return storedIds.size === selectedIds.length && selectedIds.every((id) => storedIds.has(id));
+}
+
 const EXPORT_FIELD_OPTIONS = [
   { key: 'id', label: 'ID' },
   { key: 'name', label: '角色名称' },
@@ -129,6 +136,8 @@ function RolesPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>(
     savedWorkbench.selectedRowKeys.map(Number).filter((id) => Number.isFinite(id)),
   );
+  // 删除回包可能晚于页面卸载，React 不保证那时执行状态更新函数；用 ref 持有最新勾选，回包后直接读它。
+  const selectedRowKeysRef = useRef(selectedRowKeys);
 
   // Sort state (controlled)
   const [sortState, setSortState] = useState<SortState>({
@@ -307,14 +316,17 @@ function RolesPage() {
 
     try {
       if (editingId) {
+        const body: { name: string; description: string; permissionIds?: number[] } = {
+          name: formData.name.trim(),
+          description: formData.description,
+        };
+        if (!shouldOmitPermissionIds(roles.find((item) => item.id === editingId), formData.permissionIds)) {
+          body.permissionIds = formData.permissionIds;
+        }
         await apiRequest(`/api/roles/${editingId}`, {
           method: 'PUT',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
-            name: formData.name.trim(),
-            description: formData.description,
-            permissionIds: formData.permissionIds,
-          }),
+          body: JSON.stringify(body),
         });
         Message.success({ content: '角色更新成功', duration: 3000 });
       } else {
@@ -345,6 +357,11 @@ function RolesPage() {
         headers: getAuthHeaders(),
       });
       Message.success({ content: '删除成功', duration: 3000 });
+      // 先按最新勾选写工作台状态，再更新状态；页面已卸载时后者不执行，不影响存储。
+      const next = selectedRowKeysRef.current.filter((k) => k !== role.id);
+      saveWorkbenchState('roles', { selectedRowKeys: next });
+      setSelectedRowKeys(next);
+      selectedRowKeysRef.current = next;
       await loadRoles();
       focusRoleAction(role.id);
     } catch (e: any) {
@@ -483,7 +500,7 @@ function RolesPage() {
   const permissionOptions = useMemo(
     () =>
       allPermissions.map((p) => ({
-        label: p.description ? `${p.code}(${p.description})` : p.code,
+        label: p.description ? `${p.code} (${p.description})` : p.code,
         value: p.id,
       })),
     [allPermissions],
@@ -668,6 +685,7 @@ function RolesPage() {
   const handleSelectionChange = (keys: (string | number)[]) => {
     const next = keys.map(Number).filter((id) => Number.isFinite(id));
     setSelectedRowKeys(next);
+    selectedRowKeysRef.current = next;
     saveWorkbenchState('roles', { selectedRowKeys: next });
   };
 

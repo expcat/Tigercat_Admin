@@ -57,6 +57,14 @@ function focusRoleAction(roleId?: number) {
     target?.focus()
   })
 }
+
+// 服务端拒绝 Admin 角色的更新请求带 permissionIds；表单里的权限没有改动时省略该字段，只提交名称和描述。
+function shouldOmitPermissionIds(role: RoleItem | undefined, selectedIds: number[]) {
+  if (!role || role.name.toLowerCase() !== 'admin') return false
+  const storedIds = new Set(role.permissions.map(p => p.id))
+  return storedIds.size === selectedIds.length && selectedIds.every(id => storedIds.has(id))
+}
+
 const savedWorkbench = loadWorkbenchState('roles', {
   queryState: { page: 1, pageSize: 10 },
   selectedRowKeys: [],
@@ -231,14 +239,17 @@ async function handleSubmit() {
   try {
     if (editingId.value) {
       // Update
+      const body: { name: string; description: string; permissionIds?: number[] } = {
+        name: formData.value.name.trim(),
+        description: formData.value.description,
+      }
+      if (!shouldOmitPermissionIds(roles.value.find(item => item.id === editingId.value), formData.value.permissionIds)) {
+        body.permissionIds = formData.value.permissionIds
+      }
       await apiRequest(`/api/roles/${editingId.value}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          name: formData.value.name.trim(),
-          description: formData.value.description,
-          permissionIds: formData.value.permissionIds,
-        }),
+        body: JSON.stringify(body),
       })
       Message.success({ content: '角色更新成功', duration: 3000 })
     } else {
@@ -270,6 +281,8 @@ async function handleDelete(role: RoleItem) {
       headers: getAuthHeaders(),
     })
     Message.success({ content: '删除成功', duration: 3000 })
+    selectedRowKeys.value = selectedRowKeys.value.filter(k => k !== role.id)
+    saveWorkbenchState('roles', { selectedRowKeys: selectedRowKeys.value })
     await loadRoles()
     focusRoleAction(role.id)
   } catch (e: any) {
@@ -774,7 +787,7 @@ onBeforeUnmount(() => {
       v-model:open="exportModalVisible"
       title="导出角色数据"
       show-default-footer
-      ok-text="导出"
+      :ok-text="exporting ? '导出中…' : '导出'"
       cancel-text="取消"
       @ok="handleExport"
       @cancel="exportModalVisible = false"

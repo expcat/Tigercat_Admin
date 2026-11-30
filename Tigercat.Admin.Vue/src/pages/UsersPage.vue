@@ -1181,7 +1181,7 @@ onBeforeUnmount(() => {
       v-model:open="exportModalVisible"
       title="导出用户数据"
       show-default-footer
-      ok-text="导出"
+      :ok-text="exporting ? '导出中…' : '导出'"
       cancel-text="取消"
       @ok="handleExport"
       @cancel="exportModalVisible = false"
