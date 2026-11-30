@@ -29,11 +29,13 @@ export function isSafeIframeSrc(src: string | undefined): src is string {
     return false;
   }
   const trimmed = src.trim();
-  if (!trimmed || trimmed.startsWith('//')) {
+  if (!trimmed) {
     return false;
   }
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return true;
+  if (trimmed.startsWith('/')) {
+    // 浏览器解析 URL 前会先去掉制表符和换行；去掉后第二个字符是 / 或 \ 的地址是
+    // 协议相对地址（//host、/\host），会解析到站外，其余都是站内路径。
+    return !/^\/[/\\]/.test(trimmed.replace(/[\t\n\r]/g, ''));
   }
   try {
     const url = new URL(trimmed);

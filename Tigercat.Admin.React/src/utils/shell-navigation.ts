@@ -402,10 +402,11 @@ export function getShellNavigatePath(
   return undefined;
 }
 
-function isUsableSchema(value: unknown): value is MenuSchema {
+// items 至少含仪表盘；底栏节点（「关于」）可以删除，接口允许 bottomItems 为空数组。
+function isUsableSchema(value: unknown, allowEmpty = false): value is MenuSchema {
   return (
     Array.isArray(value) &&
-    value.length > 0 &&
+    (allowEmpty || value.length > 0) &&
     value.every(
       (node) =>
         Boolean(node) &&
@@ -443,7 +444,7 @@ export async function loadShellMenuSchema(): Promise<MenuSchemaPayload> {
         });
         if (
           isUsableSchema(res.data?.items) &&
-          isUsableSchema(res.data?.bottomItems)
+          isUsableSchema(res.data?.bottomItems, true)
         ) {
           return {
             items: res.data.items,
