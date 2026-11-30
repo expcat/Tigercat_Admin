@@ -42,7 +42,7 @@ interface MainLayoutProps {
   onToggleTheme: () => void;
   onUpdateTheme: (prefs: ThemePreferences) => void;
   onProfile: () => void;
-  activeMenu?: string;
+  activeMenu: string;
   onNavigate?: (key: string) => void;
 }
 
@@ -72,11 +72,7 @@ export function MainLayout({
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [internalActiveMenu, setInternalActiveMenu] = useState(
-    activeMenu ?? 'home',
-  );
-  const currentActiveMenu = activeMenu ?? internalActiveMenu;
-  const currentPageKey = currentActiveMenu;
+  const currentPageKey = activeMenu;
   const menuSchema = useShellMenuSchema();
   const schemaNodes = collectShellMenuNodes(menuSchema);
   const tagsView = useTagsView(currentPageKey, onNavigate);
@@ -93,12 +89,6 @@ export function MainLayout({
   }, [locked]);
   const { watermarkEnabled } = useWatermarkEnabled();
   const watermarkContent = getWatermarkContent(user?.username);
-
-  useEffect(() => {
-    if (activeMenu) {
-      setInternalActiveMenu(activeMenu);
-    }
-  }, [activeMenu]);
 
   useEffect(() => {
     setCollapsed(compactMode);
@@ -126,7 +116,6 @@ export function MainLayout({
   }, []);
 
   const handleMenuSelect = (key: string) => {
-    setInternalActiveMenu(key);
     if (isMobile) {
       setSidebarOpen(false);
     }
@@ -146,8 +135,8 @@ export function MainLayout({
   };
 
   const detailTitle = /^\/files\/.+/.test(location.pathname) ? '媒体详情' : /^\/import\/.+/.test(location.pathname) ? '导入结果' : '';
-  const pageTitle = detailTitle || getShellPageTitle(currentActiveMenu, schemaNodes);
-  const breadcrumbItems = [...getShellBreadcrumbItems(currentActiveMenu, schemaNodes), ...(detailTitle ? [detailTitle] : [])];
+  const pageTitle = detailTitle || getShellPageTitle(activeMenu, schemaNodes);
+  const breadcrumbItems = [...getShellBreadcrumbItems(activeMenu, schemaNodes), ...(detailTitle ? [detailTitle] : [])];
 
   return (
     <div className="relative h-screen w-full">
@@ -189,7 +178,7 @@ export function MainLayout({
           <div id="main-sidebar" className="h-full">
             <MainSidebar
               collapsed={false}
-              activeMenu={currentActiveMenu}
+              activeMenu={activeMenu}
               showCollapseToggle={false}
               sidebarWidth="240px"
               collapsedWidth="64px"
@@ -205,7 +194,7 @@ export function MainLayout({
         >
           <MainSidebar
             collapsed={collapsed}
-            activeMenu={currentActiveMenu}
+            activeMenu={activeMenu}
             showCollapseToggle={true}
             sidebarWidth="240px"
             collapsedWidth="64px"
