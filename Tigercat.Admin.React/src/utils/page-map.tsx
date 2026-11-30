@@ -35,8 +35,6 @@ export const SHELL_PAGE_MAP = {
   profile: lazy(() => import('../pages/ProfilePage')),
 } satisfies Record<string, LazyExoticComponent<ComponentType>>;
 
-export type ShellPageMapKey = keyof typeof SHELL_PAGE_MAP;
-
 export type ShellPageComponent = LazyExoticComponent<ComponentType>;
 
 export const SHELL_IFRAME_PAGE: ShellPageComponent = lazy(

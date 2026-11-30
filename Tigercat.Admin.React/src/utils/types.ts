@@ -160,19 +160,6 @@ export interface DuplicateMediaResult {
   existing: MediaItem;
 }
 
-export type ReportType = 'daily' | 'weekly' | 'monthly';
-
-export type ReportExportField =
-  | 'visits'
-  | 'orders'
-  | 'conversionRate'
-  | 'revenue'
-  | 'channel'
-  | 'channelVisits'
-  | 'channelOrders'
-  | 'channelRate'
-  | 'channelAmount';
-
 export type AuditExportField =
   | 'id'
   | 'title'

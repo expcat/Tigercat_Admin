@@ -38,15 +38,6 @@ export type ShellPageKey =
   | 'about'
   | 'profile'
   | 'projects';
-export type ShellMenuKey =
-  | ShellPageKey
-  | 'system'
-  | 'analyticsGroup'
-  | 'collaborationGroup'
-  | 'contentGroup'
-  | 'projectsGroup'
-  | 'opsGroup'
-  | 'helpGroup';
 
 const pageNodes: Record<ShellPageKey, MenuSchemaNode> = {
   home: {

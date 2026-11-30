@@ -1,6 +1,5 @@
 import {
   filterMenuByPermission,
-  menuSchemaToMenuItems,
   schemaToRouteRecords,
   type MenuItem,
   type MenuSchema,
@@ -9,6 +8,7 @@ import {
 } from '@expcat/tigercat-core';
 import { apiRequest } from './request';
 import { getAuthHeaders } from './auth';
+import { schemaToShellMenuItems } from './shell-navigation';
 import type { MenuSchemaPayload, PagedResult, RoleItem } from './types';
 
 export const MENU_ROOT_ITEMS = '__root:items__';
@@ -213,8 +213,8 @@ export function parentSelectOptions(
   return [
     { label: '主菜单根', value: MENU_ROOT_ITEMS },
     { label: '底栏根', value: MENU_ROOT_BOTTOM },
-    ...walk(payload.items, 0).filter((item) => !excluded.has(item.value)),
-    ...walk(payload.bottomItems, 0).filter((item) => !excluded.has(item.value)),
+    ...walk(payload.items, 0),
+    ...walk(payload.bottomItems, 0),
   ];
 }
 
@@ -285,23 +285,13 @@ export function defaultCreateForm(selectedKey: string | null): MenuNodeForm {
   };
 }
 
-function stripMenuHref(items: MenuItem[]): MenuItem[] {
-  return items.map((item) => {
-    const { href: _href, ...rest } = item;
-    return {
-      ...rest,
-      children: item.children ? stripMenuHref(item.children) : undefined,
-    };
-  });
-}
-
 export function previewMenuItems(
   nodes: MenuSchema,
   codes: string[],
 ): MenuItem[] {
   const allowed = new Set(codes);
   const filtered = filterMenuByPermission(nodes, (code) => allowed.has(code));
-  return stripMenuHref(menuSchemaToMenuItems(filtered));
+  return schemaToShellMenuItems(filtered);
 }
 
 export function previewRouteCount(nodes: MenuSchema, codes: string[]): number {

@@ -101,7 +101,7 @@ export function openTagsViewTab(
 ): string[] {
   const normalized = ensureHomeTab(keys);
   if (normalized.includes(key)) {
-    return areTagKeysEqual(keys, normalized) ? [...keys] : normalized;
+    return normalized;
   }
   return [...normalized, key];
 }

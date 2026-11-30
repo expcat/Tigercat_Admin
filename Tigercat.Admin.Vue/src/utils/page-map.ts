@@ -33,8 +33,6 @@ export const SHELL_PAGE_MAP = {
   profile: () => import('../pages/ProfilePage.vue'),
 } as const;
 
-export type ShellPageMapKey = keyof typeof SHELL_PAGE_MAP;
-
 export const SHELL_IFRAME_PAGE = () => import('../pages/IframePage.vue');
 
 export const FILE_DETAIL_PAGE = () => import('../pages/FileDetailPage.vue');
