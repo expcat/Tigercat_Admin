@@ -39,9 +39,8 @@ export default function ExceptionPage({ status }: ExceptionPageProps) {
   const countdownTarget = useMemo(() => Date.now() + 5000, [status]);
   const [autoJumpEnabled, setAutoJumpEnabled] = useState(status === 404);
   useEffect(() => setAutoJumpEnabled(status === 404), [status]);
-  const historyState = window.history.state as { back?: unknown; idx?: number } | null;
+  const historyState = window.history.state as { idx?: number } | null;
   const canGoBack =
-    historyState?.back != null ||
     (typeof historyState?.idx === 'number' && historyState.idx > 0) ||
     // Browser hash navigation can create entries without a router index.
     (historyState?.idx == null && window.history.length > 2);

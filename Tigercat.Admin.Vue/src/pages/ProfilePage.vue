@@ -69,7 +69,6 @@ const security = reactive({
   loginAlert: true,
   remoteProtect: false,
 })
-const signature = ref('')
 const phone = ref('')
 const bindCode = ref('')
 const twoFactorPending = ref(false)
@@ -338,7 +337,7 @@ function handleQuietHoursChange(index: 0 | 1, value: string | null) {
             </Card>
 
             <Card title="电子签名（演示）">
-              <Signature v-model="signature" :height="160" clearable clear-text="清除" />
+              <Signature :height="160" clearable clear-text="清除" />
               <Text size="sm" color="secondary" class="mt-2 block">签名仅在当前页预览，尚未接入保存接口。</Text>
             </Card>
           </div>
