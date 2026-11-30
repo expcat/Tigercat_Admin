@@ -16,7 +16,6 @@ const iframeSrc = computed(() => {
 })
 const heading = computed(() => {
   if (typeof route.meta.title === 'string' && route.meta.title) return route.meta.title
-  if (typeof route.meta.menuKey === 'string' && route.meta.menuKey) return route.meta.menuKey
   return '嵌入页面'
 })
 const reloadKey = ref(0)

@@ -42,11 +42,16 @@ watch(() => props.status, (status) => {
   autoJumpEnabled.value = status === 404
 })
 function canGoBack() {
-  const state = window.history.state as { back?: unknown; idx?: number } | null
+  const state = window.history.state as { back?: unknown; forward?: unknown; position?: number } | null
   if (state?.back != null) return true
-  if (typeof state?.idx === 'number' && state.idx > 0) return true
-  // Browser hash navigation can create entries without a router back link.
-  return state?.back === undefined && state?.idx == null && window.history.length > 2
+  // vue-router 在 push 时为新条目写入 back。replace 和浏览器发起的 hash 跳转会沿用这些历史字段。
+  // push 离开当前条目前会写入 forward。back 为空时，按首条目处理带 forward 的条目，
+  // 避免在浏览器后退回首条目后再次后退离开应用。
+  // 手动改 hash 新建的条目也可能继承这个值。
+  if (state?.forward != null) return false
+  // position 等于 history.length - 1 时也按首条目处理。
+  // 其余情况用长度门槛近似判断，history.length 也包含前进条目。
+  return state?.position !== window.history.length - 1 && window.history.length > 2
 }
 
 function goHome() {
