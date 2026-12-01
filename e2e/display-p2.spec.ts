@@ -1,7 +1,18 @@
-import { expect, SESSION_KEY, test, uniqueSuffix } from './fixtures/auth';
+import {
+  deleteTestMedia,
+  expect,
+  SESSION_KEY,
+  test,
+  uniqueSuffix,
+} from './fixtures/auth';
 import type { Locator, Page } from '@playwright/test';
+import {
+  expectFocused,
+  expectInViewport,
+  expectNoPageHorizontalOverflow,
+} from './fixtures/a11y';
+import { PLAYWRIGHT_MOBILE_VIEWPORT } from './playwright-projects';
 
-const MOBILE_VIEWPORT = { width: 375, height: 812 };
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 
 const protectedPages = [
@@ -20,34 +31,6 @@ type UploadedMedia = {
   fileName: string;
 };
 
-async function expectNoPageHorizontalOverflow(page: Page) {
-  await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const doc = document.documentElement;
-        const body = document.body;
-        const scrollWidth = Math.max(doc.scrollWidth, body.scrollWidth);
-        return scrollWidth - window.innerWidth;
-      }),
-    )
-    .toBeLessThanOrEqual(1);
-}
-
-async function expectInViewport(locator: Locator) {
-  await locator.scrollIntoViewIfNeeded();
-  await expect(locator).toBeVisible();
-  const isInViewport = await locator.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return (
-      rect.right > 0 &&
-      rect.bottom > 0 &&
-      rect.left < window.innerWidth &&
-      rect.top < window.innerHeight
-    );
-  });
-  expect(isInViewport).toBe(true);
-}
-
 async function expectFullyInViewport(locator: Locator) {
   await locator.scrollIntoViewIfNeeded();
   await expect(locator).toBeVisible();
@@ -61,17 +44,6 @@ async function expectFullyInViewport(locator: Locator) {
     );
   });
   expect(isFullyInViewport).toBe(true);
-}
-
-async function expectFocused(locator: Locator) {
-  await expect
-    .poll(async () =>
-      locator.evaluate((element) => {
-        const active = document.activeElement;
-        return active === element || element.contains(active);
-      }),
-    )
-    .toBe(true);
 }
 
 async function expectDialogFooterReachable(dialog: Locator, buttonName: string) {
@@ -124,23 +96,6 @@ async function uploadTestMedia(page: Page): Promise<UploadedMedia> {
   );
 
   return { id: media.id, fileName };
-}
-
-async function deleteTestMedia(page: Page, id: number) {
-  await page.evaluate(
-    async ({ key, id }) => {
-      const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
-        | { token?: string }
-        | null;
-      if (!session?.token) return;
-
-      await fetch(`/api/media/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${session.token}` },
-      }).catch(() => undefined);
-    },
-    { key: SESSION_KEY, id },
-  );
 }
 
 async function openFirstRowMenu(page: Page, itemName: string) {
@@ -242,7 +197,7 @@ function getCollapsedSystemMenuTrigger(page: Page): Locator {
 
 test.describe('P4 可访问性与响应式门禁', () => {
   test('认证页在移动端和暗色模式下不溢出', async ({ page }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(PLAYWRIGHT_MOBILE_VIEWPORT);
     await page.goto('/login');
     await page.evaluate(() => document.documentElement.classList.add('dark'));
 
@@ -286,7 +241,7 @@ test.describe('P4 可访问性与响应式门禁', () => {
     page,
     loginAsAdmin,
   }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(PLAYWRIGHT_MOBILE_VIEWPORT);
     await loginAsAdmin();
 
     const toggle = page.getByRole('button', { name: '打开导航菜单' });
@@ -343,7 +298,7 @@ test.describe('P4 可访问性与响应式门禁', () => {
     page,
     loginAsAdmin,
   }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(PLAYWRIGHT_MOBILE_VIEWPORT);
     await loginAsAdmin();
     await page.goto('/users');
     await expect(page.locator('#main-content-scroll').getByRole('heading', { name: /^用户管理/ })).toBeVisible();
@@ -382,7 +337,7 @@ test.describe('P4 可访问性与响应式门禁', () => {
     page,
     loginAsAdmin,
   }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(PLAYWRIGHT_MOBILE_VIEWPORT);
     await loginAsAdmin();
     await page.goto('/roles');
     await expect(page.locator('#main-content-scroll').getByRole('heading', { name: /^角色管理/ })).toBeVisible();
@@ -412,7 +367,7 @@ test.describe('P4 可访问性与响应式门禁', () => {
     page,
     loginAsAdmin,
   }) => {
-    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.setViewportSize(PLAYWRIGHT_MOBILE_VIEWPORT);
     await loginAsAdmin();
 
     const media = await uploadTestMedia(page);

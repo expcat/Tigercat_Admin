@@ -1,30 +1,11 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-
-async function suppressTour(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('tigercat-admin:onboarding-tour:done', '1');
-    } catch {
-      /* ignore storage errors */
-    }
-  });
-}
-
-async function login(page: Page) {
-  await suppressTour(page);
-  await page.goto('/#/login');
-  await page.getByPlaceholder('请输入用户名').fill('admin');
-  await page.getByPlaceholder('请输入密码').fill('admin123');
-  await page.getByRole('button', { name: '登录' }).click();
-  await expect(page).toHaveURL(/#\/dashboard$/);
-}
+import { loginAsAdmin } from './fixtures/a11y';
 
 test.describe('全局水印与主题配置抽屉', () => {
   test('设置页开关控制 Shell 水印，刷新后保留，且不挡住多标签与锁屏', async ({
     page,
-  }) => {
-    await login(page);
+  }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
 
     await expect(page.getByTestId('shell-tags-view')).toBeVisible();
     await expect(page.getByTestId('shell-watermark')).toHaveCount(0);
@@ -72,8 +53,8 @@ test.describe('全局水印与主题配置抽屉', () => {
     await expect(page).toHaveURL(/#\/settings$/);
   });
 
-  test('Header 全屏按钮同步进入、退出和外部退出状态', async ({ page }) => {
-    await login(page);
+  test('Header 全屏按钮同步进入、退出和外部退出状态', async ({ page }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
     const toggle = page.getByTestId('shell-fullscreen-toggle');
     await expect(toggle).toHaveAccessibleName('进入全屏');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -92,10 +73,10 @@ test.describe('全局水印与主题配置抽屉', () => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('Header 全屏请求失败给出反馈并保留未全屏状态', async ({ page }) => {
+  test('Header 全屏请求失败给出反馈并保留未全屏状态', async ({ page }, testInfo) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
-    await login(page);
+    await loginAsAdmin(page, testInfo);
     await page.evaluate(() => {
       document.documentElement.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied for test'));
     });
@@ -109,8 +90,8 @@ test.describe('全局水印与主题配置抽屉', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Header 调色板打开主题抽屉并可切换外观', async ({ page }) => {
-    await login(page);
+  test('Header 调色板打开主题抽屉并可切换外观', async ({ page }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
 
     await page.getByTestId('shell-theme-config-trigger').click();
     const drawer = page.getByTestId('shell-theme-config-drawer');

@@ -1,27 +1,9 @@
 import { expect, test } from '@playwright/test';
-
-async function suppressTour(page: import('@playwright/test').Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('tigercat-admin:onboarding-tour:done', '1');
-    } catch {
-      /* ignore storage errors */
-    }
-  });
-}
-
-async function fillOtp(page: import('@playwright/test').Page, code: string, testId = 'auth-otp-input') {
-  const root = page.getByTestId(testId);
-  await expect(root).toBeVisible();
-  const slots = root.locator('input:not([type="hidden"])');
-  for (let index = 0; index < code.length; index += 1) {
-    await slots.nth(index).fill(code[index]);
-  }
-}
+import { fillOtp, suppressOnboardingTour } from './fixtures/a11y';
 
 test.describe('登录流程增强（忘记密码 / 两步验证 / 注册成功）', () => {
   test('demo 账号登录进入两步验证，验证码通过后写入会话', async ({ page }) => {
-    await suppressTour(page);
+    await suppressOnboardingTour(page);
     await page.goto('/#/login');
 
     await page.getByPlaceholder('请输入用户名').fill('demo');
@@ -48,7 +30,7 @@ test.describe('登录流程增强（忘记密码 / 两步验证 / 注册成功�
   });
 
   test('忘记密码三步流程完成重置并返回登录', async ({ page }) => {
-    await suppressTour(page);
+    await suppressOnboardingTour(page);
     await page.goto('/#/login');
 
     await page.getByRole('button', { name: '忘记密码？' }).click();
@@ -81,7 +63,7 @@ test.describe('登录流程增强（忘记密码 / 两步验证 / 注册成功�
   });
 
   test('注册成功后跳转结果页并可立即回登录', async ({ page }) => {
-    await suppressTour(page);
+    await suppressOnboardingTour(page);
     await page.goto('/#/register');
 
     await page.getByRole('button', { name: '注册', exact: true }).click();
@@ -97,7 +79,7 @@ test.describe('登录流程增强（忘记密码 / 两步验证 / 注册成功�
   });
 
   test('个人中心两步验证支持取消、确认、刷新恢复与关闭', async ({ page }) => {
-    await suppressTour(page);
+    await suppressOnboardingTour(page);
     await page.goto('/#/login');
     await page.getByPlaceholder('请输入用户名').fill('admin');
     await page.getByPlaceholder('请输入密码').fill('admin123');
@@ -126,7 +108,7 @@ test.describe('登录流程增强（忘记密码 / 两步验证 / 注册成功�
   });
 
   test('登录失败可重试，切页后迟到响应不会写入会话且保留原目标', async ({ page }) => {
-    await suppressTour(page);
+    await suppressOnboardingTour(page);
     await page.goto('/#/roles');
     await expect(page.getByPlaceholder('请输入用户名')).toBeVisible();
     // MockApi 在浏览器内接管 fetch；包装它以验证实际页面的失败与取消路径。

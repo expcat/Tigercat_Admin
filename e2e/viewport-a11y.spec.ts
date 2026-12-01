@@ -66,7 +66,7 @@ test.describe('375 viewport coverage', { tag: '@mobile' }, () => {
     await loginAsAdmin(page, testInfo);
 
     await page.goto(appPath(testInfo, '/tickets'));
-    await expect(page.getByText('工单列表')).toBeVisible();
+    await expect(page.getByText('工单列表', { exact: true })).toBeVisible();
     await expect(page.locator('#main-content-scroll div[data-orientation]')).toHaveCount(0);
     const detailBody = page.locator('[data-ticket-detail-body]');
     await expect.poll(() => detailBody.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
@@ -260,7 +260,7 @@ test.describe('dark colorScheme coverage', { tag: '@dark' }, () => {
     await expect(page.getByText('Admin').first()).toBeVisible();
 
     await page.goto(appPath(testInfo, '/tickets'));
-    await expect(page.getByText('工单列表')).toBeVisible();
+    await expect(page.getByText('工单列表', { exact: true })).toBeVisible();
     await expect(page.getByText('工单生命周期', { exact: true })).toBeVisible();
     await expectTicketActionBarFirstScreen(page);
     const chat = page.locator('#main-content-scroll [data-tiger-chat-window]').first();

@@ -3,18 +3,10 @@ import {
   appPath,
   expectAppNotEmptyShell,
   expectFocused,
+  fillOtp,
   loginAsAdmin,
   logoutFromHeader,
 } from './fixtures/a11y';
-
-async function inputPin(page: import('@playwright/test').Page, code: string) {
-  const root = page.getByTestId('shell-lock-pin-otp');
-  await expect(root).toBeVisible();
-  const slots = root.locator('input:not([type="hidden"])');
-  for (let index = 0; index < code.length; index += 1) {
-    await slots.nth(index).fill(code[index]);
-  }
-}
 
 test.describe('弹层焦点恢复', () => {
   test('展开组后收缩侧栏保持弹层关闭，Enter / Escape 保留焦点', async ({ page }, testInfo) => {
@@ -117,7 +109,7 @@ test.describe('弹层焦点恢复', () => {
 
     const overlay = page.getByTestId('shell-lock-screen');
     await expect(overlay).toBeVisible();
-    await inputPin(page, '123456');
+    await fillOtp(page, '123456', 'shell-lock-pin-otp');
     await expect(overlay).toHaveCount(0);
     await expectFocused(accountTrigger);
   });

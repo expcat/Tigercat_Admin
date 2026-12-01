@@ -1,28 +1,11 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-
-async function suppressTour(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('tigercat-admin:onboarding-tour:done', '1');
-    } catch {
-      /* ignore storage errors */
-    }
-  });
-}
-
-async function login(page: Page) {
-  await suppressTour(page);
-  await page.goto('/#/login');
-  await page.getByPlaceholder('请输入用户名').fill('admin');
-  await page.getByPlaceholder('请输入密码').fill('admin123');
-  await page.getByRole('button', { name: '登录' }).click();
-  await expect(page).toHaveURL(/#\/dashboard$/);
-}
+import { loginAsAdmin } from './fixtures/a11y';
 
 test.describe('多标签页导航（tags-view）', () => {
-  test('打开受保护路由生成标签，点击切换，关闭当前回到相邻页', async ({ page }) => {
-    await login(page);
+  test('打开受保护路由生成标签，点击切换，关闭当前回到相邻页', async ({
+    page,
+  }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
 
     await expect(page.getByTestId('shell-tags-view')).toBeVisible();
     await expect(page.getByTestId('shell-tag-home')).toHaveAttribute('data-active', 'true');
@@ -38,6 +21,8 @@ test.describe('多标签页导航（tags-view）', () => {
 
     await page.getByTestId('shell-tag-settings').click();
     await expect(page).toHaveURL(/#\/settings$/);
+    // 关闭走已提交路由的「关闭当前标签」分支，先等标签条把 settings 标为当前。
+    await expect(page.getByTestId('shell-tag-settings')).toHaveAttribute('data-active', 'true');
     const closeSettings = page.getByRole('button', { name: '关闭系统设置' });
     await closeSettings.focus();
     await closeSettings.press('Enter');
@@ -47,8 +32,8 @@ test.describe('多标签页导航（tags-view）', () => {
     await expect(page.getByTestId('shell-tag-home')).toBeFocused();
   });
 
-  test('关闭其他 / 关闭全部保留固定仪表盘，刷新后恢复标签', async ({ page }) => {
-    await login(page);
+  test('关闭其他 / 关闭全部保留固定仪表盘，刷新后恢复标签', async ({ page }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
 
     await page.goto('/#/about');
     await expect(page.getByTestId('shell-tag-about')).toHaveAttribute('data-active', 'true');
@@ -76,8 +61,8 @@ test.describe('多标签页导航（tags-view）', () => {
     await expect(page.getByTestId('shell-tag-profile')).toHaveAttribute('data-active', 'true');
   });
 
-  test('标签条 Enter 切换，标签操作菜单可打开', async ({ page }) => {
-    await login(page);
+  test('标签条 Enter 切换，标签操作菜单可打开', async ({ page }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
 
     await page.goto('/#/settings');
     await expect(page.getByTestId('shell-tag-settings')).toHaveAttribute('data-active', 'true');

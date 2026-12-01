@@ -1,5 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { expect, SESSION_KEY, test, uniqueSuffix } from './fixtures/auth';
+import {
+  deleteTestMedia,
+  expect,
+  SESSION_KEY,
+  test,
+  uniqueSuffix,
+} from './fixtures/auth';
 import type { Page } from '@playwright/test';
 
 type UploadedMedia = {
@@ -83,7 +89,7 @@ async function uploadTestMedia(page: Page, label: string): Promise<UploadedMedia
 async function createReferencedLogo(page: Page, label: string): Promise<UploadedMedia> {
   const fileName = `p7-logo-${label}-${uniqueSuffix()}.png`;
   const media = await page.evaluate(
-    async ({ key, fileName, label }) => {
+    async ({ key, fileName }) => {
       const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
         | { token?: string }
         | null;
@@ -121,27 +127,10 @@ async function createReferencedLogo(page: Page, label: string): Promise<Uploaded
 
       return media;
     },
-    { key: SESSION_KEY, fileName, label },
+    { key: SESSION_KEY, fileName },
   );
 
   return { id: media.id, fileName, url: media.url };
-}
-
-async function deleteTestMedia(page: Page, id: number) {
-  await page.evaluate(
-    async ({ key, id }) => {
-      const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
-        | { token?: string }
-        | null;
-      if (!session?.token) return;
-
-      await fetch(`/api/media/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${session.token}` },
-      }).catch(() => undefined);
-    },
-    { key: SESSION_KEY, id },
-  );
 }
 
 test.describe('运维工作流后端化页面', () => {

@@ -117,7 +117,21 @@ export async function loginAsAdmin(
   await page.getByPlaceholder('请输入用户名').fill('admin');
   await page.getByPlaceholder('请输入密码').fill('admin123');
   await page.getByRole('button', { name: '登录' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(appPath(testInfo, '/dashboard'));
+}
+
+/** 逐格填入 OTP 或 PIN 输入框。 */
+export async function fillOtp(
+  page: Page,
+  code: string,
+  testId = 'auth-otp-input',
+): Promise<void> {
+  const root = page.getByTestId(testId);
+  await expect(root).toBeVisible();
+  const slots = root.locator('input:not([type="hidden"])');
+  for (let index = 0; index < code.length; index += 1) {
+    await slots.nth(index).fill(code[index]);
+  }
 }
 
 export async function loginAsDemo(

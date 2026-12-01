@@ -1,18 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { suppressOnboardingTour } from './fixtures/a11y';
 import type { Page } from '@playwright/test';
 
-async function suppressTour(page: Page) {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('tigercat-admin:onboarding-tour:done', '1');
-    } catch {
-      /* ignore storage errors */
-    }
-  });
-}
-
 async function login(page: Page, account: 'admin' | 'demo') {
-  await suppressTour(page);
+  await suppressOnboardingTour(page);
   await page.goto('/#/login');
   await page.getByPlaceholder('请输入用户名').fill(account);
   await page.getByPlaceholder('请输入密码').fill(account === 'admin' ? 'admin123' : 'demo');

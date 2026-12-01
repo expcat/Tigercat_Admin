@@ -1,4 +1,11 @@
-import { escapeRegExp, expect, SESSION_KEY, test, uniqueSuffix } from './fixtures/auth';
+import {
+  clickRowMenuItem,
+  escapeRegExp,
+  expect,
+  SESSION_KEY,
+  test,
+  uniqueSuffix,
+} from './fixtures/auth';
 import type { Page } from '@playwright/test';
 
 const SEARCH_PLACEHOLDER = '搜索用户名或显示名...';
@@ -65,53 +72,6 @@ function userRow(page: Page, username: string) {
 
 async function checkUserRow(page: Page, username: string) {
   await userRow(page, username).getByRole('checkbox').check({ force: true });
-}
-
-async function clickRowMenuItem(
-  page: Page,
-  row: ReturnType<typeof userRow>,
-  name: string,
-) {
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const trigger = row.getByRole('button', { name: '操作' });
-    await expect(trigger).toBeVisible({ timeout: 2000 });
-    try {
-      await trigger.click({ timeout: 2000 });
-    } catch {
-      await trigger.evaluate((element) => (element as HTMLElement).click());
-    }
-
-    const item = page.getByRole('menuitem', { name });
-
-    try {
-      await expect(item).toBeVisible({ timeout: 2000 });
-      try {
-        await item.click({ timeout: 2000 });
-      } catch {
-        const clicked = await page.evaluate((menuName) => {
-          const menuItems = Array.from(
-            document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-          );
-          const current = menuItems.find((element) =>
-            element.textContent?.trim().includes(menuName),
-          );
-          current?.click();
-          return Boolean(current);
-        }, name);
-        if (!clicked) {
-          throw new Error(`未找到菜单项：${name}`);
-        }
-      }
-      return;
-    } catch (error) {
-      lastError = error;
-      await page.keyboard.press('Escape').catch(() => {});
-    }
-  }
-
-  throw lastError;
 }
 
 async function deleteUser(page: Page, username: string) {

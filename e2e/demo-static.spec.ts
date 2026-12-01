@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { suppressOnboardingTour } from './fixtures/a11y';
 
 async function getTigercatVersion(projectName: string): Promise<string> {
   const framework = projectName.startsWith('react') ? 'react' : 'vue';
@@ -17,13 +18,7 @@ async function login(
 ) {
   // 默认抑制首次登录新手引导，避免其遮罩干扰其它用例的交互。
   if (!options.withTour) {
-    await page.addInitScript(() => {
-      try {
-        localStorage.setItem('tigercat-admin:onboarding-tour:done', '1');
-      } catch {
-        /* ignore storage errors */
-      }
-    });
+    await suppressOnboardingTour(page);
   }
   await page.goto('/#/login');
   await page.getByPlaceholder('请输入用户名').fill('admin');
