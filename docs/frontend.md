@@ -146,7 +146,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 | Shell | `Layout`、`Content`、`Header`、`Footer`、`Sidebar`、`Drawer`、`Menu`、`Breadcrumb`、`Dropdown`、`Avatar`、`Tag`、`Statistic`、`NumberKeyboard`、`Watermark`、`ColorSwatch`、`Segmented`、`Switch`、`LoadingBar`、`LoadingBarContainer`、`Icon` | 折叠菜单、展开态菜单搜索、移动抽屉、主题切换、账号菜单、内容区全屏、页脚版权条、多标签条（打开/关闭当前·其他·全部、sessionStorage 恢复）、锁屏全屏遮罩（头像下拉锁定，demo PIN 解锁）、全局内容水印（`/settings` 开关，用户名 + 日期）、主题配置抽屉（外观 / 主色 / 紧凑密度，接 `utils/theme.ts`）、受保护路由切换顶部 LoadingBar（落地或失败后消失） |
 | Shell 全局挂件 | `Spotlight`、`Tour`、`FloatButton`/`FloatButtonGroup`、`BackTop`、`Badge`、`Popover`、`Drawer`、`ChatWindow`、`Notification` | 命令面板 ⌘K、首登引导、右下快捷动作/回到顶部、消息铃铛（toast 用 `actions` 渲染一个「查看」动作）、在线客服坞（`ChatDock` 发送仍走 `POST /api/chat/messages`，已登录时连 `/hubs/chat` 收完整列表 fan-out；Mock/无 WS 时只 REST。不要把 hub 事件当成 `Message` toast） |
 | 登录/注册 | `Card`、`Form`、`FormItem`、`Input`、`Button`、`Message` | 官方 rules 校验、首个无效字段焦点、Enter 提交、防重复提交、失败重试、离页取消请求与安全返回 |
-| 仪表盘 | `Alert`、`Card`、`Text`、`Tag`、`Select`、`Statistic`、`Loading`、`Empty`、`LineChart`、`BarChart`、`PieChart`、`Marquee`、`DataExport`、`Row`/`Col` | 概览与趋势独立请求、取消旧请求、错误重试、图表空状态、按权限快捷跳转、统计区上方公告示例跑马灯（文档流，不遮挡指标卡片）、概览区按 `trendDays` 导出当前统计与趋势（`GET /api/export/overview` Blob，不用页面 JSON.stringify）、系统信息栅格 |
+| 仪表盘 | `Alert`、`Card`、`Text`、`Tag`、`Select`、`Statistic`、`Loading`、`Empty`、`LineChart`、`BarChart`、`PieChart`、`Marquee`、`DataExport`、`Row`/`Col` | 概览与趋势独立请求、取消旧请求、错误重试、图表空状态、按权限快捷跳转（用户 / 角色 / 系统设置 / 日志分别按目标页数据接口的 `user:view` / `role:view` / `setting:view` / `audit:view` 过滤）、统计区上方公告示例跑马灯（文档流，不遮挡指标卡片）、概览区按 `trendDays` 导出当前统计与趋势（`GET /api/export/overview` Blob，不用页面 JSON.stringify）、系统信息栅格 |
 | 用户管理 | `DataTableWithToolbar`、`Avatar`、`Button`、`ContextMenu`、`Input`、`Modal`、`Form`、`Select`、`Tag`、`Checkbox`、`CropUpload` | 服务端分页搜索、排序、列显隐、按账号保存命名筛选视图、批量状态失败保留确认与选择、头像裁剪、角色选择、窄屏卡片模式、行右键菜单（编辑 / 启停 / 删除，权限不足隐藏或禁用）、工具栏独立 `导出` / `新增用户` 按钮 |
 | 角色管理 | `DataTableWithToolbar`、`Tree`、`Checkbox`、`Modal`、`Popconfirm`、`Select`、`Tag` | 权限树、角色用户配置、导出字段、删除确认、窄屏卡片模式 |
 | 菜单管理 | `Tree`、`Menu`、`Card`、`Modal`、`Form`、`Select`、`Switch`、`Popconfirm`、`Empty` | schema 树 CRUD（`/api/menus/schema` + `/api/menus/nodes`）、按角色 `filterMenuByPermission` 预览、`schemaToRouteRecords` 计数；schema 读取失败隐藏菜单树并提供重试，切换角色取消旧请求，失败可重试且不显示成功预览。不要自写第二套菜单渲染 |
@@ -269,7 +269,7 @@ Performance 数据仅在页面内存生成，刷新重置。`VirtualList` 12,000
 
 ### 帮助与关于
 
-双端 `HelpPage` 的静态文章使用 `types.ts` 中 `HelpArticle`，按标题和摘要即时筛选，`visibleCount` 以 5 篇递增；无远程文章接口或模拟延迟。目录提供用户筛选视图、媒体详情 `/files/:id`、CSV 导入结果 `/import/:id` 等现有入口说明；参数详情由对应列表 / 创建结果进入，不捏造固定 ID。受保护入口由现有 `usePermission` 控制，缺权保留可读说明。Anchor / ScrollSpy 的 `getContainer` 与 Affix 的 target 都指向主内容滚动区，锚点不替换 hash 路由。快捷键说明仅包含已实现的命令面板和原生键盘操作。
+双端 `HelpPage` 的静态文章使用 `types.ts` 中 `HelpArticle`，按标题和摘要即时筛选，`visibleCount` 以 5 篇递增；无远程文章接口或模拟延迟。目录提供用户筛选视图、媒体详情 `/files/:id`、CSV 导入结果 `/import/:id`、定时任务 `/jobs` 等现有入口说明；参数详情由对应列表 / 创建结果进入，不捏造固定 ID。受保护文章的「打开」链接由 `usePermission` 控制，权限码与各自的路由守卫一致（`/users` 为 `user:view`，`/files` 为 `media:view`，`/import` 为 `user:create`，`/jobs` 为 `job:view`）。缺权时保留标题和摘要，并显示所需权限。`GET /api/jobs` 同样要求 `job:view`。Anchor / ScrollSpy 的 `getContainer` 与 Affix 的 target 都指向主内容滚动区，锚点不替换 hash 路由。快捷键说明仅包含已实现的命令面板和原生键盘操作。
 
 FAQ 以实际存储为准：Mock 业务写入在当前标签页 `sessionStorage`，刷新可恢复、活动导入可续跑；关闭标签页或清理会话存储后重置。反馈入口是可键盘操作的 Button，提示尚未发送；不宣称有反馈服务。Code 已有复制结果和读屏反馈，保持原组件；About 新增服务信息复制直接使用 `/CopyButton`，不再手写剪贴板状态。
 
