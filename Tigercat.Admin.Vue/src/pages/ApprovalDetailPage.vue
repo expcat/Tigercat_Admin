@@ -229,7 +229,7 @@ async function runAction(body: ApprovalActionPayload): Promise<boolean> {
 }
 
 function handleWorkflowAction(item: WorkflowActionBarItem, payload?: WorkflowActionPayload) {
-  if (acting.value) return
+  if (actionLocked) return
   if (item.action === 'comment' && !payload?.comment?.trim()) {
     commentOpen.value = true
     return

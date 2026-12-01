@@ -30,7 +30,6 @@ import type {
 import { PageHeader } from '../components/PageHeader';
 import { ApprovalActorSwitcher } from '../components/ApprovalActorSwitcher';
 import { CheckCircleIcon } from '../components/Icons';
-import { normalizeInput } from '../utils';
 import { ApiError } from '../utils/request';
 import {
   actionSuccessMessage,
@@ -376,7 +375,7 @@ function ApprovalDetailPage() {
               disabled={acting}
               aria-label="评论意见"
               placeholder="请输入审批意见"
-              onChange={(value) => setCommentDraft(normalizeInput(value))}
+              onChange={setCommentDraft}
             />
           </FormItem>
         </Form>
