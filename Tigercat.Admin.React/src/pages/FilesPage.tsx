@@ -38,7 +38,7 @@ import { ApiError } from '../utils/request';
 import { clearWorkbenchSelection, loadWorkbenchState, saveWorkbenchState } from '../utils/workbench';
 import type { DuplicateMediaResult, MediaItem, MediaReference } from '../utils/types';
 import { useNavigate } from 'react-router-dom';
-const FILE_UPLOAD_ACCEPT = 'image/*,.pdf,.txt,.csv,.json,.xlsx,.xls';
+const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls';
 const FILE_UPLOAD_MAX_SIZE = 10 * 1024 * 1024;
 
 const TYPE_OPTIONS = [
@@ -385,6 +385,7 @@ function FilesPage() {
                   accept={FILE_UPLOAD_ACCEPT}
                   onChange={handleFileInputChange}
                 />
+                <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG、PDF、TXT、CSV、JSON、XLS、XLSX，单文件不超过 10 MB</Text>
               </>
             )}
           </div>

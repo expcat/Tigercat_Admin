@@ -24,7 +24,7 @@ import { clearWorkbenchSelection, loadWorkbenchState, saveWorkbenchState } from 
 import type { DuplicateMediaResult, MediaItem, MediaReference } from '../utils/types'
 import { useRouter } from 'vue-router'
 const router = useRouter()
-const FILE_UPLOAD_ACCEPT = 'image/*,.pdf,.txt,.csv,.json,.xlsx,.xls'
+const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls'
 const FILE_UPLOAD_MAX_SIZE = 10 * 1024 * 1024
 
 const typeOptions = [
@@ -384,6 +384,7 @@ onBeforeUnmount(() => { loadController?.abort(); deleteController?.abort(); uplo
             :accept="FILE_UPLOAD_ACCEPT"
             @change="handleFileInputChange"
           >
+          <Text v-if="canUpload" size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG、PDF、TXT、CSV、JSON、XLS、XLSX，单文件不超过 10 MB</Text>
         </div>
       </div>
 

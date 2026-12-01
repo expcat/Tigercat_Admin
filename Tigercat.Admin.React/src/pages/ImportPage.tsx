@@ -36,7 +36,10 @@ export default function ImportPage() {
     sync(); query.addEventListener('change', sync);
     return () => { query.removeEventListener('change', sync); request.current?.abort(); };
   }, []);
-  useEffect(() => { if (current) stepHeading.current?.focus(); }, [current]);
+  function changeStep(step: number) {
+    setCurrent(step);
+    window.requestAnimationFrame(() => stepHeading.current?.focus());
+  }
 
   async function selectFile(selected?: File) {
     if (!selected) return;
@@ -53,12 +56,12 @@ export default function ImportPage() {
   }
   async function handleNext() {
     if (busy || !file || !preview) return;
-    if (current === 0) { setCurrent(1); return; }
+    if (current === 0) { changeStep(1); return; }
     if (!mapped) { setError('请映射用户名和密码必填列'); return; }
     const controller = new AbortController(); request.current = controller; setBusy(true); setError('');
     try {
       const { data } = await previewUserImport(file, mappings, controller.signal);
-      if (!controller.signal.aborted) { setPreview(data); setCurrent(2); }
+      if (!controller.signal.aborted) { setPreview(data); changeStep(2); }
     } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '预览校验失败'); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
@@ -110,7 +113,7 @@ export default function ImportPage() {
         </fieldset>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" onClick={cancelImport} disabled={busy}>取消导入</Button>
-          {current > 0 && <Button variant="outline" disabled={busy} onClick={() => { setError(''); setCurrent(current - 1); }}>上一步</Button>}
+          {current > 0 && <Button variant="outline" disabled={busy} onClick={() => { setError(''); changeStep(current - 1); }}>上一步</Button>}
           {current < 2 ? <Button disabled={busy || !preview || current === 1 && !mapped} onClick={() => void handleNext()}>{busy ? '正在读取…' : current === 1 ? '校验并预览' : '下一步'}</Button>
             : <Button loading={busy} disabled={busy || !preview?.total} onClick={() => void handleFinish()}>开始导入</Button>}
         </div>
