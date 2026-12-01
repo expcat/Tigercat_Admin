@@ -35,12 +35,6 @@ const NOTIFICATION_GROUP_ORDER: AdminNotificationGroupKey[] = [
   'release',
 ];
 
-export function getNotificationGroupLabel(
-  groupKey: AdminNotificationGroupKey,
-): string {
-  return NOTIFICATION_GROUP_LABELS[groupKey];
-}
-
 export function buildNotificationGroups(
   items: AdminNotificationItem[],
 ): NotificationGroup[] {

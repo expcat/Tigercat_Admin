@@ -29,7 +29,6 @@ import {
   createNotification,
   fetchNotifications,
   findNotificationById,
-  getNotificationGroupLabel,
   notifyNotificationsChanged,
   NOTIFICATIONS_CHANGED_EVENT,
   setNotificationReadState
@@ -37,7 +36,6 @@ import {
 import { apiRequest, getAuthHeaders } from '../utils'
 import { usePermission } from '../utils/permission'
 import type {
-  AdminNotificationGroupKey,
   AdminNotificationItem,
   AdminNotificationToastType,
   NotificationCreateForm
@@ -198,15 +196,14 @@ const handleMarkAllRead = async (groupKey: string | number | undefined) => {
   if (loading.value || submitting.value || savingRead.value) return
   savingRead.value = true
   try {
-    await apiRequest('/api/notifications/mark-read', {
+    const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ groupKey: groupKey ? String(groupKey) : null })
     })
     notifyNotificationsChanged()
     await loadNotifications()
-    const groupTitle = groupKey ? getNotificationGroupLabel(groupKey as AdminNotificationGroupKey) : '全部通知'
-    showNotification('success', `${groupTitle}已全部标记为已读`, '已保存共享通知的已读状态。')
+    showNotification('success', result.data.message, '已保存共享通知的已读状态。')
   } catch (error) {
     showNotification('error', '批量已读失败', error instanceof Error ? error.message : '请重试。')
   } finally {
