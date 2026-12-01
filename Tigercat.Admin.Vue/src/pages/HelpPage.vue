@@ -169,7 +169,8 @@ const ALL_ARTICLES: HelpArticle[] = [
     "key": "jobs",
     "title": "定时任务配置的演示边界",
     "description": "保存 Cron、并发数和启停配置；示例状态与时间轴不代表真实调度执行。",
-    "href": "/jobs"
+    "href": "/jobs",
+    "permission": "job:view"
   },
   {
     "key": "profile",

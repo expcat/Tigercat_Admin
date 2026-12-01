@@ -282,7 +282,7 @@ onMounted(() => {
           :class="item.className"
         >
           <div class="w-10 h-10 rounded-lg bg-(--tiger-surface,#ffffff) flex items-center justify-center text-xl">
-            <Icon :name="item.icon" :size="20" :class="item.iconClass" />
+            <Icon :name="item.icon" :size="24" :class="item.iconClass" />
           </div>
           <div>
             <Text size="sm" weight="medium">{{ item.title }}</Text>

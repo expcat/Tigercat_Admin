@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
 
 // ── KPI ────────────────────────────────────────
 const kpis = computed(() => [
-  { label: '访问量', value: Math.round(128400 * factor.value), suffix: '', percentage: 72, icon: '#3b82f6' },
+  { label: '访问量', value: Math.round(128400 * factor.value), suffix: '', percentage: 72 },
   { label: '转化率', value: 3.8, suffix: '%', percentage: 38 },
   { label: '订单数', value: Math.round(2360 * factor.value), suffix: '', percentage: 64 },
   { label: '收入', value: Math.round(486000 * factor.value), suffix: '元', percentage: 81 },

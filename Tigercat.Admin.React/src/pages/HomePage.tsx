@@ -94,28 +94,28 @@ const quickActions = [
     label: '用户管理',
     icon: UsersIcon,
     key: 'users',
-    colorClasses: '',
+    permission: 'user:view',
     iconClass: 'text-(--tiger-primary,#3b82f6)',
   },
   {
     label: '角色配置',
     icon: ShieldIcon,
     key: 'roles',
-    colorClasses: '',
+    permission: 'role:view',
     iconClass: 'text-(--tiger-primary,#3b82f6)',
   },
   {
     label: '系统设置',
     icon: SettingsIcon,
     key: 'settings',
-    colorClasses: '',
+    permission: 'setting:view',
     iconClass: 'text-(--tiger-primary,#3b82f6)',
   },
   {
     label: '查看日志',
     icon: FileTextIcon,
     key: 'logs',
-    colorClasses: '',
+    permission: 'audit:view',
     iconClass: 'text-(--tiger-primary,#3b82f6)',
   },
 ];
@@ -404,13 +404,13 @@ function HomePage() {
         {/* 快捷操作 */}
         <Card header={<Text size="base" weight="bold">快捷操作</Text>} className="lg:col-span-1">
           <div className="grid grid-cols-2 gap-3">
-            {quickActions.filter((action) => action.key === 'users' ? hasPerm('user:view') : action.key === 'roles' ? hasPerm('role:view') : action.key === 'logs' ? hasPerm('audit:view') : true).map((action) => {
+            {quickActions.filter((action) => hasPerm(action.permission)).map((action) => {
               const IconComponent = action.icon;
               return (
                 <button
                   key={action.key}
                   onClick={() => handleQuickAction(action.key)}
-                  className={`p2-action-tile group flex min-h-24 flex-col items-center justify-center p-4 transition-all duration-300 hover:shadow-md ${action.colorClasses}`}>
+                  className="p2-action-tile group flex min-h-24 flex-col items-center justify-center p-4 transition-all duration-300 hover:shadow-md">
                   <div className="mb-2 transition-transform group-hover:scale-110">
                     <IconComponent size={24} className={action.iconClass} />
                   </div>

@@ -169,10 +169,10 @@ function handleQuickAction(key: string) {
 
 // 快捷操作
 const quickActions = [
-  { label: '用户管理', icon: 'users', key: 'users' },
-  { label: '角色配置', icon: 'shield', key: 'roles' },
-  { label: '系统设置', icon: 'settings', key: 'settings' },
-  { label: '查看日志', icon: 'fileText', key: 'logs' },
+  { label: '用户管理', icon: 'users', key: 'users', permission: 'user:view' },
+  { label: '角色配置', icon: 'shield', key: 'roles', permission: 'role:view' },
+  { label: '系统设置', icon: 'settings', key: 'settings', permission: 'setting:view' },
+  { label: '查看日志', icon: 'fileText', key: 'logs', permission: 'audit:view' },
 ]
 
 const ANNOUNCEMENTS = [
@@ -336,7 +336,7 @@ const ANNOUNCEMENTS = [
         </template>
         <div class="grid grid-cols-2 gap-3">
           <button
-            v-for="action in quickActions.filter((action) => action.key === 'users' ? hasPerm('user:view') : action.key === 'roles' ? hasPerm('role:view') : action.key === 'logs' ? hasPerm('audit:view') : true)"
+            v-for="action in quickActions.filter((action) => hasPerm(action.permission))"
             :key="action.key"
             @click="handleQuickAction(action.key)"
             class="p2-action-tile group flex min-h-24 flex-col items-center justify-center p-4 transition-all duration-300 hover:shadow-md"
