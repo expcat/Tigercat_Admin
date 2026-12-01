@@ -110,7 +110,7 @@ dotnet list Tigercat.ServiceDefaults/Tigercat.ServiceDefaults.csproj package --v
 
 Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把同一批用例再跑一遍。375 视口与 `colorScheme: dark` 是独立 project，只跑带对应 tag 的用例（`e2e/viewport-a11y.spec.ts`，含 `/tickets` 对话区窄屏无 Resizable、`/approvals/:id` ActionBar + 时间线不溢出）。焦点恢复与 Vue overlay 回归在 `e2e/overlay-focus.spec.ts`（含 Shell 挂件、页面 Drawer、`/profile` / `/analytics` 选择器、`/content` 下拉、`/gallery` 灯箱与 Drawer、`/calendar` Drawer 内选择器、`/tickets` 确认关闭、`/import` 字段映射 Select、`/jobs` CronEditor），走 Desktop。只跑标注用例用 `pnpm e2e:mobile` / `pnpm e2e:dark`（demo 配置对应 `e2e:demo:mobile` / `e2e:demo:dark`）。
 
-`pnpm e2e` 的 global setup 启动 API `55137`、React `54174`、Vue `54173`，demo preview 使用 React `55174`、Vue `55173`；Vite 与 preview 均用 `--strictPort` 锁定端口，启动前发现端口被占会明确失败。`dev:demo` 默认端口仍是 React `5174`、Vue `5173`，手动指定端口时应同时加 `--strictPort`。global teardown 只清理本轮进程组：POSIX 下先发 SIGTERM，5 秒未退出再发 SIGKILL；仍无法退出时保留 `test-results/e2e-servers.json` 并让 teardown 失败。
+`pnpm e2e` 的 global setup 启动 API `55137`、React `54174`、Vue `54173`，demo preview 使用 React `55174`、Vue `55173`；Vite 与 preview 均用 `--strictPort` 锁定端口，启动前发现端口被占会明确失败。`dev:demo` 默认端口仍是 React `5174`、Vue `5173`，手动指定端口时应同时加 `--strictPort`。global teardown 只清理本轮进程组，已启动进程的 pid 只记在运行器进程的内存里：POSIX 下先发 SIGTERM，5 秒未退出再发 SIGKILL；仍无法退出时让 teardown 失败并列出进程名与 pid。
 
 ## NuGet 依赖审计
 

@@ -1,4 +1,3 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -9,13 +8,15 @@ export const reactPort = 54174;
 export const vuePort = 54173;
 
 const repoRoot = path.resolve(__dirname, '..');
-const runtimeDir = path.join(repoRoot, 'test-results');
-const stateFile = path.join(runtimeDir, 'e2e-servers.json');
 
 type ManagedServer = {
   name: string;
   pid: number;
 };
+
+// 本进程启动的服务器只记在内存里。Playwright 每次运行都先清空 test-results/，
+// 并发的另一次运行会删掉写在那里的状态文件，teardown 就找不到要停的进程。
+let startedServers: ManagedServer[] = [];
 
 type ServerDefinition = {
   name: string;
@@ -93,10 +94,6 @@ export function getManagedServers(): ServerDefinition[] {
 }
 
 export async function startManagedServers(): Promise<void> {
-  await mkdir(runtimeDir, { recursive: true });
-
-  const startedServers: ManagedServer[] = [];
-
   try {
     for (const definition of getManagedServers()) {
       await assertPortAvailable(definition.name, Number(new URL(definition.readyUrl).port));
@@ -107,30 +104,31 @@ export async function startManagedServers(): Promise<void> {
         stdio: 'ignore',
       });
 
+      // spawn 失败（ENOENT、EAGAIN 等）时 Node 返回没有 pid 的对象，并在下一 tick 发出 error。
+      // 在读 pid 之前接住它，否则清理过程中未处理的 error 事件会终止运行器。
+      const spawnError = new Promise<Error>((resolve) => {
+        child.once('error', resolve);
+      });
+
       if (!child.pid) {
-        throw new Error(`Failed to start ${definition.name} server.`);
+        const error = await spawnError;
+        throw new Error(`Failed to start ${definition.name} server: ${error.message}`);
       }
 
       child.unref();
       startedServers.push({ name: definition.name, pid: child.pid });
       await waitForHttpOk(definition.readyUrl, 120_000, child);
     }
-
-    await writeFile(stateFile, JSON.stringify(startedServers, null, 2), 'utf8');
   } catch (error) {
-    await stopManagedServers(startedServers);
+    await stopManagedServers();
     throw error;
   }
 }
 
-export async function stopManagedServers(
-  servers?: ManagedServer[],
-): Promise<void> {
-  const managedServers = servers ?? (await readManagedServerState());
-
+export async function stopManagedServers(): Promise<void> {
   const failures: string[] = [];
 
-  for (const server of [...managedServers].reverse()) {
+  for (const server of [...startedServers].reverse()) {
     try {
       await stopManagedServer(server);
     } catch (error) {
@@ -138,11 +136,11 @@ export async function stopManagedServers(
     }
   }
 
-  if (failures.length > 0) {
-    throw new Error(`Managed server cleanup failed: ${failures.join('; ')}. State file retained: ${stateFile}`);
-  }
+  startedServers = [];
 
-  await rm(stateFile, { force: true });
+  if (failures.length > 0) {
+    throw new Error(`Managed server cleanup failed: ${failures.join('; ')}`);
+  }
 }
 
 async function stopManagedServer(server: ManagedServer): Promise<void> {
@@ -197,15 +195,6 @@ async function killWindowsProcessTree(pid: number): Promise<void> {
     child.on('exit', () => resolve());
     child.on('error', () => resolve());
   });
-}
-
-async function readManagedServerState(): Promise<ManagedServer[]> {
-  try {
-    const raw = await readFile(stateFile, 'utf8');
-    return JSON.parse(raw) as ManagedServer[];
-  } catch {
-    return [];
-  }
 }
 
 async function waitForHttpOk(url: string, timeoutMs: number, child: ChildProcess): Promise<void> {
