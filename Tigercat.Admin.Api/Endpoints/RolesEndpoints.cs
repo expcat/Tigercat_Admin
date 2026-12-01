@@ -272,8 +272,9 @@ public class RolesEndpoints : IEndpointDefinition
         }
 
         var isAdminRole = string.Equals(role.Name, AdminRoleName, StringComparison.OrdinalIgnoreCase);
+        // Admin 的名称保持不变，只差大小写的名称也按重命名拒绝；用户端点的最后管理员保护按精确名称查询。
         if (isAdminRole && request.Name is not null &&
-            !string.Equals(request.Name.Trim(), AdminRoleName, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(request.Name.Trim(), AdminRoleName, StringComparison.Ordinal))
         {
             return Results.Json(
                 ApiResult.Fail<RoleDetailResponse>("不能重命名管理员角色", 400),

@@ -265,8 +265,12 @@ public class NotificationsEndpoints : IEndpointDefinition
         return sanitized.Count == 0 ? "{}" : JsonSerializer.Serialize(sanitized);
     }
 
+    // 写入口校验的就是最终保存的值，规则与前端 isSafeInternalLink 一致：以 / 开头、不是 // 开头、不含反斜杠和空白。
+    // 浏览器解析 URL 前会先去掉制表符和换行，两条斜杠之间夹着它们的路径会变成协议相对地址，所以不能按去掉后的值放行。
+    // 空白取 char.IsWhiteSpace 加 U+FEFF，与 Mock 的 [\s\u0085] 是同一集合，也是前端 \s 的超集。
     internal static bool IsSafeInternalPath(string linkUrl) =>
-        linkUrl.StartsWith('/') && !linkUrl.StartsWith("//") && !linkUrl.Contains('\\');
+        linkUrl.StartsWith('/') && !linkUrl.StartsWith("//") && !linkUrl.Contains('\\') &&
+        !linkUrl.Any(c => char.IsWhiteSpace(c) || c == '\uFEFF');
 
     private static IResult CreateError(string message) =>
         Results.Json(

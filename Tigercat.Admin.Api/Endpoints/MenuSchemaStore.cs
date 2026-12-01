@@ -295,12 +295,16 @@ internal sealed class MenuSchemaStore
 
     private static bool IsSafeIframeSrc(string src)
     {
-        if (src.StartsWith('/') && !src.StartsWith("//"))
+        // 浏览器解析 URL 前会先去掉制表符和换行，按去掉后的值判断。
+        var stripped = src.Replace("\t", "").Replace("\n", "").Replace("\r", "");
+
+        // 斜杠后紧跟 / 或 \ 的地址（//host、/\host）是协议相对地址，会解析到站外。
+        if (stripped.StartsWith('/'))
         {
-            return true;
+            return stripped.Length == 1 || stripped[1] is not ('/' or '\\');
         }
 
-        return Uri.TryCreate(src, UriKind.Absolute, out var uri) &&
+        return Uri.TryCreate(stripped, UriKind.Absolute, out var uri) &&
                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 

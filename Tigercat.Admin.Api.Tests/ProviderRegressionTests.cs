@@ -599,6 +599,76 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         Assert.Equal(daysBefore, await ReadStoredDaysAsync());
     }
 
+    [Fact]
+    public async Task UpdateSettings_CaseVariantKeyIsNotFoundAndWritesNothing()
+    {
+        var token = await LoginAsAdminAsync();
+
+        // The variant key does not hit the exact auth.* switch in validation, so an out-of-range value
+        // would be stored if the lookup still matched it to the real row.
+        const string key = "auth.maxAttempts";
+        async Task<string> ReadStoredValueAsync(string settingKey)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+            return await db.SystemSettings.AsNoTracking().Where(s => s.Key == settingKey).Select(s => s.Value).SingleAsync();
+        }
+
+        var maxAttemptsBefore = await ReadStoredValueAsync(key);
+        var siteNameBefore = await ReadStoredValueAsync("site.name");
+        var updateRequest = new HttpRequestMessage(HttpMethod.Put, "/api/settings")
+        {
+            Content = JsonContent.Create(new UpdateSettingsRequest(
+            [
+                new SettingEntry("Auth.MaxAttempts", "0"),
+                new SettingEntry("site.name", "overwritten")
+            ])),
+        };
+        updateRequest.Headers.Add("X-Token", token);
+
+        var updateResponse = await _client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.NotFound, updateResponse.StatusCode);
+        var body = await updateResponse.ReadApiResponseAsync<SettingItemResponse[]>();
+        Assert.Contains("Auth.MaxAttempts", body?.Message);
+        Assert.Equal(maxAttemptsBefore, await ReadStoredValueAsync(key));
+        Assert.Equal(siteNameBefore, await ReadStoredValueAsync("site.name"));
+
+        var readResponse = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/settings/AUTH.MAXATTEMPTS", token));
+        Assert.Equal(HttpStatusCode.NotFound, readResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateSettings_StoresNormalizedBooleanValue()
+    {
+        var token = await LoginAsAdminAsync();
+
+        async Task<string> PutBooleanAsync(string key, string value)
+        {
+            var updateRequest = new HttpRequestMessage(HttpMethod.Put, "/api/settings")
+            {
+                Content = JsonContent.Create(new UpdateSettingsRequest(
+                    [new SettingEntry(key, value)])),
+            };
+            updateRequest.Headers.Add("X-Token", token);
+            var updateResponse = await _client.SendAsync(updateRequest);
+            updateResponse.EnsureSuccessStatusCode();
+            var updated = await updateResponse.ReadApiResponseAsync<SettingItemResponse[]>();
+            return Assert.Single(updated!.Data!).Value;
+        }
+
+        foreach (var key in new[] { "auth.requireComplexPassword", "theme.compactMode" })
+        {
+            Assert.Equal("true", await PutBooleanAsync(key, " True "));
+            var readResponse = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/settings/{key}", token));
+            var body = await readResponse.ReadApiResponseAsync<SettingItemResponse>();
+            Assert.Equal("true", body?.Data?.Value);
+
+            // Restore the seeded value so later tests that register simple passwords keep working.
+            Assert.Equal("false", await PutBooleanAsync(key, "FALSE"));
+        }
+    }
+
     // ── 3. Key List Pages Loading ───────────────────────────────────────
 
     [Fact]
@@ -774,10 +844,22 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
         var renameResponse = await _client.SendAsync(rename);
         Assert.Equal(HttpStatusCode.BadRequest, renameResponse.StatusCode);
 
+        // A name that differs from Admin only by case is a rename too.
+        var casingRename = AuthRequest(HttpMethod.Put, $"/api/roles/{adminRole.Id}", token);
+        casingRename.Content = JsonContent.Create(new UpdateRoleRequest("admin", null, null));
+        var casingRenameResponse = await _client.SendAsync(casingRename);
+        Assert.Equal(HttpStatusCode.BadRequest, casingRenameResponse.StatusCode);
+
         var clear = AuthRequest(HttpMethod.Put, $"/api/roles/{adminRole.Id}", token);
         clear.Content = JsonContent.Create(new UpdateRoleRequest(null, null, []));
         var clearResponse = await _client.SendAsync(clear);
         Assert.Equal(HttpStatusCode.BadRequest, clearResponse.StatusCode);
+
+        // Sending the unchanged name is still accepted.
+        var keepName = AuthRequest(HttpMethod.Put, $"/api/roles/{adminRole.Id}", token);
+        keepName.Content = JsonContent.Create(new UpdateRoleRequest("Admin", null, null));
+        var keepNameResponse = await _client.SendAsync(keepName);
+        Assert.Equal(HttpStatusCode.OK, keepNameResponse.StatusCode);
 
         var currentResponse = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/roles/{adminRole.Id}", token));
         var current = await currentResponse.ReadApiResponseAsync<RoleDetailResponse>();

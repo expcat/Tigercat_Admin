@@ -128,6 +128,31 @@ public abstract class MenusEndpointsTests<TFixture> : IClassFixture<TFixture>
     }
 
     [Fact]
+    public async Task CreateMenuNode_ProtocolRelativeIframeSrc_Returns400()
+    {
+        var token = await LoginAsAdminAsync();
+        foreach (var iframeSrc in new[] { @"/\evil.example", "/\t/evil.example" })
+        {
+            var response = await _client.SendAsync(AuthJson(
+                HttpMethod.Post,
+                "/api/menus/nodes",
+                token,
+                new { key = UniqueKey("node"), label = "嵌入页", iframeSrc }));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.ReadApiResponseAsync<MenuSchemaNodeResponse>();
+            Assert.Contains("iframe 地址只支持站内路径或 HTTP(S) URL", body?.Message);
+        }
+
+        // Site-relative paths and absolute HTTP(S) URLs remain accepted.
+        var accepted = await _client.SendAsync(AuthJson(
+            HttpMethod.Post,
+            "/api/menus/nodes",
+            token,
+            new { key = UniqueKey("node"), label = "嵌入页", iframeSrc = "https://example.com/page" }));
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteMenuNode_WithChildren_Returns400()
     {
         var token = await LoginAsAdminAsync();

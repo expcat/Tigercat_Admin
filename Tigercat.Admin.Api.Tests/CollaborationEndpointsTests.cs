@@ -99,6 +99,59 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
     }
 
     [Fact]
+    public async Task UpdateTicket_BlankCategoryDefaultsAndStatusOnlyUpdateSkipsLegacyLengths()
+    {
+        var token = await LoginAsAdminAsync();
+        var create = AuthRequest(HttpMethod.Post, "/api/tickets", token);
+        create.Content = JsonContent.Create(new { title = "更新前的工单", category = "咨询" });
+        var createResponse = await _client.SendAsync(create);
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.ReadApiResponseAsync<TicketResponse>();
+        var id = created!.Data!.Id;
+
+        // Simulate a row written before the 120-character title limit existed.
+        var legacyTitle = new string('长', 121);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+            var ticket = await db.Tickets.SingleAsync(item => item.PublicId == id);
+            ticket.Title = legacyTitle;
+            await db.SaveChangesAsync();
+        }
+
+        var update = AuthRequest(HttpMethod.Put, $"/api/tickets/{id}", token);
+        update.Content = JsonContent.Create(new { status = "closed", category = "  " });
+        var updateResponse = await _client.SendAsync(update);
+
+        updateResponse.EnsureSuccessStatusCode();
+        var updated = await updateResponse.ReadApiResponseAsync<TicketResponse>();
+        Assert.Equal("closed", updated!.Data!.Status);
+        Assert.Equal("缺陷", updated.Data.Category);
+        Assert.Equal(legacyTitle, updated.Data.Title);
+    }
+
+    [Fact]
+    public async Task UpdateTicket_RejectsOverlongTitleInRequestAndWritesNothing()
+    {
+        var token = await LoginAsAdminAsync();
+        var before = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/tickets/TK-2050", token));
+        var ticketBefore = (await before.ReadApiResponseAsync<TicketResponse>())!.Data!;
+
+        var update = AuthRequest(HttpMethod.Put, "/api/tickets/TK-2050", token);
+        update.Content = JsonContent.Create(new { title = new string('a', 121), status = "closed" });
+        var updateResponse = await _client.SendAsync(update);
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        var body = await updateResponse.ReadApiResponseAsync<TicketResponse>();
+        Assert.Contains("工单标题长度不能超过 120", body?.Message);
+
+        var after = await _client.SendAsync(AuthRequest(HttpMethod.Get, "/api/tickets/TK-2050", token));
+        var ticketAfter = (await after.ReadApiResponseAsync<TicketResponse>())!.Data!;
+        Assert.Equal(ticketBefore.Status, ticketAfter.Status);
+        Assert.Equal(ticketBefore.Title, ticketAfter.Title);
+    }
+
+    [Fact]
     public async Task PostComment_Returns200()
     {
         var token = await LoginAsAdminAsync();

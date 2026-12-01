@@ -41,17 +41,13 @@ public class AdminDbContext : DbContext
     // This must not add model metadata: the shared migration snapshot is provider-neutral.
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
+        // Properties<DateTime>() 也匹配 DateTime? 属性，可空属性同样回落为这个转换器。
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
-        configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
         value => value,
         value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
-
-    private sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
-        value => value,
-        value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -93,6 +93,42 @@ public abstract class MonitorNotificationsEndpointsTests<TFixture> : IClassFixtu
     }
 
     [Fact]
+    public async Task CreateNotification_ProtocolRelativeLinkBetweenSlashes_Returns400()
+    {
+        var token = await LoginAsAdminAsync();
+        var create = AuthRequest(HttpMethod.Post, "/api/notifications", token);
+        create.Content = JsonContent.Create(new
+        {
+            groupKey = "ops",
+            title = "链接校验",
+            toastType = "info",
+            linkUrl = "/\t/evil.example"
+        });
+
+        var createResponse = await _client.SendAsync(create);
+
+        Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
+        var body = await createResponse.ReadApiResponseAsync<NotificationItemResponse>();
+        Assert.Contains("通知链接必须是站内路径", body?.Message);
+
+        // 含内部空格的路径前端 isSafeInternalLink 不接受，写入口同样拒绝。
+        create = AuthRequest(HttpMethod.Post, "/api/notifications", token);
+        create.Content = JsonContent.Create(new
+        {
+            groupKey = "ops",
+            title = "链接校验",
+            toastType = "info",
+            linkUrl = "/tasks?name=a b"
+        });
+
+        createResponse = await _client.SendAsync(create);
+
+        Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
+        body = await createResponse.ReadApiResponseAsync<NotificationItemResponse>();
+        Assert.Contains("通知链接必须是站内路径", body?.Message);
+    }
+
+    [Fact]
     public async Task CreateNotification_DemoWithoutCreatePermission_Returns403()
     {
         var login = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("demo", "demo"));

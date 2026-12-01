@@ -172,11 +172,12 @@ public class TicketsEndpoints : IEndpointDefinition
             return TicketNotFound();
         }
 
+        // 只校验请求带上的字段。旧数据里超过后来限长的字段不影响只改状态这类更新。
         var validation = ValidateTicketInput(
-            request.Title ?? ticket.Title,
-            request.Category ?? ticket.Category,
-            request.Priority ?? ticket.Priority,
-            request.Description ?? ticket.Description,
+            request.Title,
+            request.Category,
+            request.Priority,
+            request.Description,
             allowEmptyTitle: request.Title is null);
         if (validation is not null)
         {
@@ -190,7 +191,7 @@ public class TicketsEndpoints : IEndpointDefinition
 
         if (request.Category is not null)
         {
-            ticket.Category = request.Category.Trim();
+            ticket.Category = NormalizeOptional(request.Category) ?? "缺陷";
         }
 
         if (request.Priority is not null)

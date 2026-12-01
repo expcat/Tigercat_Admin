@@ -70,7 +70,7 @@ public class SettingsEndpoints : IEndpointDefinition
     {
         var settings = await LoadAllSettingsAsync(db, cache, ct);
         var setting = settings.FirstOrDefault(item =>
-            string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+            string.Equals(item.Key, key, StringComparison.Ordinal));
 
         if (setting is null)
         {
@@ -107,6 +107,13 @@ public class SettingsEndpoints : IEndpointDefinition
     }
 
     private const int MaxValueLength = 2000;
+
+    // 种子里取值为布尔的 Key 只有 auth.requireComplexPassword 和 theme.compactMode（见 DbInitializer.SeedSettings），Mock 用同一份键集合。
+    // bool.TryParse 忽略大小写和首尾空白，读回时按同一规则解析，保存去掉这些差异后的值。
+    private static string NormalizeSettingValue(string key, string value) =>
+        (key is AuthPolicySettings.RequireComplexPasswordKey or "theme.compactMode") && bool.TryParse(value, out var flag)
+            ? (flag ? "true" : "false")
+            : value;
 
     /// <summary>
     /// PUT /api/settings — 批量更新设置（仅更新已存在的 Key）
@@ -167,10 +174,11 @@ public class SettingsEndpoints : IEndpointDefinition
             }
         }
 
-        // Normalize keys: trim + deduplicate (last-write-wins for duplicate keys)
+        // Normalize keys: trim + deduplicate (last-write-wins for duplicate keys).
+        // Key 的匹配区分大小写，与 AuthPolicySettings 的精确 switch 一致，变体 Key 不能绕过 auth.* 的校验。
         var normalized = request.Settings
             .Select(s => new SettingEntry(s.Key.Trim(), s.Value))
-            .GroupBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(s => s.Key, StringComparer.Ordinal)
             .Select(g => g.Last())
             .ToList();
 
@@ -179,7 +187,7 @@ public class SettingsEndpoints : IEndpointDefinition
             .Where(s => keys.Contains(s.Key))
             .ToListAsync(ct);
 
-        var entityMap = entities.ToDictionary(e => e.Key, StringComparer.OrdinalIgnoreCase);
+        var entityMap = entities.ToDictionary(e => e.Key, StringComparer.Ordinal);
         var notFound = keys.Where(k => !entityMap.ContainsKey(k)).ToList();
 
         if (notFound.Count > 0)
@@ -190,7 +198,7 @@ public class SettingsEndpoints : IEndpointDefinition
                 statusCode: 404);
         }
 
-        var logoEntry = normalized.FirstOrDefault(s => string.Equals(s.Key, "site.logo", StringComparison.OrdinalIgnoreCase));
+        var logoEntry = normalized.FirstOrDefault(s => string.Equals(s.Key, "site.logo", StringComparison.Ordinal));
         if (logoEntry is not null)
         {
             var publicId = MediaUrl.TryGetPublicId(logoEntry.Value);
@@ -218,7 +226,7 @@ public class SettingsEndpoints : IEndpointDefinition
         foreach (var entry in normalized)
         {
             var entity = entityMap[entry.Key];
-            entity.Value = entry.Value;
+            entity.Value = NormalizeSettingValue(entry.Key, entry.Value);
             entity.UpdatedAt = DateTime.UtcNow;
         }
 
