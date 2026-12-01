@@ -1,3 +1,5 @@
+import { trimDotNet } from './import-users';
+
 export type MockMenuSchemaNode = {
   key: string;
   label?: string;
@@ -25,7 +27,7 @@ export type MockMenuNodeWrite = {
   hideInMenu?: boolean;
   hideInBreadcrumb?: boolean;
   flatMenu?: boolean;
-  iframeSrc?: string;
+  iframeSrc?: string | null;
   parentKey?: string | null;
   placement?: string | null;
 };
@@ -344,9 +346,7 @@ function validateKey(key: string | undefined, required: boolean): string | null 
 
 // 浏览器解析 URL 前会先去掉制表符和换行。以 / 开头的地址里，第二个字符是 / 或 \ 的是协议相对地址
 // （//host、/\host），在页面上会解析到站外，一律拒绝，没有主机的 // 也算在内；其余的都是同源的站内路径。
-// .NET 的 IsSafeIframeSrc 只排除 // 开头而放行了 /\ 开头的地址（S08-H07）。
-
-// 站内路径或绝对的 HTTP(S) URL。
+// 站内路径或绝对的 HTTP(S) URL，与 .NET 的 IsSafeIframeSrc 一致。
 function isSafeIframeSrc(src: string): boolean {
   if (src.startsWith('/')) return !/^\/[/\\]/.test(src.replace(/[\t\n\r]/g, ''));
   try {
@@ -367,7 +367,9 @@ function validateFields(input: MockMenuNodeWrite): string | null {
   }
   if (input.permission && input.permission.length > 64) return '权限码长度不能超过 64';
   if (input.iframeSrc && input.iframeSrc.length > 512) return 'iframe 地址长度不能超过 512';
-  const iframeSrc = input.iframeSrc?.trim();
+  // 与 .NET 的 Trim 一致去首尾空白后再校验；JS 的 trim 不去 U+0085、会去 U+FEFF，两端会在这里分叉。
+  // JSON 的 null 与不传字段相同，不校验。
+  const iframeSrc = input.iframeSrc == null ? '' : trimDotNet(input.iframeSrc);
   if (iframeSrc && !isSafeIframeSrc(iframeSrc)) return 'iframe 地址只支持站内路径或 HTTP(S) URL';
   const placement = input.placement?.toLowerCase();
   if (
@@ -389,7 +391,11 @@ function applyFields(
   if (!replacing || input.icon !== undefined) node.icon = emptyToNull(input.icon);
   if (!replacing || input.path !== undefined) node.path = emptyToNull(input.path);
   if (!replacing || input.permission !== undefined) node.permission = emptyToNull(input.permission);
-  if (!replacing || input.iframeSrc !== undefined) node.iframeSrc = emptyToNull(input.iframeSrc);
+  // 与 .NET 一致：更新时传 null 与不传字段都保留原值，空串或空白表示清空；创建时三者都不保存。
+  if (!replacing || input.iframeSrc != null) {
+    // 保存的就是校验过的值，同样按 .NET 的 Trim 去首尾空白。
+    node.iframeSrc = input.iframeSrc == null ? undefined : trimDotNet(input.iframeSrc) || undefined;
+  }
   if (input.hideInMenu !== undefined) node.hideInMenu = input.hideInMenu;
   if (input.hideInBreadcrumb !== undefined) node.hideInBreadcrumb = input.hideInBreadcrumb;
   if (input.flatMenu !== undefined) node.flatMenu = input.flatMenu;

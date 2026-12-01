@@ -34,14 +34,25 @@ export function validateImportPassword(password: string, state: ImportState): st
   return null;
 }
 
+// username 是去掉首尾空白并小写化后的保存值，校验的就是保存值，保存的用户名才始终满足用户名契约；规则同 .NET 的 ValidateUsername。
 export function validateImportUser(username: string, password: string, displayName: string | null, state: ImportState): string | null {
   if (!trimDotNet(username) || !trimDotNet(password)) return '用户名或密码不能为空';
-  if (username.length < 2 || username.length > 50) return '用户名长度需在 2-50 之间';
-  // .NET char.IsLetterOrDigit works on UTF-16 characters, so astral code points are not accepted.
-  if (!/^[\p{L}\p{Nd}_.-]+$/u.test(username) || Array.from(username).some(c => c.length > 1)) return '用户名只能包含字母、数字、下划线、短横线和点';
+  const usernameError = validateImportUsername(username);
+  if (usernameError) return usernameError;
   const passwordError = validateImportPassword(password, state);
   if (passwordError) return passwordError;
   if (displayName !== null && displayName.length > 100) return '显示名称长度不能超过 100';
+  return null;
+}
+
+// 与 .NET 的 UsersEndpoints.ValidateUsername 一致：按 .NET 的 Trim 去首尾空白后判断长度和字符集，用户导入、注册和管理端创建用户共用。
+// JS 的 toLowerCase 会把 İ (U+0130) 拆成 i 和组合点 U+0307，长度和字符类别都会变，.NET 的 ToLowerInvariant 不会。
+// 调用方传进来的值决定保存结果：管理端创建用户和 CSV 导入传小写化后的保存值；注册传原值，与 .NET 的判断一致。
+export function validateImportUsername(username: string): string | null {
+  const normalized = trimDotNet(username);
+  if (normalized.length < 2 || normalized.length > 50) return '用户名长度需在 2-50 之间';
+  // .NET char.IsLetterOrDigit works on UTF-16 characters, so astral code points are not accepted.
+  if (!/^[\p{L}\p{Nd}_.-]+$/u.test(normalized) || Array.from(normalized).some(c => c.length > 1)) return '用户名只能包含字母、数字、下划线、短横线和点';
   return null;
 }
 

@@ -1,4 +1,4 @@
-import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, trimDotNet, parseDotNetBool, type ImportJobItem } from './import-users';
+import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, validateImportUsername, trimDotNet, parseDotNetBool, type ImportJobItem } from './import-users';
 import type { ImageAnnotation } from '@expcat/tigercat-core';
 import {
   cloneMenuSchemaPayload,
@@ -1691,8 +1691,8 @@ function toUserItem(state: DemoState, user: DemoUser): UserItem {
   return { ...rest, roles };
 }
 
-// 与 .NET 的 RolesEndpoints 一致，按名称忽略大小写识别 Admin：更新角色时允许只改大小写并写回名称，
-// 按精确大小写比较会在改名后失去保护。判断只保留这一处，最后管理员保护、批量禁用和删除、角色的更新与删除共用。
+// 与 .NET 的 RolesEndpoints 一致，按名称忽略大小写识别 Admin。判断只保留这一处，最后管理员保护、批量禁用和删除、角色的更新与删除共用。
+// 更新角色时 Admin 的名称保持不变，只差大小写的名称同样按重命名拒绝。
 function isAdminRoleName(name: string): boolean {
   return name.toLowerCase() === 'admin';
 }
@@ -2100,6 +2100,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const username = trimDotNet(String(body.username ?? '')).toLowerCase();
     const password = String(body.password ?? '');
     if (!username || !trimDotNet(password)) return makeError('用户名或密码不能为空', 400);
+    // 与 .NET 一致：用小写化之前的原值校验用户名规则，再校验密码，最后检查重名。
+    const usernameError = validateImportUsername(String(body.username ?? ''));
+    if (usernameError) return makeError(usernameError, 400);
     const passwordError = validateImportPassword(password, state);
     if (passwordError) return makeError(passwordError, 400);
     if (state.users.some((user) => user.username.toLowerCase() === username)) return makeError('用户已存在', 409);
@@ -2220,6 +2223,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const username = trimDotNet(String(body.username ?? '')).toLowerCase();
     const password = String(body.password ?? '');
     const displayName = body.displayName == null ? null : String(body.displayName);
+    // 校验的就是下面要保存的小写化用户名，保存值才始终满足用户名契约；CSV 导入相同。注册按原值校验，见 validateImportUsername。
     const validationError = validateImportUser(username, password, displayName, state);
     if (validationError) return makeError(validationError, 400);
     if (state.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
@@ -2435,13 +2439,14 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!role) return makeError('角色不存在', 404);
     if (method === 'GET') return makeJson(toRoleItem(state, role));
     if (method === 'PUT') {
-      // 与 .NET 一致：Admin 不能改名、不能带 permissionIds；其余校验全部通过后写入，重名返回 409。
+      // 与 .NET 一致：Admin 不能改名（只差大小写也算改名，按 .NET 的 string.Trim 去首尾空白后精确比较）、不能带 permissionIds；
+      // 其余校验全部通过后写入，重名返回 409。
       const isAdminRole = isAdminRoleName(role.name);
-      if (isAdminRole && body.name != null && !isAdminRoleName(String(body.name).trim())) {
+      if (isAdminRole && body.name != null && trimDotNet(String(body.name)) !== 'Admin') {
         return makeError('不能重命名管理员角色', 400);
       }
       if (isAdminRole && body.permissionIds != null) return makeError('不能修改管理员角色的权限', 400);
-      const name = body.name == null ? role.name : String(body.name).trim();
+      const name = body.name == null ? role.name : trimDotNet(String(body.name));
       if (body.name != null && (name.length < 2 || name.length > 50)) return makeError('角色名称长度需在 2-50 之间', 400);
       if (isAdminRoleName(name) && !isAdminRole) return makeError('不能使用保留的角色名称', 400);
       const requestedDescription = body.description == null ? null : String(body.description);
@@ -2482,7 +2487,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   if (path === '/api/settings' && method === 'PUT') {
     // 与 .NET 一致：数组不能为空；逐项校验后按去掉首尾空白的 Key 去重（后值覆盖）；
     // 有不存在的 Key 时整体 404、不写入；响应只含更新项，按 Key 升序。
-    // Key 按 docs/api/settings.md 的规则精确匹配（区分大小写）；.NET 的查找忽略大小写，这里不照搬。
+    // Key 按 docs/api/settings.md 的规则精确匹配（区分大小写），与 .NET 一致。
     if (!Array.isArray(body.settings) || !body.settings.length) return makeError('设置项不能为空', 400);
     const updates = body.settings as Array<{ key: string; value: string }>;
     for (const update of updates) {
@@ -2506,7 +2511,9 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const updatedAt = new Date().toISOString();
     for (const [key, value] of normalized) {
       const item = state.settings.find((setting) => setting.key === key)!;
-      item.value = value;
+      // 与 .NET 一致：种子里取值为布尔的两个 Key 按 bool.TryParse 的规则解析后，以小写的 true / false 入库。
+      const flag = key === 'auth.requireComplexPassword' || key === 'theme.compactMode' ? parseDotNetBool(value) : null;
+      item.value = flag === null ? value : String(flag);
       item.updatedAt = updatedAt;
       changedKeys.push(item.key);
       updated.push(item);
@@ -2574,7 +2581,10 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       return makeError('无效的通知类型', 400);
     }
     const rawLink = body.linkUrl == null ? '' : trimDotNet(String(body.linkUrl));
-    if (rawLink && !(rawLink.startsWith('/') && !rawLink.startsWith('//') && !rawLink.includes('\\'))) {
+    // 与 .NET 一致：写入口校验的就是最终保存的值，规则与前端 isSafeInternalLink 相同，保存的值不能含任何空白。
+    // 浏览器解析 URL 前会先去掉制表符和换行，两条斜杠之间夹着它们的路径会变成协议相对地址，所以不能按去掉后的值放行。
+    // 空白集合 [\s\u0085] 与 .NET 的 char.IsWhiteSpace 加 U+FEFF 是同一集合。
+    if (rawLink && !(rawLink.startsWith('/') && !rawLink.startsWith('//') && !rawLink.includes('\\') && !/[\s\u0085]/.test(rawLink))) {
       return makeError('通知链接必须是站内路径', 400);
     }
     if (rawLink.length > 500) return makeError('通知链接长度不能超过 500', 400);
@@ -3311,7 +3321,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       return makeError('满意度需在 0-5 之间', 400);
     }
     if (title !== null) item.title = trimDotNet(title);
-    // 空白分类按 docs/api/tickets.md 的默认值处理；.NET 在更新时写入空串（S08-H07）。
+    // 空白分类按 docs/api/tickets.md 的默认值处理，与 .NET 一致。
     if (category !== null) item.category = normalizeOptional(category) ?? '缺陷';
     if (priority !== null) item.priority = normalizeChoice(priority, TICKET_PRIORITIES, item.priority);
     if (status !== null) item.status = status as TicketStatus;
