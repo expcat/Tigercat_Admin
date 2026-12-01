@@ -53,10 +53,6 @@ const env = {
   VITE_TIGERCAT_ROUTER_BASE: routerBase,
 };
 
-if (args['api-url']) {
-  env.VITE_API_URL = args['api-url'];
-}
-
 console.log(
   [
     `Frontend build: data=${dataSource}`,
@@ -66,7 +62,6 @@ console.log(
     `target=${target}`,
     `deploy=${deployMode}`,
     deployMode === 'pages' ? `out=${pagesOutDir}` : null,
-    args['api-url'] ? `apiUrl=${args['api-url']}` : null,
   ]
     .filter(Boolean)
     .join(' '),

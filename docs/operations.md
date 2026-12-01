@@ -198,7 +198,7 @@ export OTEL_EXPORTER_OTLP_ENDPOINT="https://otel.example.internal"
 前端生产构建：
 
 ```bash
-pnpm build:frontend -- --data=api --api-url=https://admin-api.example.com --base=/
+pnpm build:frontend -- --data=api --base=/
 pnpm build:frontend -- --data=mock --base=/
 pnpm build:pages
 ```
@@ -206,7 +206,6 @@ pnpm build:pages
 参数要点：
 
 - `--data=api|mock`：真实 API 或浏览器静态 Mock。
-- `--api-url`：真实 API 发布地址。
 - `--router=history|hash`：路由模式；mock 默认 hash。
 - `--base=/admin/`：静态资源 base path。
 - `--target=all|react|vue`：选择构建目标。
