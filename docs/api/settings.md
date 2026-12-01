@@ -21,7 +21,7 @@
 | 方法与路径 | 权限 | 参数 / 请求体 | `data` | 错误 / 事件 |
 | ---------- | ---- | ------------- | ------ | ----------- |
 | `GET /api/settings` | `setting:view` | 无 | 设置项数组，按 `key` 升序；读路径走 HybridCache `GetOrSet`（TTL 5 分钟），写入后失效 | - |
-| `GET /api/settings/{key}` | `setting:view` | Path：`key` | 设置项对象（与列表共用同一缓存条目） | `404` 设置项不存在 |
+| `GET /api/settings/{key}` | `setting:view` | Path：`key`，与已有 Key 精确匹配，区分大小写 | 设置项对象（与列表共用同一缓存条目） | `404` 设置项不存在 |
 | `PUT /api/settings` | `setting:edit` | 请求体包含至少一项的 `settings[]`。每项的 `key` 和 `value` 均为字符串，`value` 最长 2000 | 更新后的设置项数组，按 `key` 升序 | `400` 数组缺失、空数组、元素为 null、Key 空白、Key 或 Value 类型无效、Value 超长、安全策略值非法、审计保留天数非法、Logo 媒体不存在或非图片。`404` Key 不存在。事件 `admin.setting.updated` |
 
 更新规则：
@@ -44,10 +44,10 @@
 | `auth.maxAttempts` | `5` | 最大登录失败次数，范围 `1-20` |
 | `auth.loginLockoutMinutes` | `5` | 登录失败锁定分钟，范围 `1-1440` |
 | `auth.passwordMinLength` | `6` | 密码最小长度，范围 `6-128` |
-| `auth.requireComplexPassword` | `false` | 是否要求密码同时包含字母和数字 |
+| `auth.requireComplexPassword` | `false` | 是否要求密码同时包含字母和数字。取值按 `bool.TryParse` 解析，忽略大小写和首尾空白；保存为小写的 `true` 或 `false` |
 | `theme.mode` | `system` | `light` / `dark` / `system` |
 | `theme.primaryColor` | `#2563eb` | HEX 主色 |
-| `theme.compactMode` | `false` | 紧凑模式 |
+| `theme.compactMode` | `false` | 紧凑模式。能按 `bool.TryParse` 解析为布尔的值（忽略大小写和首尾空白）保存为小写的 `true` 或 `false`，其余值原样保存 |
 | `ops.auditRetentionDays` | `90` | 审计日志保留天数，取值须为 `1-3650` 的整数。按整数格式解析，首尾只接受 U+0009 至 U+000D 和空格，允许正号和前导零；按原字符串保存，读取时取整数 |
 | `security.permissionSeedVersion` | `2026.11.08.1` | 权限种子数据版本 |
 | `security.permissionSeedChecksum` | 自动生成 | 权限种子数据摘要 |

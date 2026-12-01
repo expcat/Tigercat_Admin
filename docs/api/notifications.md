@@ -31,7 +31,7 @@
 | `title` | string | 必填标题，最长 120 |
 | `description` | string | 描述，可空，最长 1000 |
 | `toastType` | string | 必填，`info`、`success`、`warning`、`error` |
-| `linkUrl` | string \| null | 可选站内路径，最长 500，须以 `/` 开头，不能是 `//`，且不能包含反斜杠 |
+| `linkUrl` | string \| null | 可选站内路径，最长 500。去掉首尾空白后须以 `/` 开头、不能以 `//` 开头，且不能包含反斜杠和空白字符（含制表符、回车、换行）。浏览器解析 URL 时会去掉制表符和换行，`/\t/host` 会变成站外地址；双端也只渲染不含空白的链接，所以写入口按最终保存的值校验 |
 | `meta` | object \| null | 可选元数据，成员值为字符串或 `null`，服务端序列化后的 JSON 最长 2000 |
 
 当前通知是全局列表，不是按用户分发。`POST` 创建即插入一条未读记录，前端当作广播演示。权限码 `notification:create`（「创建通知」）种子给 Admin 与 Editor；Viewer 与 Demo 不给。
