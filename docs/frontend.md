@@ -153,7 +153,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 | 按钮权限 | `Button`、`Card`、`Tag`、`Text` | `/permission-demo` 演示按钮级隐藏：React `PermissionGuard`（含 fallback / `mode="any"|"all"`），Vue `v-permission` / `v-permission.any` 与 `usePermission` fallback。点击只 toast |
 | 系统设置 | `Card`、`Input`、`InputNumber`、`ColorPicker`、`Segmented`、`Switch`、`Modal`、`Collapse`/`CollapsePanel`、`Skeleton` | 分组设置（Collapse 手风琴，默认全部展开）、加载骨架与失败重试、原生文件选择与可取消 Logo 上传、草稿 / 已保存值、保存确认与失败重试、恢复默认值仅改草稿、全局内容水印开关（`theme.watermark` 是独立渲染的本机开关，不是服务端设置项，不在 `SETTING_CONTROLS` 里，本机立即生效）。ColorPicker 触发器/面板文案走 `appText.colorPicker`（「选择颜色」等），不要包一层假文案 |
 | 文件管理 | `FileManager`、`SplitButton`、`ContextMenu`、`Button`、`Select`、`Tag`、`Modal`、`Message` | 上传（`SplitButton` 主按钮上传、菜单选择文件）、类型筛选、选择、普通删除、强制删除、文件行右键菜单（预览 / 打开 / 删除，删除仍走确认与 `media:delete`） |
-| 通知中心 | `NotificationCenter`、`Badge`、`Statistic`、`Card`、`Button`、`notification` | 全局共享通知与已读状态；列表加载前 100 条，统计标明范围及服务端 total；已读/批量写需 `notification:edit`，成功后更新视图，失败明确提示可重试；站内跳转复用目标页 `taskId` / `eventId` 定位；创建/广播 `POST /api/notifications`（`notification:create`）使用自定义 Modal 页脚，失败留草稿、提交中禁止关闭。铃铛点单条时 `notification.*({ actions })`，「查看」动作进入 `/notifications` 并关闭 toast |
+| 通知中心 | `NotificationCenter`、`Badge`、`Statistic`、`Card`、`Button`、`notification` | 全局共享通知与已读状态；列表加载前 100 条，统计标明范围及服务端 total；已读/批量写需 `notification:edit`，成功后更新视图，失败明确提示可重试，批量已读的成功提示用响应里的 `message`（「已标记 N 条通知为已读」）；站内跳转复用目标页 `taskId` / `eventId` 定位；创建/广播 `POST /api/notifications`（`notification:create`）使用自定义 Modal 页脚，失败留草稿、提交中禁止关闭。铃铛点单条时 `notification.*({ actions })`，「查看」动作进入 `/notifications` 并关闭 toast |
 | 我的工作台 | `Card`、`Button`、`Text`、语义化列表 / 链接 | 四块独立加载 / 空态 / 重试，真实权限与身份范围；详见 [我的工作台](#我的工作台) |
 | 任务面板 | `TaskBoard`、`Statistic`、`Card`、`Input`、`Tag`、`Modal`、`notification` | 拖拽流转、WIP 限制、详情、完成确认 |
 | 审计日志 | `Pagination`、`ActivityFeed`、`Timeline`、`Input`、`Select`、`Statistic`、`Empty`、`Modal`、`DataExport`、`CheckboxGroup`、`Code` | 自动筛选、服务端分页与越界恢复、`eventId` 独立定位及失败重试、JSON 预览（`Code copyable`，不要手写 `<pre>`）、`DataExport` 导出 csv/json/xlsx（带当前筛选与字段勾选，`GET /api/audit-logs/export` Blob，权限 `audit:export`）、保留清理 |
@@ -432,7 +432,7 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 
 详情表单统一 `labelPosition="top"` / `label-position="top"`；手机 DetailShell 设 `min-h-[32rem]`，`md` 起回到 `min-h-0`，避免被页头和身份切换区挤空。未知审批 id 的页内空态不显示派生的「审批中」标签。
 
-rc.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；或签仅允许前加签，会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字、金额 32 字，使用自定义页脚并防止重复提交。
+rc.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；或签仅允许前加签，会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
 
 ### Designer
 
