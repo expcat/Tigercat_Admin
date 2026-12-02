@@ -33,6 +33,7 @@ namespace Tigercat.Admin.Api.Serialization;
 [JsonSerializable(typeof(Dictionary<string, string?>))]
 [JsonSerializable(typeof(UserResponse))]
 [JsonSerializable(typeof(EventEnvelope))]
+[JsonSerializable(typeof(System.Collections.IEnumerable))]
 [JsonSerializable(typeof(AuditLogItemResponse))]
 [JsonSerializable(typeof(AuditLogItemResponse[]))]
 [JsonSerializable(typeof(ApiResponse<AuditLogItemResponse>))]

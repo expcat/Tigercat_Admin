@@ -16,7 +16,7 @@ public record AuditRetentionPolicyResponse(int RetentionDays, DateTime UpdatedAt
 
 public record UpdateAuditRetentionPolicyRequest(int RetentionDays);
 
-public record AuditRetentionCleanupRequest(bool DryRun);
+public record AuditRetentionCleanupRequest(bool DryRun = true);
 
 public record AuditRetentionCleanupResponse(
     bool DryRun,

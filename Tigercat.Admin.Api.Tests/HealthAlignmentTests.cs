@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Tigercat.Admin.Api.Health;
@@ -55,6 +56,91 @@ public class ProductionHealthAlignmentTests : IClassFixture<ProductionSecurityAp
     public ProductionHealthAlignmentTests(ProductionSecurityApiFactory factory)
     {
         _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task ApiHealth_InvalidDatabaseConfigurationReturnsFixedFailureMessages()
+    {
+        using var factory = new ProductionSecurityApiFactory();
+        using var client = factory.CreateClient();
+        const string invalidProvider = "invalid-provider-health-test";
+        factory.Services.GetRequiredService<IConfiguration>()["Database:Provider"] = invalidProvider;
+
+        var response = await client.GetAsync("/api/health");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<HealthResponse>();
+        Assert.NotNull(body?.Data?.Details);
+        Assert.Equal("Database connection failed.", body.Data.Details["database"].Message);
+        Assert.Equal("Production security configuration requires review.", body.Data.Details["security"].Message);
+        Assert.DoesNotContain(invalidProvider, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ApiHealth_ReportsDatabaseCauseAndMasksConfigurationExceptions()
+    {
+        using var factory = new ProductionSecurityApiFactory();
+        using var client = factory.CreateClient();
+        var configuration = factory.Services.GetRequiredService<IConfiguration>();
+        configuration["Database:Provider"] = "Sqlite";
+        configuration["ConnectionStrings:DefaultConnection"] = "Data Source=:memory:;InvalidHealthOption=yes";
+        configuration["Infrastructure:UseInMemory"] = "invalid-health-flag";
+
+        var checks = factory.Services.GetRequiredService<HealthCheckService>();
+        var database = (await checks.CheckHealthAsync(check => check.Name == "database")).Entries["database"];
+        var exception = Assert.IsType<ArgumentException>(database.Exception);
+        Assert.Contains("InvalidHealthOption", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(exception.StackTrace!);
+
+        var response = await client.GetAsync("/api/health");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<HealthResponse>();
+        var details = Assert.IsType<Dictionary<string, HealthDependencyStatus>>(body?.Data?.Details);
+        Assert.Equal("Database connection failed.", details["database"].Message);
+        Assert.Equal("Sqlite", details["database"].Target);
+        Assert.Equal("Production security configuration requires review.", details["security"].Message);
+        foreach (var name in new[] { "configuration", "redis", "eventChannel" })
+        {
+            Assert.Equal("Health check failed.", details[name].Message);
+        }
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("InvalidHealthOption", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Infrastructure:UseInMemory", json);
+        Assert.DoesNotContain("invalid-health-flag", json);
+    }
+
+    [Fact]
+    public async Task DatabaseHealth_ProbesSqliteWithoutCreatingMissingFiles()
+    {
+        using var factory = new ProductionSecurityApiFactory();
+        var configuration = factory.Services.GetRequiredService<IConfiguration>();
+        var checks = factory.Services.GetRequiredService<HealthCheckService>();
+        configuration["Database:Provider"] = "Sqlite";
+
+        var originalDirectory = Environment.CurrentDirectory;
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            Environment.CurrentDirectory = directory.FullName;
+            foreach (var (connectionString, expected) in new[]
+            {
+                ("Data Source=:memory:", HealthStatus.Healthy),
+                ("Data Source=named;Mode=Memory", HealthStatus.Healthy),
+                ("Data Source=missing.db", HealthStatus.Unhealthy),
+                ("Data Source=:MEMORY:", HealthStatus.Unhealthy)
+            })
+            {
+                configuration["ConnectionStrings:DefaultConnection"] = connectionString;
+                var report = await checks.CheckHealthAsync(check => check.Name == "database");
+                Assert.Empty(directory.EnumerateFileSystemInfos());
+                Assert.Equal(expected, report.Entries["database"].Status);
+            }
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalDirectory;
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public record BatchDeleteMediaRequest(int[] Ids, bool Force = false);
 
 public record DuplicateMediaResponse(MediaItemResponse Existing);
 
-public record MediaOrphanCleanupRequest(bool DryRun);
+public record MediaOrphanCleanupRequest(bool DryRun = true);
 
 public record MediaOrphanFileResponse(string StoredFileName, long SizeBytes, DateTimeOffset LastModified);
 

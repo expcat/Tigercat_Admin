@@ -1,14 +1,17 @@
 using System.Reflection;
 using FreeRedis;
+using Tigercat.Admin.Api.EventBus;
 
 namespace Tigercat.Admin.Api.Tests.Stubs;
 
 /// <summary>
-/// DispatchProxy stand-in for <see cref="IRedisClient"/> that returns empty stream
+/// DispatchProxy stand-in for <see cref="IRedisClient"/> that returns configurable stream
 /// results so export tests can exercise the 200 path without Redis.
 /// </summary>
 internal class StubRedisClient : DispatchProxy
 {
+    public StreamsEntry[] AdminEntries { get; set; } = [];
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod is null)
@@ -24,7 +27,8 @@ internal class StubRedisClient : DispatchProxy
 
         if (returnType == typeof(StreamsEntry[]))
         {
-            return Array.Empty<StreamsEntry>();
+            return targetMethod.Name is nameof(IRedisClient.XRevRange) or nameof(IRedisClient.XRange)
+                && args is [EventBusConstants.AdminStream, ..] ? AdminEntries : [];
         }
 
         if (returnType.IsArray)

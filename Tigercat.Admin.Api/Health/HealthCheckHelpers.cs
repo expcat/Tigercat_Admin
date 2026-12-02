@@ -16,7 +16,7 @@ internal static class HealthCheckHelpers
             : HealthCheckResult.Unhealthy(status.Message, data: data);
     }
 
-    public static HealthDependencyStatus ToDependencyStatus(HealthReportEntry entry)
+    public static HealthDependencyStatus ToDependencyStatus(string name, HealthReportEntry entry)
     {
         var target = "unknown";
         if (entry.Data.TryGetValue(TargetKey, out var value) &&
@@ -27,7 +27,14 @@ internal static class HealthCheckHelpers
         }
 
         var status = entry.Status == HealthStatus.Healthy ? "healthy" : "unhealthy";
-        return new HealthDependencyStatus(status, target, entry.Description);
+        var message = name switch
+        {
+            "database" when entry.Status != HealthStatus.Healthy => DatabaseHealthCheck.FailureMessage,
+            "security" when entry.Status != HealthStatus.Healthy => SecurityHealthCheck.FailureMessage,
+            _ when entry.Exception is not null => "Health check failed.",
+            _ => entry.Description
+        };
+        return new HealthDependencyStatus(status, target, message);
     }
 
     public static bool HasPostgreSqlTls(string? connectionString)

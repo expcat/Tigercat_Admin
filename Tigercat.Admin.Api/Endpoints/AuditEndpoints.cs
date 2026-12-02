@@ -275,7 +275,7 @@ public class AuditEndpoints : IEndpointDefinition
                     statusCode: 503));
             }
 
-            return (LoadAuditLogs(redis, take, ct), null);
+            return (LoadAuditLogs(redis, take, services.GetRequiredService<ILogger<AuditEndpoints>>(), ct), null);
         }
         catch (Exception ex) when (ex is RedisConnectionException or RedisTimeoutException or FreeRedis.RedisServerException or NotSupportedException)
         {
@@ -332,6 +332,7 @@ public class AuditEndpoints : IEndpointDefinition
     private static AuditLogItemResponse[] LoadAuditLogs(
         IRedisClient redis,
         int take,
+        ILogger logger,
         CancellationToken ct)
     {
         var items = new List<AuditLogItemResponse>();
@@ -350,13 +351,14 @@ public class AuditEndpoints : IEndpointDefinition
             {
                 ct.ThrowIfCancellationRequested();
 
-                var envelope = TryReadEnvelope(entry);
-                if (envelope is null)
+                var item = TryReadAuditLogItem(entry, stream);
+                if (item is null)
                 {
+                    logger.LogWarning("Skipping invalid audit payload in stream {Stream}, entry {EntryId}.", stream, entry.id);
                     continue;
                 }
 
-                items.Add(ToAuditLogItem(envelope, stream));
+                items.Add(item);
             }
         }
 
@@ -381,8 +383,8 @@ public class AuditEndpoints : IEndpointDefinition
         foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
-            var envelope = TryReadEnvelope(entry);
-            if (envelope is not null && envelope.OccurredAtUtc < cutoffUtc)
+            if (DateTimeOffset.TryParse(GetField(entry, "occurredAtUtc"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out var occurredAt) && occurredAt.UtcDateTime < cutoffUtc)
             {
                 ids.Add(entry.id);
             }
@@ -444,7 +446,7 @@ public class AuditEndpoints : IEndpointDefinition
         return query;
     }
 
-    private static EventEnvelope? TryReadEnvelope(StreamsEntry entry)
+    private static AuditLogItemResponse? TryReadAuditLogItem(StreamsEntry entry, string stream)
     {
         var payload = GetField(entry, "payload");
         if (string.IsNullOrWhiteSpace(payload))
@@ -452,7 +454,22 @@ public class AuditEndpoints : IEndpointDefinition
             return null;
         }
 
-        return JsonSerializer.Deserialize<EventEnvelope>(payload, SerializerOptions);
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<EventEnvelope>(payload, SerializerOptions);
+            if (envelope?.Data is null || string.IsNullOrWhiteSpace(envelope.EventId) ||
+                string.IsNullOrWhiteSpace(envelope.EventType) || envelope.OccurredAtUtc == default)
+            {
+                return null;
+            }
+
+            return ToAuditLogItem(envelope, stream);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // JsonElement can also reject invalid text when the data fields are materialized.
+            return null;
+        }
     }
 
     private static AuditLogItemResponse ToAuditLogItem(EventEnvelope envelope, string stream)

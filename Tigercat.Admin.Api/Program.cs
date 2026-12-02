@@ -250,6 +250,17 @@ try
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+    if (app.Environment.IsProduction())
+    {
+        var configuredInMemory = app.Configuration.GetValue<bool>("Infrastructure:UseInMemory");
+        if (configuredInMemory || !dbContext.Database.IsNpgsql())
+        {
+            app.Logger.LogWarning(
+                "Production is using database provider {Provider} with Infrastructure:UseInMemory={UseInMemory}.",
+                dbContext.Database.ProviderName, configuredInMemory);
+        }
+    }
+
     await DbInitializer.InitializeAsync(dbContext, app.Configuration, app.Environment);
 
     var passwordHashes = await dbContext.Users.Select(u => u.PasswordHash).ToListAsync();
@@ -316,7 +327,7 @@ static async Task<IResult> GetHealth(HealthCheckService healthChecks, Cancellati
     var details = new Dictionary<string, HealthDependencyStatus>(StringComparer.OrdinalIgnoreCase);
     foreach (var (name, entry) in report.Entries)
     {
-        details[name] = HealthCheckHelpers.ToDependencyStatus(entry);
+        details[name] = HealthCheckHelpers.ToDependencyStatus(name, entry);
     }
 
     var status = details.Values.Any(item => item.Status == "unhealthy")

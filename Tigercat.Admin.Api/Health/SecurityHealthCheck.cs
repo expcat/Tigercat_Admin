@@ -6,10 +6,13 @@ using Tigercat.Admin.Api.Data;
 namespace Tigercat.Admin.Api.Health;
 
 internal sealed class SecurityHealthCheck(
-    AdminDbContext dbContext,
+    IServiceProvider services,
     IConfiguration configuration,
-    IWebHostEnvironment environment) : IHealthCheck
+    IWebHostEnvironment environment,
+    ILogger<SecurityHealthCheck> logger) : IHealthCheck
 {
+    internal const string FailureMessage = "Production security configuration requires review.";
+
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
@@ -19,7 +22,12 @@ internal sealed class SecurityHealthCheck(
             return HealthCheckHelpers.ToResult(HealthDependencyStatus.Healthy(environment.EnvironmentName));
         }
 
-        var issues = new List<string>();
+        var hasIssues = false;
+        void ReportIssue(string reason, Exception? exception = null)
+        {
+            hasIssues = true;
+            logger.LogWarning(exception, "Health check {HealthCheck}: {Reason}", context.Registration.Name, reason);
+        }
 
         try
         {
@@ -27,18 +35,18 @@ internal sealed class SecurityHealthCheck(
             if (databaseOptions.Provider == AdminDatabaseProvider.PostgreSql &&
                 !HealthCheckHelpers.HasPostgreSqlTls(databaseOptions.ConnectionString))
             {
-                issues.Add("PostgreSQL connection should require TLS.");
+                ReportIssue("PostgreSQL connection should require TLS.");
             }
         }
         catch (Exception ex)
         {
-            issues.Add(ex.Message);
+            ReportIssue("Database configuration check failed.", ex);
         }
 
         if (!configuration.GetValue<bool>("Infrastructure:UseInMemory") &&
             !HealthCheckHelpers.HasRedisTls(configuration.GetConnectionString("Redis")))
         {
-            issues.Add("Redis connection should enable TLS.");
+            ReportIssue("Redis connection should enable TLS.");
         }
 
         var allowedOrigins = configuration
@@ -48,15 +56,16 @@ internal sealed class SecurityHealthCheck(
         // CORS setup drops blank entries, so a blank-only list leaves no origin allowed.
         if (allowedOrigins.All(string.IsNullOrWhiteSpace))
         {
-            issues.Add("Cors:AllowedOrigins must be configured.");
+            ReportIssue("Cors:AllowedOrigins must be configured.");
         }
 
         var allowedHosts = configuration["AllowedHosts"];
         if (string.IsNullOrWhiteSpace(allowedHosts) || allowedHosts.Trim() == "*")
         {
-            issues.Add("AllowedHosts should be restricted in Production.");
+            ReportIssue("AllowedHosts should be restricted in Production.");
         }
 
+        var dbContext = services.GetRequiredService<AdminDbContext>();
         var adminHash = await dbContext.Users
             .Where(u => u.Username == "admin")
             .Select(u => u.PasswordHash)
@@ -64,12 +73,12 @@ internal sealed class SecurityHealthCheck(
 
         if (PasswordHasher.IsDefaultAdminPassword(adminHash))
         {
-            issues.Add("Default admin password must be rotated.");
+            ReportIssue("Default admin password must be rotated.");
         }
 
         if (string.IsNullOrWhiteSpace(configuration["BootstrapAdmin:Password"]))
         {
-            issues.Add("BootstrapAdmin:Password should be injected before first production startup.");
+            ReportIssue("BootstrapAdmin:Password should be injected before first production startup.");
         }
 
         try
@@ -77,37 +86,37 @@ internal sealed class SecurityHealthCheck(
             var policy = await AuthPolicySettings.LoadAsync(dbContext, cancellationToken);
             if (policy.SessionTtl == TimeSpan.FromMinutes(AuthPolicySettings.DefaultSessionTimeoutMinutes))
             {
-                issues.Add("auth.sessionTimeout is still at the default value.");
+                ReportIssue("auth.sessionTimeout is still at the default value.");
             }
 
             if (policy.MaxLoginAttempts == AuthPolicySettings.DefaultMaxAttempts)
             {
-                issues.Add("auth.maxAttempts is still at the default value.");
+                ReportIssue("auth.maxAttempts is still at the default value.");
             }
 
             if (policy.LoginLockout == TimeSpan.FromMinutes(AuthPolicySettings.DefaultLoginLockoutMinutes))
             {
-                issues.Add("auth.loginLockoutMinutes is still at the default value.");
+                ReportIssue("auth.loginLockoutMinutes is still at the default value.");
             }
 
             if (policy.PasswordMinLength == AuthPolicySettings.DefaultPasswordMinLength)
             {
-                issues.Add("auth.passwordMinLength is still at the default value.");
+                ReportIssue("auth.passwordMinLength is still at the default value.");
             }
 
             if (!policy.RequireComplexPassword)
             {
-                issues.Add("auth.requireComplexPassword should be enabled in Production.");
+                ReportIssue("auth.requireComplexPassword should be enabled in Production.");
             }
         }
         catch (Exception ex)
         {
-            issues.Add($"Auth policy check failed: {ex.Message}");
+            ReportIssue("Auth policy check failed.", ex);
         }
 
-        var status = issues.Count == 0
+        var status = !hasIssues
             ? HealthDependencyStatus.Healthy("production")
-            : HealthDependencyStatus.Unhealthy("production", "Production security configuration requires review.");
+            : HealthDependencyStatus.Unhealthy("production", FailureMessage);
         return HealthCheckHelpers.ToResult(status);
     }
 }

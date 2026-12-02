@@ -5,7 +5,8 @@ namespace Tigercat.Admin.Api.Health;
 
 internal sealed class ConfigurationHealthCheck(
     IConfiguration configuration,
-    IWebHostEnvironment environment) : IHealthCheck
+    IWebHostEnvironment environment,
+    ILogger<ConfigurationHealthCheck> logger) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
@@ -21,7 +22,8 @@ internal sealed class ConfigurationHealthCheck(
         }
         catch (Exception ex)
         {
-            issues.Add(ex.Message);
+            logger.LogWarning(ex, "Health check {HealthCheck}: invalid database configuration.", context.Registration.Name);
+            issues.Add("Database configuration is invalid.");
         }
 
         if (!configuration.GetValue<bool>("Infrastructure:UseInMemory") &&
