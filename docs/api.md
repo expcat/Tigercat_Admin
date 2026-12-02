@@ -94,11 +94,11 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 
 | 资源域 | 文档 | 端点概览 |
 | ------ | ---- | -------- |
-| 健康、应用信息、认证、权限 | [api/auth.md](api/auth.md) | `/api/health`、`/api/info`、`/api/auth/*`（login / 2FA / forgot-password / permissions）、`/api/home` |
+| 健康、应用信息、认证、权限 | [api/auth.md](api/auth.md) | 匿名 `/api/health`（数据库、安全检查失败或条目带异常时返回固定说明）、`/api/info`、`/api/auth/*`（login / 2FA / forgot-password / permissions）、`/api/home` |
 | 用户管理 | [api/users.md](api/users.md) | `/api/users`、批量删除、批量状态 |
 | 角色与权限 | [api/roles.md](api/roles.md) | `/api/roles`、角色权限、角色用户、权限列表 |
 | 仪表盘统计、导出 | [api/dashboard-export.md](api/dashboard-export.md) | `/api/stats/*`、`/api/export/*`（users / roles / reports / overview） |
-| 审计日志 | [api/audit.md](api/audit.md) | `/api/audit-logs`（固定最近 1000 条窗口后筛选分页）、单条定位、导出、保留策略、清理 |
+| 审计日志 | [api/audit.md](api/audit.md) | `/api/audit-logs`（固定最近 1000 条窗口后筛选分页）、单条定位、导出、保留策略、清理（省略 `dryRun` 时为试运行） |
 | 通知中心 | [api/notifications.md](api/notifications.md) | `/api/notifications`、创建广播（字段长度校验）、已读、批量已读 |
 | 实时监控 | [api/monitor.md](api/monitor.md) | `/api/monitor/snapshot`，SignalR `/hubs/monitor`（REST 保留） |
 | 任务面板 | [api/tasks.md](api/tasks.md) | `/api/tasks`（含负责人精确匹配、未完成筛选）、按 ID 详情、流转、完成 |
@@ -112,7 +112,7 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 | 定时任务 | [api/jobs.md](api/jobs.md) | `/api/jobs` 查看需 `job:view`，新建、启停与编辑需 `job:edit`；`job:execute` 仅登记，尚无执行端点 |
 | 数据导入 | [api/import.md](api/import.md) | `/api/import-jobs/preview`、真实用户 CSV 导入、只读逐行结果（均需 `user:create`） |
 | 系统设置 | [api/settings.md](api/settings.md) | `/api/settings`、Key 精确匹配（区分大小写）、批量更新校验（含审计保留天数） |
-| 媒体资源 | [api/media.md](api/media.md) | `/api/media`、上传（含文件名长度校验）、图片标注持久化、内容读取、删除、孤儿清理（仅匹配无媒体记录的文件，Mock 无此类文件） |
+| 媒体资源 | [api/media.md](api/media.md) | `/api/media`、上传（含文件名长度校验）、图片标注持久化、内容读取、删除、孤儿清理（省略 `dryRun` 时为试运行，仅匹配无媒体记录的文件，Mock 无此类文件） |
 | 动态菜单 schema | [api/menus.md](api/menus.md) | `GET /api/menus/schema`；节点 CRUD `POST/PUT/DELETE /api/menus/nodes` |
 
 ## 维护规则

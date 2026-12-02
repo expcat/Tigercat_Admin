@@ -138,7 +138,7 @@ Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把
 | `InMemory` | 测试、临时演示 | 否 | `Database:Provider=InMemory` |
 | `PostgreSql` | 生产或独立部署 | 是 | `Database:Provider=PostgreSql` 和 PostgreSQL 连接串 |
 
-默认 SQLite 配置位于 [Tigercat.Admin.Api/appsettings.json](../Tigercat.Admin.Api/appsettings.json)，本地数据库文件在 `Tigercat.Admin.Api/tigercat_admin.db`。
+默认 SQLite 配置位于 [Tigercat.Admin.Api/appsettings.json](../Tigercat.Admin.Api/appsettings.json)，本地数据库文件在 `Tigercat.Admin.Api/tigercat_admin.db`。`database` 检查只读打开文件库，文件缺失时该项报告不健康。内存库可用 `Data Source=:memory:` 或显式 `Mode=Memory`。单独写 `Data Source=:MEMORY:` 会按文件名探测。Production 的 `/api/health` 同时运行 `security` 检查，其用户表查询可能创建缺失的 SQLite 文件。
 
 三个 provider 的用户与会话均走同一 `AdminDbContext` 的 EF store，InMemory 不再另建认证用户 / 会话字典。管理创建、注册与导入可以互相读取；InMemory 重启后仍重置。状态与授权变化规则见 [认证契约](api/auth.md#用户状态会话与权限变化)。
 
@@ -220,7 +220,7 @@ pnpm build:pages
 - 密码存储使用 ASP.NET Identity `PasswordHasher<T>`（PBKDF2）。**不要**引入 Cookie Identity UI 或 JwtBearer；会话仍是 `X-Token` / `Authorization: Bearer` + `ISessionStore`。
 - `access_token` 查询参数只用于 `/hubs/*` 的 WebSocket 握手；普通 REST 请求必须使用 `X-Token` 或 `Authorization: Bearer`，避免会话令牌进入 URL 日志。
 - 升级前写入的 SHA256 hex 哈希在成功登录后透明重哈希。启动时若仍有旧哈希，日志会给出条数，不会在启动时批量改写（没有明文）。
-- 生产健康检查用 hasher **校验** `admin123`，同时识别 Identity 哈希和未升级的 SHA256 hex。默认管理员密码必须轮换。匿名 `/api/health` 中，`database.message` 在连接探测返回 false 时为 `Database connection failed.`，捕获异常时为 `ex.Message`。`security` 仅在 Production 查询管理员哈希，收集到配置问题时返回通用说明，查询本身抛错时异常文本可能进入 `security.message`（包括启动后连接配置变为非法的情况）。公开程度待用户决定，见[路线图收尾](roadmap-followups.md)。
+- 生产健康检查用 hasher **校验** `admin123`，同时识别 Identity 哈希和未升级的 SHA256 hex。默认管理员密码必须轮换。匿名 `/api/health` 对失败的 `database` 和 `security` 分别返回固定说明 `Database connection failed.` 和 `Production security configuration requires review.`。其余检查若携带异常，匿名响应统一返回 `Health check failed.`。健康检查框架将异常连同检查名和堆栈写入服务端日志，生产安全检查发现的具体原因写警告日志。Production 使用非 PostgreSQL 数据库或内存基础设施时，启动记录一次警告。提供程序的选择本身不改变健康状态。
 - `POST /api/auth/login`、`/api/auth/two-factor/verify`、`/api/auth/forgot-password*`、`/api/auth/register` 启用按 IP 的 ASP.NET `RateLimiter`（配置节 `AuthRateLimit`：`PermitLimit`、`WindowSeconds`）。基础配置不设置 `PermitLimit`，开发默认 120 次/60 秒，生产未配置该键时回落到 30；显式 `AuthRateLimit:PermitLimit` 始终生效，生产样例写 30。账号锁定（`auth.maxAttempts`）仍然独立生效，每进程最多保留 10000 个「用户名@IP」失败计数，超过后淘汰最久未更新的条目。限流拒绝返回 `ApiResponse` `429`，message 为「请求过于频繁，请稍后再试」。
 - 会话撤销通知和 SignalR 连接目前都是单进程机制，当前 Aspire 单副本部署可直接使用。水平扩展前必须接入跨实例撤销通知与 SignalR backplane，否则其他实例上的已连接 Hub 不会随禁用、改密或登出断开。
 - 限流分区键是 `Connection.RemoteIpAddress`。API 若在反向代理后面，必须配置 `ForwardedHeaders` 才会按客户端 IP 分区，否则所有用户挤在代理地址上。默认 **关闭**。只有 `ForwardedHeaders:Enabled=true` **并且** `KnownProxies` 或 `KnownNetworks` 至少有一条有效 CIDR/地址时才调用 `UseForwardedHeaders`（在 `UseRateLimiter` 之前）。不要清空 allow-list 去信任任意 `X-Forwarded-For`，那会让客户端伪造 IP 绕过限流。生产示例：
@@ -238,7 +238,7 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 - `Media:PublicBaseUrl` 可设置 API 对外域名；同源部署可留空使用相对 URL。
 - 上传会校验大小、MIME、扩展名、文件名长度和图片尺寸，并计算 SHA256；重复内容返回已有媒体资源。
 - Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，涉及 Logo 时先让设置缓存失效，失效失败则不保存本次删除。
-- `POST /api/media/orphans/cleanup` 先枚举本地文件，再核对媒体记录。预览和实际清理均只匹配无记录的文件，刚写入的孤儿也可立即清理。若进程在提交媒体记录后、写完文件并发布前终止，会留下未发布记录，也可能留下文件。孤儿清理会保留该记录及其对应文件。
+- `POST /api/media/orphans/cleanup` 先枚举本地文件，再核对媒体记录。省略 `dryRun` 时默认试运行，显式传 `dryRun: false` 才删除。预览和实际清理均只匹配无记录的文件，刚写入的孤儿也可立即清理。若进程在提交媒体记录后、写完文件并发布前终止，会留下未发布记录，也可能留下文件。孤儿清理会保留该记录及其对应文件。
 - Redis Streams 用于把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知中心消息。只有确认重复或处理成功才 Ack；锁获取异常或处理失败保持 pending，处理失败会释放本次幂等锁，供回收后重试。
 - 缓存走 `ICacheService` + HybridCache：`Infrastructure:UseInMemory=true` 时只有进程内 L1；Redis 在线时 L2 复用现有 `IConnectionMultiplexer`（`IDistributedCache`）。`GET /api/settings` 用 `GetOrSet` 防 stampede；权限每次查询当前 EF 授权，不走缓存。2FA / 忘记密码验证码仍走同一 `ICacheService` 的 Get/Set/Remove。**不要**加全局 `OutputCache`：业务 GET 几乎都要登录，Stats 若缓存必须按用户/权限 `VaryBy`，Monitor snapshot 是步进演示，缓存会破坏「每次不同」。
 - 导入任务进度由 `ImportJobProgressService`（`BackgroundService`）推进，`GET /api/import-jobs/{id}` 只读。间隔 `ImportJobs:ProgressIntervalMilliseconds`（默认 250）。每个间隔按真实 CSV 行创建用户或记录跳过 / 失败，进度按 `processed/total` 计算。任务及待处理哈希持久化，重启继续处理；公开响应不含密码 / 哈希，原 CSV 不落盘。关系数据库将每行用户和结果更新放在同一事务，异常中断保留已完成行，可用原 CSV 重新导入并跳过已有用户。配置及失败行恢复见 [用户 CSV 导入 API](api/import.md)。Mock 只在有活动任务时续跑计时器。
@@ -315,7 +315,7 @@ pnpm run check:links
 3. 保存一次设置，确认通知中心可见并可跳转。
 4. 完成一个任务，确认任务状态和通知事件。
 5. 对被 Logo、头像或文章附件引用的媒体执行普通删除，确认失败通知；确认业务影响后再验证强制删除。
-6. 执行审计清理 `dryRun=true`，确认通知可跳转到 `/audit-logs?eventId=...`。
+6. 向 `POST /api/audit-logs/retention/cleanup` 发送 `{}`，核对匹配数及 `deletedCount=0`。省略 `dryRun` 时默认试运行，显式传 `dryRun: false` 才删除。已有清理通知应可跳转到 `/audit-logs?eventId=...`。
 
 回滚演练应覆盖应用镜像回退、PostgreSQL schema 回退或备份恢复、本地媒体目录与数据库记录同步恢复，以及回退后的 `/api/health` 和登录 smoke。
 

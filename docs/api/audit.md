@@ -17,7 +17,7 @@
 | `title` | string | 前端可用标题 |
 | `description` | string | 前端可用描述 |
 | `actor` | string \| null | 操作者，优先取 `operator`，其次取 `username` |
-| `data` | object | 已转为字符串或 `null` 的事件载荷 |
+| `data` | object | 值为字符串或 `null`。数组（如 `changedKeys`）以 JSON 字符串返回 |
 
 审计写入和读取会清理敏感字段；字段名包含 `password`、`pwd`、`token`、`authorization`、`secret`、`credential`、`apiKey` 或 `privateKey` 等片段时不会出现在审计输出中。
 
@@ -30,9 +30,11 @@
 | `GET /api/audit-logs/export` | `audit:export` | Query：同审计列表筛选（`keyword`、`category`、`eventType`、`actor`、`from`、`to`）；`format=csv|json|xlsx` 默认 `csv`；`fields` 可选 | 文件流 `audit-logs.csv/json/xlsx`；CSV 带 UTF-8 BOM | `400` 不支持格式；`503` Redis 不可用；最多导出 1000 条 |
 | `GET /api/audit-logs/retention-policy` | `audit:view` | 无 | `retentionDays`、`updatedAtUtc` | 默认 90 天；存量值不是 `1-3650` 的整数时同样按 90 处理。`updatedAtUtc` 是设置项 `ops.auditRetentionDays` 的更新时间，未更新过时为创建时间，库内没有该设置项时为当前时间。静态 Mock 同步 |
 | `PUT /api/audit-logs/retention-policy` | `setting:edit` | Body：`retentionDays`，整数，范围 `1-3650` | `retentionDays`、`updatedAtUtc` | `400` 范围非法；事件 `admin.setting.updated`。经 `PUT /api/settings` 修改 `ops.auditRetentionDays` 时按同一范围校验 |
-| `POST /api/audit-logs/retention/cleanup` | `setting:edit` | Body：`dryRun` | `dryRun`、`retentionDays`、`cutoffUtc`、`matchedCount`、`deletedCount` | `503` Redis 不可用；非 dry-run 发事件 `admin.audit.retention.cleaned` |
+| `POST /api/audit-logs/retention/cleanup` | `setting:edit` | Body：`dryRun` 可选，默认 `true`（试运行） | `dryRun`、`retentionDays`、`cutoffUtc`、`matchedCount`、`deletedCount` | `503` Redis 不可用；非 dry-run 发事件 `admin.audit.retention.cleaned` |
 
 审计导出字段：`id`、`stream`、`category`、`eventType`、`occurredAtUtc`、`traceId`、`title`、`description`、`actor`。未传 `fields` 时导出全部字段。
+
+读取 Redis Stream 时，列表和导出跳过无法解析的审计事件，详情对该事件返回 `404`。服务端在警告日志中记录流名和条目 ID。每次清理读取每个流最早的至多 1000 条记录，按独立字段 `occurredAtUtc` 与截止时间比较。发生时间早于 `cutoffUtc` 的记录都计入匹配数，包括 payload 损坏的记录。只有显式传 `dryRun: false` 才删除。
 
 列表、详情与导出均使用最近 1000 条事件窗口，页码不改变窗口或 total 的计算范围。前端在总数缩减后回到有效页码；URL 的 `eventId` 通过单条端点独立定位，不受当前页或筛选影响，404 / 503 时保留明确错误，不替换为列表首条。无 `audit:view` 时页面不发送列表、详情或保留策略读取请求；导出与修改仍分别依赖对应权限。
 
