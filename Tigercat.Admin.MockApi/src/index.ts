@@ -1023,8 +1023,8 @@ function seedJobs(): JobItem[] {
       batchSize: '5000',
       enabled: true,
       status: 'running',
-      lastRun: '2026-06-29 03:00',
-      nextRun: '2026-07-06 03:00',
+      lastRun: '2026-06-28 03:00',
+      nextRun: '2026-07-05 03:00',
       progress: 28,
       phase: 1,
       start: '2026-06-29',
@@ -2004,6 +2004,22 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   const nulError = requestContainsNul(url, path, init);
   if (nulError) return nulError;
 
+  if (path === '/api/health' && method === 'GET') {
+    const healthy = (target: string) => ({ status: 'healthy', target, message: null });
+    return makeJson({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      details: {
+        database: healthy('in-memory'),
+        redis: healthy('in-memory'),
+        eventChannel: healthy('in-memory'),
+        mediaStorage: healthy('sessionStorage'),
+        configuration: healthy('static-demo'),
+        security: healthy('static-demo'),
+      },
+    });
+  }
+
   if (path === '/api/info' && method === 'GET') {
     return makeJson({ name: 'Tigercat Admin', version: 'static-demo', description: 'Frontend static mock API' });
   }
@@ -2536,14 +2552,16 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
         meta: { source: 'settings', severity: 'low', eventType: 'admin.setting.updated' },
         linkUrl: `/settings?key=${encodeURIComponent(changedKeys[0])}`,
       });
-      state.auditLogs.unshift(audit(
+      const event = audit(
         `audit-setting-${Date.now()}`,
         'system',
         'admin.setting.updated',
         '系统设置已更新',
         `admin 更新了 ${changedKeys.join(', ')}。`,
         'admin',
-      ));
+      );
+      event.data.changedKeys = JSON.stringify(changedKeys);
+      state.auditLogs.unshift(event);
     }
     writeState(storageKey, state);
     return makeJson(updated);
@@ -2830,7 +2848,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const retentionDays = auditRetentionDays(state);
     const cutoff = new Date(Date.now() - retentionDays * 86400000);
     const expired = state.auditLogs.filter((item) => new Date(item.occurredAtUtc).getTime() < cutoff.getTime());
-    const dryRun = Boolean(body.dryRun);
+    const dryRun = body.dryRun !== false;
     if (!dryRun) {
       const notificationTime = new Date().toISOString();
       state.auditLogs = state.auditLogs.filter((item) => new Date(item.occurredAtUtc).getTime() >= cutoff.getTime());
