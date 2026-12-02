@@ -35,7 +35,7 @@ import MutedPanel from '../components/MutedPanel.vue'
 import Icon from '../components/Icon.vue'
 import { useRouter } from 'vue-router'
 import { usePermission } from '../utils/permission'
-import { listMedia, uploadOrReuseMedia } from '../utils/media'
+import { FILE_UPLOAD_ACCEPT, listMedia, uploadOrReuseMedia } from '../utils/media'
 import type { MediaItem } from '../utils/types'
 import {
   asCategoryKey,
@@ -486,7 +486,7 @@ const currentColumnText = computed(() => {
               <Text weight="medium" class="mb-1 block">封面 / 附件</Text>
               <div class="space-y-3">
                 <template v-if="canUpload">
-                  <input ref="fileInputRef" type="file" multiple class="hidden" :disabled="saving || attachments.length + uploadFiles.length >= 12" @change="handleFileInputChange" />
+                  <input ref="fileInputRef" type="file" multiple class="hidden" :accept="FILE_UPLOAD_ACCEPT" :disabled="saving || attachments.length + uploadFiles.length >= 12" @change="handleFileInputChange" />
                   <Button :disabled="saving || attachments.length + uploadFiles.length >= 12" @click="fileInputRef?.click()"><span class="inline-flex items-center gap-1"><Icon name="upload" :size="14" />上传附件</span></Button>
                 </template>
                 <ul class="space-y-2" aria-label="附件上传">

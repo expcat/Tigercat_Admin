@@ -3,6 +3,9 @@ import { getAuthHeaders } from './auth';
 import { ApiError, apiRequest } from './request';
 import type { DuplicateMediaResult, MediaDetail, MediaItem, MessageResult, PagedResult } from './types';
 
+/** 文件管理页与内容页的上传入口共用，只列媒体 API 默认白名单内的类型（见 docs/api/media.md）。 */
+export const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls';
+
 export async function uploadMediaFile(
   file: File,
   usage?: 'logo' | 'avatar' | 'file',

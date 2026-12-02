@@ -32,13 +32,12 @@ import { SplitButton } from '@expcat/tigercat-react/SplitButton';
 import type { FileItem } from '@expcat/tigercat-core';
 import { PageHeader } from '../components/PageHeader';
 import { FileTextIcon, UploadIcon } from '../components/Icons';
-import { batchDeleteMedia, getMediaDetail, listMedia, uploadMediaFile } from '../utils/media';
+import { batchDeleteMedia, FILE_UPLOAD_ACCEPT, getMediaDetail, listMedia, uploadMediaFile } from '../utils/media';
 import { usePermission } from '../utils/permission';
 import { ApiError } from '../utils/request';
 import { clearWorkbenchSelection, loadWorkbenchState, saveWorkbenchState } from '../utils/workbench';
 import type { DuplicateMediaResult, MediaItem, MediaReference } from '../utils/types';
 import { useNavigate } from 'react-router-dom';
-const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls';
 const FILE_UPLOAD_MAX_SIZE = 10 * 1024 * 1024;
 
 const TYPE_OPTIONS = [

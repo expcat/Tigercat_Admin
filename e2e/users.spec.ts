@@ -360,3 +360,46 @@ test.describe('用户管理主流程', () => {
     }
   });
 });
+
+for (const entity of ['users', 'roles'] as const) {
+  test(`旧的 ${entity} 删除回包同步回页后的勾选`, async ({ page, loginAsAdmin }) => {
+    await loginAsAdmin();
+    const storageKey = `tigercat.admin.workbench.${entity === 'users' ? 'users.admin' : 'roles'}`;
+    const selection = () => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) ?? '{}').selectedRowKeys, storageKey);
+    const row = (id: number) => page.getByRole('row', { name: new RegExp(`remount-${id}`) });
+    const items = [2, 3].map(id => ({
+      id, username: `remount-${id}`, name: `remount-${id}`, status: 0,
+      roles: [], permissions: [], users: [], createdAt: '2026-11-24T00:00:00Z',
+    }));
+    await page.route(`**/api/${entity}?**`, route => route.fulfill({
+      json: { success: true, data: { items, total: items.length, page: 1, pageSize: 10 } },
+    }));
+    let release!: () => void;
+    const reply = new Promise<void>(resolve => { release = resolve; });
+    await page.route(`**/api/${entity}/2`, async route => {
+      await reply;
+      await route.fulfill({ json: { success: true, data: { message: '删除成功' } } });
+    });
+
+    await page.goto(`/${entity}`);
+    await row(2).getByRole('checkbox').check({ force: true });
+    await expect.poll(selection).toEqual([2]);
+    const pending = page.waitForRequest(req => req.method() === 'DELETE' && req.url().endsWith(`/api/${entity}/2`));
+    await row(2).getByRole('button', { name: '删除', exact: true }).evaluate(el => (el as HTMLElement).click());
+    await page.getByRole('dialog', { name: /确认删除/ }).getByRole('button', { name: '删除' }).click();
+    await pending;
+    await page.getByTestId('shell-tag-home').evaluate(el => (el as HTMLElement).click());
+    await expect(page).toHaveURL('/dashboard');
+    await page.getByTestId(`shell-tag-${entity}`).click();
+    await expect(row(2).getByRole('checkbox')).toBeChecked();
+    await row(3).getByRole('checkbox').check({ force: true });
+    await expect.poll(selection).toEqual([2, 3]);
+
+    release();
+    await expect.poll(selection).toEqual([3]);
+    await expect.soft(row(2).getByRole('checkbox')).not.toBeChecked();
+    await expect(row(3).getByRole('checkbox')).toBeChecked();
+    await row(3).getByRole('checkbox').uncheck({ force: true });
+    expect(await selection()).toEqual([]);
+  });
+}

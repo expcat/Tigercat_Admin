@@ -72,11 +72,34 @@ export function saveWorkbenchState(
     },
   });
 
+  const key = workbenchKey(entity, account);
   try {
-    window.sessionStorage.setItem(workbenchKey(entity, account), JSON.stringify(state));
+    window.sessionStorage.setItem(key, JSON.stringify(state));
   } catch {
     // Temporary workbench state is best-effort; storage failures must not block the page.
   }
+  if (nextState.selectedRowKeys) {
+    window.dispatchEvent(new CustomEvent(key, { detail: state.selectedRowKeys }));
+  }
+}
+
+export function subscribeWorkbenchSelection(
+  entity: 'users' | 'roles',
+  update: (keys: number[]) => void,
+  account?: string,
+): () => void {
+  const key = workbenchKey(entity, account);
+  const sync = (keys: WorkbenchState['selectedRowKeys']) => update(keys.map(Number).filter(Number.isFinite));
+  const onChange = (event: Event) => sync((event as CustomEvent<WorkbenchState['selectedRowKeys']>).detail);
+  window.addEventListener(key, onChange);
+  sync(loadWorkbenchState(entity, {}, account).selectedRowKeys);
+  return () => window.removeEventListener(key, onChange);
+}
+
+// A delete request may finish after the page has remounted and saved a different selection.
+export function removeWorkbenchSelection(entity: 'users' | 'roles', id: number, account?: string): void {
+  const { selectedRowKeys } = loadWorkbenchState(entity, {}, account);
+  saveWorkbenchState(entity, { selectedRowKeys: selectedRowKeys.filter(key => Number(key) !== id) }, account);
 }
 
 export function clearWorkbenchSelection(entity: WorkbenchEntity, account?: string): void {

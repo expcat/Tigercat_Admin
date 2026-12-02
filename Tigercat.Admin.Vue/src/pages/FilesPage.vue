@@ -17,14 +17,13 @@ import { SplitButton } from '@expcat/tigercat-vue/SplitButton'
 import type { FileItem } from '@expcat/tigercat-core'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
-import { batchDeleteMedia, getMediaDetail, listMedia, uploadMediaFile } from '../utils/media'
+import { batchDeleteMedia, FILE_UPLOAD_ACCEPT, getMediaDetail, listMedia, uploadMediaFile } from '../utils/media'
 import { usePermission } from '../utils/permission'
 import { ApiError } from '../utils/request'
 import { clearWorkbenchSelection, loadWorkbenchState, saveWorkbenchState } from '../utils/workbench'
 import type { DuplicateMediaResult, MediaItem, MediaReference } from '../utils/types'
 import { useRouter } from 'vue-router'
 const router = useRouter()
-const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls'
 const FILE_UPLOAD_MAX_SIZE = 10 * 1024 * 1024
 
 const typeOptions = [

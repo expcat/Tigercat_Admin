@@ -1,6 +1,6 @@
 import { apiRequest } from './request';
 import { getAuthHeaders } from './auth';
-import { fetchCalendarEvents, formatCalendarDate } from './calendar';
+import { fetchCalendarEvents, formatCalendarDate, parseCalendarTimestamp } from './calendar';
 import { fetchApprovalContacts, getApprovalDemoActor } from './approvals';
 import { getRequiredPermissionForLink, isSafeInternalLink } from './notifications';
 import type {
@@ -54,7 +54,11 @@ export async function fetchWorkspaceSection(key: WorkspaceSectionKey, username: 
       const from = formatCalendarDate(now);
       const to = formatCalendarDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 29));
       const { data } = await fetchCalendarEvents(from, to, signal);
-      const upcoming = data.filter(item => new Date(`${item.date}T${item.start}:00`).getTime() >= now.getTime())
+      // 与日历页同一规则：本机时区不存在的时间（例如夏令时跳过的 02:30）不参与筛选。
+      const upcoming = data.filter(item => {
+        const start = parseCalendarTimestamp(item.date, item.start);
+        return start !== null && start >= now.getTime();
+      })
         .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
       return { total: upcoming.length, note: `${from} 至 ${to}`, items: upcoming.slice(0, pageSize).map(item => ({
         id: item.id, title: item.title, description: `${item.date} ${item.start}–${item.end} · ${item.location}`,

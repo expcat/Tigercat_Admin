@@ -143,14 +143,14 @@ export function NotificationBell() {
     savingReadRef.current = true;
     setSavingRead(true);
     try {
-      await apiRequest('/api/notifications/mark-read', {
+      const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({ groupKey: null }),
       });
       notifyNotificationsChanged();
       notification.success({
-        title: '通知已全部标记为已读',
+        title: result.data.message,
         description: '所有分组的未读通知已清空。',
       });
     } catch (error) {

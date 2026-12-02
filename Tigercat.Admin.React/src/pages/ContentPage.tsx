@@ -34,7 +34,7 @@ import { MutedPanel } from '../components/PageFragments';
 import { EditIcon, UploadIcon, DownloadIcon } from '../components/Icons';
 import { useNavigate } from 'react-router-dom';
 import { usePermission } from '../utils/permission';
-import { listMedia, uploadOrReuseMedia } from '../utils/media';
+import { FILE_UPLOAD_ACCEPT, listMedia, uploadOrReuseMedia } from '../utils/media';
 import type { MediaItem } from '../utils/types';
 import {
   asCategoryKey,
@@ -473,7 +473,7 @@ function ContentPage() {
                   </Text>
                   <div className="space-y-3">
                     {canUpload && <>
-                      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileInputChange} disabled={saving || attachments.length + uploadFiles.length >= 12} />
+                      <input ref={fileInputRef} type="file" multiple className="hidden" accept={FILE_UPLOAD_ACCEPT} onChange={handleFileInputChange} disabled={saving || attachments.length + uploadFiles.length >= 12} />
                       <Button disabled={saving || attachments.length + uploadFiles.length >= 12} onClick={() => fileInputRef.current?.click()}><span className="inline-flex items-center gap-1"><UploadIcon size={14} />上传附件</span></Button>
                     </>}
                     <ul className="space-y-2" aria-label="附件上传">

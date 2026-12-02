@@ -20,7 +20,7 @@ import { Tree } from '@expcat/tigercat-vue/Tree'
 import type { TableColumn, TableCardLayoutItem, SortState } from '@expcat/tigercat-core'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
-import { apiRequest, getAuthHeaders, loadWorkbenchState, saveWorkbenchState } from '../utils'
+import { apiRequest, getAuthHeaders, loadWorkbenchState, saveWorkbenchState, subscribeWorkbenchSelection, removeWorkbenchSelection } from '../utils'
 import { exportData, type ExportFormat } from '../utils/export'
 import type { PermissionInfo, RoleUserInfo, RoleItem, PagedResult } from '../utils/types'
 import { usePermission } from '../utils/permission'
@@ -83,7 +83,7 @@ const keyword = ref(savedQuery.keyword ?? '')
 const currentPage = ref(savedQuery.page ?? 1)
 const pageSize = ref(savedQuery.pageSize ?? 10)
 const total = ref(0)
-const selectedRowKeys = ref<number[]>(savedWorkbench.selectedRowKeys.map(Number).filter(id => Number.isFinite(id)))
+const selectedRowKeys = ref<number[]>([])
 
 // Sort state (controlled)
 const sortState = ref<SortState>({
@@ -281,8 +281,7 @@ async function handleDelete(role: RoleItem) {
       headers: getAuthHeaders(),
     })
     Message.success({ content: '删除成功', duration: 3000 })
-    selectedRowKeys.value = selectedRowKeys.value.filter(k => k !== role.id)
-    saveWorkbenchState('roles', { selectedRowKeys: selectedRowKeys.value })
+    removeWorkbenchSelection('roles', role.id)
     await loadRoles()
     focusRoleAction(role.id)
   } catch (e: any) {
@@ -536,8 +535,8 @@ function handleSearch(val: string) {
 }
 
 function handleSelectionChange(keys: (string | number)[]) {
-  selectedRowKeys.value = keys.map(Number).filter(id => Number.isFinite(id))
-  saveWorkbenchState('roles', { selectedRowKeys: selectedRowKeys.value })
+  const next = keys.map(Number).filter(Number.isFinite)
+  saveWorkbenchState('roles', { selectedRowKeys: next })
 }
 
 const tableToolbar = computed(() => ({
@@ -617,11 +616,13 @@ async function handleExport() {
 }
 
 // ---- Lifecycle ----
+const unsubscribeSelection = subscribeWorkbenchSelection('roles', keys => { selectedRowKeys.value = keys })
 onMounted(() => {
   loadRoles()
   loadAllPermissions()
 })
 onBeforeUnmount(() => {
+  unsubscribeSelection()
   clearTimeout(searchTimer)
   requestController?.abort()
 })

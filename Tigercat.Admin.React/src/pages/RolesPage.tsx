@@ -35,6 +35,8 @@ import {
   exportData,
   loadWorkbenchState,
   saveWorkbenchState,
+  removeWorkbenchSelection,
+  subscribeWorkbenchSelection,
 } from '../utils';
 import type { ExportFormat } from '../utils/export';
 import { usePermission } from '../utils/permission';
@@ -133,11 +135,9 @@ function RolesPage() {
   const [currentPage, setCurrentPage] = useState(savedQuery.page ?? 1);
   const [pageSize, setPageSize] = useState(savedQuery.pageSize ?? 10);
   const [total, setTotal] = useState(0);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>(
-    savedWorkbench.selectedRowKeys.map(Number).filter((id) => Number.isFinite(id)),
-  );
-  // 删除回包可能晚于页面卸载，React 不保证那时执行状态更新函数；用 ref 持有最新勾选，回包后直接读它。
-  const selectedRowKeysRef = useRef(selectedRowKeys);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([]);
+
+  useEffect(() => subscribeWorkbenchSelection('roles', setSelectedRowKeys), []);
 
   // Sort state (controlled)
   const [sortState, setSortState] = useState<SortState>({
@@ -357,11 +357,7 @@ function RolesPage() {
         headers: getAuthHeaders(),
       });
       Message.success({ content: '删除成功', duration: 3000 });
-      // 先按最新勾选写工作台状态，再更新状态；页面已卸载时后者不执行，不影响存储。
-      const next = selectedRowKeysRef.current.filter((k) => k !== role.id);
-      saveWorkbenchState('roles', { selectedRowKeys: next });
-      setSelectedRowKeys(next);
-      selectedRowKeysRef.current = next;
+      removeWorkbenchSelection('roles', role.id);
       await loadRoles();
       focusRoleAction(role.id);
     } catch (e: any) {
@@ -684,8 +680,6 @@ function RolesPage() {
 
   const handleSelectionChange = (keys: (string | number)[]) => {
     const next = keys.map(Number).filter((id) => Number.isFinite(id));
-    setSelectedRowKeys(next);
-    selectedRowKeysRef.current = next;
     saveWorkbenchState('roles', { selectedRowKeys: next });
   };
 

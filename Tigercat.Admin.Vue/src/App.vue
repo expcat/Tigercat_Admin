@@ -33,6 +33,12 @@ const permission = createPermissionContext()
 const router = useRouter()
 const route = useRoute()
 
+// 首个导航完成前（含守卫等待权限加载）RouterView 没有内容，与 React 的 GuestRoute 一样显示占位。
+// 首个导航出错时 isReady 会 reject，两种结果都撤掉占位。
+const initialNavigationPending = ref(true)
+const finishInitialNavigation = () => { initialNavigationPending.value = false }
+void router.isReady().then(finishInitialNavigation, finishInitialNavigation)
+
 const changeForm = ref({ oldPassword: '', newPassword: '' })
 const session = ref<Session | null>(safeParse(localStorage.getItem(SESSION_KEY)) || null)
 
@@ -254,7 +260,10 @@ provide('updateTheme', updateTheme)
     <div id="tiger-loading-bar-container-root"></div>
     <div id="tiger-message-container-root"></div>
     <div class="min-h-screen">
-      <RouterView v-slot="{ Component }">
+      <div v-if="initialNavigationPending" class="flex min-h-screen items-center justify-center">
+        <div class="p2-text-secondary">加载中...</div>
+      </div>
+      <RouterView v-else v-slot="{ Component }">
         <component :is="Component" @success="onLoginSuccess" />
       </RouterView>
     </div>

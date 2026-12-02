@@ -17,12 +17,13 @@ import { Modal } from '@expcat/tigercat-vue/Modal'
 import { Popconfirm } from '@expcat/tigercat-vue/Popconfirm'
 import { Select } from '@expcat/tigercat-vue/Select'
 import { Tag } from '@expcat/tigercat-vue/Tag'
+import { Text } from '@expcat/tigercat-vue/Text'
 import { ContextMenu, ContextMenuItem, ContextMenuMenu, ContextMenuSub } from '@expcat/tigercat-vue/ContextMenu'
 import { CropUpload } from '../utils/lazyTigercat'
 import type { TableColumn, TableCardLayoutItem, SortState, TableToolbarFilterValue, TableToolbarAction } from '@expcat/tigercat-core'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
-import { apiRequest, getAuthHeaders, safeParse, SESSION_KEY, loadWorkbenchState, saveWorkbenchState, clearWorkbenchSelection, loadUserViews, saveUserViews, userViewSnapshot, type Session, type WorkbenchState, type UserViewsState } from '../utils'
+import { apiRequest, getAuthHeaders, safeParse, SESSION_KEY, loadWorkbenchState, saveWorkbenchState, subscribeWorkbenchSelection, removeWorkbenchSelection, clearWorkbenchSelection, loadUserViews, saveUserViews, userViewSnapshot, type Session, type WorkbenchState, type UserViewsState } from '../utils'
 import { exportData, type ExportFormat } from '../utils/export'
 import type { RoleInfo, UserItem, PagedResult, MessageResult } from '../utils/types'
 import { usePermission } from '../utils/permission'
@@ -144,7 +145,6 @@ const restoredView = userViews.value.views.find(view => view.name === userViews.
 if (restoredView) {
   savedWorkbench.queryState = { ...restoredView.queryState, page: 1 }
   savedWorkbench.hiddenColumnKeys = restoredView.hiddenColumnKeys
-  savedWorkbench.selectedRowKeys = []
 }
 const savedQuery = savedWorkbench.queryState
 
@@ -162,7 +162,7 @@ const keyword = ref(savedQuery.keyword ?? '')
 const currentPage = ref(savedQuery.page ?? 1)
 const pageSize = ref(savedQuery.pageSize ?? 10)
 const total = ref(0)
-const selectedRowKeys = ref<number[]>(savedWorkbench.selectedRowKeys.map(Number).filter(id => Number.isFinite(id)))
+const selectedRowKeys = ref<number[]>([])
 
 // Sort state (controlled)
 const sortState = ref<SortState>({
@@ -389,8 +389,7 @@ async function handleDelete(user: UserItem) {
       headers: getAuthHeaders(),
     })
     Message.success({ content: '删除成功', duration: 3000 })
-    selectedRowKeys.value = selectedRowKeys.value.filter(k => k !== userId)
-    persistWorkbench({ selectedRowKeys: selectedRowKeys.value })
+    removeWorkbenchSelection('users', userId, account)
     await loadUsers()
     focusUserAction(userId)
   } catch (e: any) {
@@ -403,8 +402,8 @@ async function handleBatchDelete(keys = selectedRowKeys.value) {
     Message.error({ content: '请选择要删除的用户', duration: 3000 })
     return
   }
-  selectedRowKeys.value = keys.map(Number).filter(id => Number.isFinite(id))
-  persistWorkbench({ selectedRowKeys: selectedRowKeys.value })
+  const next = keys.map(Number).filter(Number.isFinite)
+  persistWorkbench({ selectedRowKeys: next })
   batchDeleteConfirmVisible.value = true
 }
 
@@ -417,7 +416,6 @@ async function confirmBatchDelete() {
     })
     Message.success({ content: res.data.message || '批量删除成功', duration: 3000 })
     batchDeleteConfirmVisible.value = false
-    selectedRowKeys.value = []
     clearWorkbenchSelection('users', account)
     await loadUsers()
     focusUserAction()
@@ -446,7 +444,6 @@ async function confirmBatchStatus() {
     })
     Message.success({ content: res.data.message || '批量状态更新成功', duration: 3000 })
     batchStatusConfirmVisible.value = false
-    selectedRowKeys.value = []
     clearWorkbenchSelection('users', account)
     await loadUsers()
     focusUserAction(batchStatusIds.value.length === 1 ? batchStatusIds.value[0] : undefined)
@@ -672,8 +669,8 @@ function handlePageSizeChange(page: { current: number; pageSize: number }) {
 }
 
 function handleSelectionChange(keys: (string | number)[]) {
-  selectedRowKeys.value = keys.map(Number).filter(id => Number.isFinite(id))
-  persistWorkbench({ selectedRowKeys: selectedRowKeys.value })
+  const next = keys.map(Number).filter(Number.isFinite)
+  persistWorkbench({ selectedRowKeys: next })
 }
 
 // ---- Sort ----
@@ -736,7 +733,6 @@ function switchUserView(value: unknown) {
   const view = userViews.value.views.find(item => item.name === name)
   if (!persistViews({ ...userViews.value, activeViewName: view?.name ?? null })) return
   viewName.value = view?.name ?? ''
-  selectedRowKeys.value = []
   clearWorkbenchSelection('users', account)
   if (view) {
     const query = view.queryState
@@ -905,15 +901,22 @@ async function handleExport() {
 }
 
 // ---- Lifecycle ----
+const unsubscribeSelection = subscribeWorkbenchSelection('users', keys => { selectedRowKeys.value = keys }, account)
 onMounted(() => {
   viewControlsQuery = window.matchMedia('(max-width: 767px)')
   syncViewControls()
   viewControlsQuery.addEventListener('change', syncViewControls)
-  persistWorkbench(savedWorkbench)
+  persistWorkbench({
+    queryState: savedWorkbench.queryState,
+    hiddenColumnKeys: savedWorkbench.hiddenColumnKeys,
+    exportState: savedWorkbench.exportState,
+    ...(restoredView ? { selectedRowKeys: [] } : {}),
+  })
   loadUsers()
   loadRoles()
 })
 onBeforeUnmount(() => {
+  unsubscribeSelection()
   viewControlsQuery?.removeEventListener('change', syncViewControls)
   clearTimeout(searchTimer)
   requestController?.abort()
@@ -1096,7 +1099,7 @@ onBeforeUnmount(() => {
               {{ formData.username.charAt(0).toUpperCase() }}
             </Avatar>
             <CropUpload
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg"
               :max-size="2 * 1024 * 1024"
               modal-title="裁剪头像"
               @crop-complete="handleAvatarCropComplete"
@@ -1114,6 +1117,7 @@ onBeforeUnmount(() => {
             >
               移除头像
             </Button>
+            <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
           </div>
         </FormItem>
         <FormItem label="角色" name="roleIds">

@@ -24,6 +24,7 @@ import { Modal } from '@expcat/tigercat-react/Modal';
 import { Popconfirm } from '@expcat/tigercat-react/Popconfirm';
 import { Select } from '@expcat/tigercat-react/Select';
 import { Tag } from '@expcat/tigercat-react/Tag';
+import { Text } from '@expcat/tigercat-react/Text';
 import {
   ContextMenu,
   ContextMenuItem,
@@ -52,6 +53,8 @@ import {
   exportData,
   loadWorkbenchState,
   saveWorkbenchState,
+  removeWorkbenchSelection,
+  subscribeWorkbenchSelection,
   clearWorkbenchSelection,
   loadUserViews,
   saveUserViews,
@@ -139,7 +142,7 @@ function UsersPage() {
     }, account);
     const active = userViews.views.find(view => view.name === userViews.activeViewName);
     return active
-      ? { ...state, queryState: { ...active.queryState, page: 1 }, hiddenColumnKeys: active.hiddenColumnKeys, selectedRowKeys: [] }
+      ? { ...state, queryState: { ...active.queryState, page: 1 }, hiddenColumnKeys: active.hiddenColumnKeys }
       : state;
     // Restore a named snapshot only when the page mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,9 +162,9 @@ function UsersPage() {
   const [currentPage, setCurrentPage] = useState(savedQuery.page ?? 1);
   const [pageSize, setPageSize] = useState(savedQuery.pageSize ?? 10);
   const [total, setTotal] = useState(0);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>(
-    savedWorkbench.selectedRowKeys.map(Number).filter((id) => Number.isFinite(id)),
-  );
+  const [selectedRowKeys, setSelectedRowKeys] = useState<number[]>([]);
+
+  useEffect(() => subscribeWorkbenchSelection('users', setSelectedRowKeys, account), [account]);
 
   // Sort state (controlled)
   const [sortState, setSortState] = useState<SortState>({
@@ -349,7 +352,12 @@ function UsersPage() {
     const syncViewControls = () => setViewControlsOpen(!viewControlsQuery.matches);
     syncViewControls();
     viewControlsQuery.addEventListener('change', syncViewControls);
-    persistWorkbench(savedWorkbench);
+    persistWorkbench({
+      queryState: savedWorkbench.queryState,
+      hiddenColumnKeys: savedWorkbench.hiddenColumnKeys,
+      exportState: savedWorkbench.exportState,
+      ...(userViews.activeViewName ? { selectedRowKeys: [] } : {}),
+    });
     loadUsers();
     loadRoles();
     return () => {
@@ -436,11 +444,7 @@ function UsersPage() {
         headers: getAuthHeaders(),
       });
       Message.success({ content: '删除成功', duration: 3000 });
-      setSelectedRowKeys((prev) => {
-        const next = prev.filter((k) => k !== userId);
-        persistWorkbench({ selectedRowKeys: next });
-        return next;
-      });
+      removeWorkbenchSelection('users', userId, account);
       await loadUsers();
       focusUserAction(userId);
     } catch (e: any) {
@@ -455,7 +459,6 @@ function UsersPage() {
       return;
     }
     const next = keys.map(Number).filter((id) => Number.isFinite(id));
-    setSelectedRowKeys(next);
     persistWorkbench({ selectedRowKeys: next });
     setBatchDeleteConfirmVisible(true);
   };
@@ -472,7 +475,6 @@ function UsersPage() {
         duration: 3000,
       });
       setBatchDeleteConfirmVisible(false);
-      setSelectedRowKeys([]);
       clearWorkbenchSelection('users', account);
       await loadUsers();
       focusUserAction();
@@ -507,7 +509,6 @@ function UsersPage() {
         duration: 3000,
       });
       setBatchStatusConfirm((prev) => ({ ...prev, open: false }));
-      setSelectedRowKeys([]);
       clearWorkbenchSelection('users', account);
       await loadUsers();
       focusUserAction(batchStatusIds.length === 1 ? batchStatusIds[0] : undefined);
@@ -736,7 +737,6 @@ function UsersPage() {
     const view = userViews.views.find(item => item.name === name);
     if (!persistViews({ ...userViews, activeViewName: view?.name ?? null })) return;
     setViewName(view?.name ?? '');
-    setSelectedRowKeys([]);
     clearWorkbenchSelection('users', account);
     if (view) {
       const query = view.queryState;
@@ -984,7 +984,6 @@ function UsersPage() {
   // ---- Selection ----
   const handleSelectionChange = (keys: (string | number)[]) => {
     const next = keys.map(Number).filter((id) => Number.isFinite(id));
-    setSelectedRowKeys(next);
     persistWorkbench({ selectedRowKeys: next });
   };
 
@@ -1252,7 +1251,7 @@ function UsersPage() {
                   {formData.username.charAt(0).toUpperCase()}
                 </Avatar>
                 <CropUpload
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg"
                   maxSize={2 * 1024 * 1024}
                   modalTitle="裁剪头像"
                   onCropComplete={handleAvatarCropComplete}>
@@ -1275,6 +1274,7 @@ function UsersPage() {
                     移除头像
                   </Button>
                 )}
+                <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
               </div>
             </FormItem>
           )}
