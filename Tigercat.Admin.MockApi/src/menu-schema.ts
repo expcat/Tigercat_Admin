@@ -20,10 +20,10 @@ export type MockMenuSchemaPayload = {
 
 export type MockMenuNodeWrite = {
   key?: string;
-  label?: string;
-  icon?: string;
-  path?: string;
-  permission?: string;
+  label?: string | null;
+  icon?: string | null;
+  path?: string | null;
+  permission?: string | null;
   hideInMenu?: boolean;
   hideInBreadcrumb?: boolean;
   flatMenu?: boolean;
@@ -292,7 +292,7 @@ function ok(status: number, node: MockMenuSchemaNode | null, message = 'Success'
   return { ok: true, status, node, message };
 }
 
-function emptyToNull(value: string | undefined): string | undefined {
+function emptyToNull(value: string | null | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
 }
@@ -387,10 +387,10 @@ function applyFields(
   input: MockMenuNodeWrite,
   replacing: boolean,
 ): MockMenuSchemaNode {
-  if (!replacing || input.label !== undefined) node.label = emptyToNull(input.label);
-  if (!replacing || input.icon !== undefined) node.icon = emptyToNull(input.icon);
-  if (!replacing || input.path !== undefined) node.path = emptyToNull(input.path);
-  if (!replacing || input.permission !== undefined) node.permission = emptyToNull(input.permission);
+  if (!replacing || input.label != null) node.label = emptyToNull(input.label);
+  if (!replacing || input.icon != null) node.icon = emptyToNull(input.icon);
+  if (!replacing || input.path != null) node.path = emptyToNull(input.path);
+  if (!replacing || input.permission != null) node.permission = emptyToNull(input.permission);
   // 与 .NET 一致：更新时传 null 与不传字段都保留原值，空串或空白表示清空；创建时三者都不保存。
   if (!replacing || input.iframeSrc != null) {
     // 保存的就是校验过的值，同样按 .NET 的 Trim 去首尾空白。

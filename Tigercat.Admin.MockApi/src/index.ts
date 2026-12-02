@@ -3108,14 +3108,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/media/orphans/cleanup' && method === 'POST') {
     const dryRun = body.dryRun !== false;
-    const orphans = state.media.filter((item) => mediaReferencesFor(state, item).length === 0);
-    const items = orphans.map((item) => ({ storedFileName: item.publicId, sizeBytes: item.sizeBytes, lastModified: item.createdAt }));
-    if (!dryRun) {
-      const ids = new Set(orphans.map((item) => item.id));
-      state.media = state.media.filter((item) => !ids.has(item.id));
-      writeState(storageKey, state);
-    }
-    return makeJson({ dryRun, matchedCount: orphans.length, deletedCount: dryRun ? 0 : orphans.length, items });
+    // Mock 文件内容与媒体记录一起保存，没有可单独清理的文件。
+    return makeJson({ dryRun, matchedCount: 0, deletedCount: 0, items: [] });
   }
 
   if (mediaDetailMatch && method === 'DELETE') {
