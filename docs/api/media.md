@@ -23,7 +23,7 @@
 | `createdAt` | string | UTC 创建时间 |
 | `referenceCount` | number | 引用数量 |
 
-详情对象为上述字段去掉 `referenceCount`，加上 `references[]`（`id`、`referenceType`、`referenceKey`、`displayName`）与 `annotations[]`。引用数取 `references.length`。`annotations` 默认 `[]`，使用 Tigercat rc.2 `ImageAnnotation` 原始对象，不渲染到图片像素。
+详情对象为上述字段去掉 `referenceCount`，加上 `references[]`（`id`、`referenceType`、`referenceKey`、`displayName`）与 `annotations[]`。引用数取 `references.length`。`annotations` 默认 `[]`，使用 Tigercat `ImageAnnotation` 原始对象，不渲染到图片像素。
 
 ## 端点
 

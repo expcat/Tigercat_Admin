@@ -100,7 +100,7 @@ UP-01 至 UP-12 已完成页面与公共组件覆盖，下一阶段不再以增�
 
 | 参考 | 可借鉴的成熟做法 | 本项目决定 |
 | ---- | ---------------- | ---------- |
-| [Vue Vben Admin](https://doc.vben.pro/guide/in-depth/access.html)、[Soybean Admin](https://docs.soybeanjs.cn/zh/guide/router/dynamic) | 动态路由、访问控制、多标签和主题等后台 Shell 已成为基础能力 | 当前已实现并验证，不重复建设；NX-02 只补菜单配置的持久化。 |
+| [Vue Vben Admin](https://doc.vben.pro/guide/in-depth/access.html)、[Soybean Admin](https://docs.soybeanjs.cn/zh/guide/router/dynamic) | 动态路由、访问控制、多标签和主题等后台 Shell 已成为基础能力 | Shell 已实现并验证。菜单持久化的验收进度见 NX-02。 |
 | <!-- markdown-link-check-disable --><!-- 直接 HEAD 复核为 200；markdown-link-check 本地 Status 0 为误报。 -->[RuoYi-Vue-Plus](https://github.com/dromara/RuoYi-Vue-Plus)<!-- markdown-link-check-enable --> | 定时任务区分定义与执行日志，调度、日志和监控有独立权限与验收路径 | NX-04 先补真实执行与运行历史；数据权限、多租户和完整监控平台不在默认队列。 |
 | [ABP Framework](https://abp.io/docs/latest/modules) | 后台任务、审计和多租户按模块提供，避免所有业务共享一套无边界实现 | 借鉴模块边界，不迁移到 ABP，也不引入完整模块化框架。 |
 
@@ -111,7 +111,7 @@ UP-01 至 UP-12 已完成页面与公共组件覆盖，下一阶段不再以增�
 | 批次 | 优先级 | 范围与最小交付 | 验收重点 | 状态 |
 | ---- | ------ | -------------- | -------- | ---- |
 | NX-01 生产认证与权限收口 | P0 | 生产环境禁止沿用固定 `123456` 通过 2FA 或找回密码；未配置真实验证 / 投递通道时明确关闭对应能力，不新增空接口冒充实现。为 Jobs 增加查看、编辑、执行权限；改密 / 重置密码后撤销旧会话，并处理已建立 Monitor / Chat 长连接的失效。保留现有 token 契约，不改写 JWT / Cookie 体系。 | 无权限 Jobs 请求为 403；演示码不能在生产放行；旧 HTTP 会话与长连接按新规则失效；Mock 仍明确标注演示；真实 .NET 定向回归通过。 | 等待人工验收（已实现；真实 .NET 全量 274/274（InMemory / SQLite）及 WebSocket 定向 16/16、双端 Jobs E2E 6/6、类型检查、API / Mock 构建通过；Mock 角色权限与旧状态回填核验通过。全量链接检查因 8 个未改动 GitHub 外链 Status: 0 失败。未覆盖真实浏览器经代理的 WebSocket、多标签页失效提示、PostgreSQL 实库及最终人工验收；撤销通知仍限单 API 进程） |
-| NX-02 菜单配置持久化 | P0 | 将 `MenuSchemaStore` 的菜单 CRUD 迁移到现有 EF provider，重启后保留；继续由后端返回完整 schema、前端按权限过滤，不增加第二套路由契约。 | SQLite / PostgreSQL 重启后菜单保持；菜单 key、排序、循环父子关系和权限规则不回归；双端、MockApi 与 API 契约同步。 | 待执行 |
+| NX-02 菜单配置持久化 | P0 | `MenuSchemaStore` 已通过 EF 保存完整菜单 schema，后端返回 schema，前端按权限过滤。`CloneNode` 的序列化往返复制待处理。 | SQLite 已通过真实 API 跨重启验收，PostgreSQL 14.18 已通过节点 CRUD 测试，仍待验证跨重启保持。继续核对菜单 key、排序、循环父子关系、权限与双端、MockApi 契约。 | 执行中 |
 | NX-03 蓝本清单自动核验 | P0 | 用现有 Node 工具链增加一份最小校验：核对 [新项目指南](docs/guide/new-project.md) 的 Shell / 页面 / 工具文件清单与实际双端文件一致，并检查方案 B 的数据库迁移启动路径。先不发布通用 CLI、插件系统或第二套模板。 | 清单缺文件或漏登记时检查失败；React、Vue 最小复制集可构建；SQLite 与 PostgreSQL 的迁移路径分别验证，不能仅凭文档推断。 | 待执行 |
 | NX-04 Jobs 真实执行闭环 | P1 | 先选择一个现有、受控且幂等的内部 handler，支持 Cron 与手动执行；任务定义和运行记录分离，持久化开始 / 结束、状态、耗时、错误及下次执行时间，提供分页历史。复用 CSV 导入已有的进度与恢复经验，先明确单实例边界，不执行任意脚本。 | 到点 / 手动执行产生真实副作用和历史；停用不再触发；重启可恢复配置与历史；超时、失败、并发和重复触发有确定语义；双端展示不再使用示例进度。 | 待执行 |
 | NX-05 账号资料自助 | P1 | 为当前用户提供最小资料端点，优先复用 `UserEntity` 已有的显示名和头像字段，并沿用现有媒体引用规则。手机、签名、设备历史等没有需求的字段不顺便扩建。 | 资料只能读写当前账号；头像引用与上传失败路径正确；SQLite / PostgreSQL 重启后保持；双端与 MockApi 行为一致。 | 待执行 |

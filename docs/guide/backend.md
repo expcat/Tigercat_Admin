@@ -9,7 +9,7 @@
 - **返回包络** `ApiResponse<T>`：`code`（成功 `200`）、`message`、`success`、`data`。
 - **分页结构** `PagedResponse<T>`：`items`、`total`、`page`、`pageSize`。
 - **认证头**：`X-Token: <TOKEN>` 或 `Authorization: Bearer <TOKEN>`；未登录返回 `401`，权限不足返回 `403`。
-- **最小端点集**：登录端点（返回 token 与用户信息）、权限列表端点（如 `/api/auth/permissions`，返回当前用户权限码数组），以及你的页面所需的资源端点。
+- **最小端点集**：登录端点（返回 token 与用户信息）、权限列表端点，以及页面所需的资源端点。双端从 `GET /api/auth/permissions` 响应的 `data.permissions[].code` 读取权限码，响应结构见[认证契约](../api/auth.md)。
 - **权限码**：`资源:动作` 格式（如 `user:view`），与前端 `permission-helpers` 中的判断对齐。
 
 ## 方案 A：对接任意自有后端
@@ -33,6 +33,7 @@
 3. 数据库选择（SQLite / PostgreSQL / InMemory）与连接串配置见 [operations.md「数据库」](../operations.md#数据库)。
 4. 跨域与生产部署（`Cors__AllowedOrigins`、`AllowedHosts`、`BootstrapAdmin__Password` 等）见 [operations.md「生产配置」](../operations.md#生产配置)。
 5. 各端点契约按需读取 [api.md](../api.md) 与 [docs/api](../api) 专题。
+6. NUL 检查覆盖查询参数、模型绑定后的 JSON 值和端点读取的 multipart 表单。普通 JSON 对象中未绑定的成员会被忽略，具体范围及 `400` 响应见 [api.md「通用错误」](../api.md#通用错误)。序列化接入点见 [operations.md「JSON source-gen 覆盖」](../operations.md#json-source-gen-覆盖)。
 
 ## 方案 C：复用 MockApi 做纯前端演示
 

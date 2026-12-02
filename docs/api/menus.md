@@ -8,7 +8,7 @@
 
 `path` 是站内路径。Shell 用 `schemaToRouteRecords` + `pageMap` 生成主要业务路由，点击侧栏按节点 `path` 跳转（`getShellNavigatePath`），不会把 `path` 写成 `MenuItem.href`，以免 hash 演示路由整页跳走。菜单管理轻页可增删改节点；新 key 若在 `pageMap` 里有对应页，或带安全 `iframeSrc`，会进入 mixed 路由；否则侧栏能显示但没有可挂载的页面。
 
-.NET API 通过现有 `AdminDbContext` 的 EF provider 保存完整 schema；首次读取空表时从 `MenusCatalog` 写入种子树。SQLite 已通过真实 API 重启验收，InMemory 重启后重置；PostgreSQL 仍受[现有迁移链问题](../operations.md#数据库)阻塞，尚未完成重启验收。MockApi 仍写入 `sessionStorage` 演示状态，当前标签页刷新后仍保留 CRUD 结果，不代表数据库持久化。
+.NET API 通过现有 `AdminDbContext` 的 EF provider 保存完整 schema；首次读取空表时从 `MenusCatalog` 写入种子树。SQLite 已通过真实 API 重启验收，InMemory 重启后重置；PostgreSQL 的节点 CRUD 已在 14.18 临时实例上通过测试夹具核对，跨重启的持久化验收只在 SQLite 做过。MockApi 仍写入 `sessionStorage` 演示状态，当前标签页刷新后仍保留 CRUD 结果，不代表数据库持久化。
 
 ## 对象
 
@@ -53,6 +53,8 @@
 `key` 需以字母开头，仅含字母、数字、下划线或连字符，最长 64。更新时若 `parentKey` / `placement` 变化则移动节点。
 
 浏览器解析 `iframeSrc` 时会去掉制表符、回车和换行，并把斜杠后的反斜杠当作第二个斜杠。`/\host` 和 `/<制表符>/host` 都会被解析为协议相对地址。服务端与静态 Mock 都按去掉制表符、回车和换行后的值校验，拒绝这类地址。双端 Shell 在绑定路由和渲染 iframe 时都会按浏览器规则过滤这些地址。
+
+已知边界：真实 API 用 `Uri.TryCreate` 校验绝对地址，放行末标签为纯数字的域名（如 `http://example.123`、`http://256.1.1.1`）；Mock 的 `new URL` 与浏览器拒绝这类地址，两端的接受范围不同，页面不会加载它。
 
 ## 端点
 

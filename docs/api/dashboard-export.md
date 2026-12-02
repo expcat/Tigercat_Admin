@@ -34,8 +34,8 @@
 
 概览导出字段：`section`、`key`、`label`、`value`。`section` 为 `overview`（KPI）或 `trend`（按日新增用户）。
 
-CSV 单元格若以 `=`、`+`、`-` 或 `@` 开头，导出时前置单引号，避免表格软件将其作为公式执行；逗号、引号和换行仍按 CSV 规则转义。
+CSV 单元格若以 `=`、`+`、`-` 或 `@` 开头，导出时前置单引号，避免表格软件将其作为公式执行；逗号、引号和换行仍按 CSV 规则转义。静态 Mock 的 CSV 只做逗号、引号和换行转义，不前置单引号。
 
-CSV 表头与 XLSX 列名使用与 JSON 相同的 camelCase 字段名，例如 `displayName`、`createdAt`、`eventType`。
+CSV 表头与 XLSX 列名使用与 JSON 相同的 camelCase 字段名，例如 `displayName`、`createdAt`、`eventType`。2026-11 的全量扫描把真实 API 的表头从 PascalCase（`Id`、`DisplayName`）改为 camelCase，与 Mock 和本文一致；按旧表头读取下载文件的外部脚本需要适配。
 
 当前报表页同时读取概览与趋势，预览、A4 打印和 `/api/export/overview` 使用同一天数。导出按五项概览（`totalUsers`、`activeUsers`、`disabledUsers`、`totalRoles`、`totalPermissions`）后接逐日趋势排序；趋势的 `key` 与 `label` 均为 `YYYY-MM-DD`，`value` 为计数字符串。CSV / JSON / XLSX 的字段、顺序和数值相同。导出会重新查询，若系统数据发生变化，应先刷新预览再比较；不提供跨请求快照事务。

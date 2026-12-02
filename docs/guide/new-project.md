@@ -80,7 +80,7 @@ pnpm add -D @tailwindcss/postcss
 
 ### 其余配置文件
 
-从蓝本对应端复制：`postcss.config.js`、`tsconfig.json`（React 另有 `tsconfig.node.json`）、`index.html`（改标题）、`eslint.config.js`（可选）。
+从蓝本对应端复制：`postcss.config.js`、`tsconfig.json`、`tsconfig.node.json`、`index.html`（改标题）、`eslint.config.js`（可选）。
 
 ## 3. App Shell 搭建：复制清单
 
@@ -102,7 +102,7 @@ pnpm add -D @tailwindcss/postcss
 | `src/components/PageHeader.tsx` + `PageFragments.tsx`（Vue：`PageHeader.vue`、`MetricCard.vue`、`MetricGrid.vue`、`MutedPanel.vue`、`PageActionPanel.vue`、`ChartEmptyState.vue`） | 页面级片段组件 | 原样 |
 | `src/components/ProtectedRoute.tsx` + `GuestRoute.tsx` + `PermissionRoute.tsx`（Vue：`ProtectedShell.vue` + `GuestShell.vue` + `src/router/index.ts`） | 路由守卫与 mixed 路由骨架 | 静态段（游客 / 异常 / `:id` 详情）留下；业务页走 pageMap，保留页面权限校验 |
 | `src/components/PermissionGuard.tsx`（Vue：`src/directives/permission.ts` + `directives/index.ts`） | 权限控件 / 指令 | 原样 |
-| `src/utils/`：`theme.ts`、`request.ts`、`auth.ts`、`permission.tsx`（Vue：`permission.ts`）、`permission-helpers.ts`、`types.ts`、`constants.ts`、`common.ts`、`hooks.ts`（Vue：`composables.ts`）、`shell-navigation.ts`、`page-map.ts(x)`、`schema-routes.ts`、`tags-view.ts`、`lock-screen.ts`、`watermark.ts`、`tigercatText.ts`、`lazyTigercat.tsx`（Vue：`lazyTigercat.ts`）、`validation.ts` | 主题 / 请求 / 会话 / 权限 / 导航 / mixed schema 路由 / 多标签 / 锁屏 / 水印 / 文案 / 重组件懒加载 | `types.ts` 裁剪为自己的业务类型；`shell-navigation` 替换菜单 schema（`GET /api/menus/schema` 失败时回退本地树）；`page-map` 按 schema `key` 懒加载页面，`schema-routes` 用 `schemaToRouteRecords` 绑定 path；`constants.ts` 检查 API 前缀；无图表/编辑器/裁剪/Gantt/任务看板页时可删 `lazyTigercat` |
+| `src/utils/`：`index.ts`、`theme.ts`、`request.ts`、`auth.ts`、`permission.tsx`（Vue：`permission.ts`）、`permission-helpers.ts`、`types.ts`、`constants.ts`、`common.ts`、`hooks.ts`（Vue：`composables.ts`）、`shell-navigation.ts`、`page-map.ts(x)`、`schema-routes.ts`、`tags-view.ts`、`lock-screen.ts`、`watermark.ts`、`tigercatText.ts`、`lazyTigercat.tsx`（Vue：`lazyTigercat.ts`）、`validation.ts` | 主题 / 请求 / 会话 / 权限 / 导航 / mixed schema 路由 / 多标签 / 锁屏 / 水印 / 文案 / 重组件懒加载 | 双端 App 从 `./utils` 导入，裁剪业务模块时同步移除 `index.ts` 中对应的重新导出；`types.ts` 裁剪为自己的业务类型；`shell-navigation` 替换菜单 schema（`GET /api/menus/schema` 失败时回退本地树）；`page-map` 按 schema `key` 懒加载页面，`schema-routes` 用 `schemaToRouteRecords` 绑定 path；`constants.ts` 检查 API 前缀；无图表/编辑器/裁剪/Gantt/任务看板页时可删 `lazyTigercat` |
 | `src/main.tsx` + `App.tsx`（Vue：`src/main.ts` + `App.vue`） | 应用入口（ConfigProvider locale、Router 模式） | **删除 `@tigercat-admin/mock-api` 的 import、`isTigercatDemoEnabled` 与 `installTigercatMockApi(...)` 调用**（除非选 backend.md 方案 C）；不需要 hash 路由时可删 `VITE_TIGERCAT_ROUTER_MODE` 分支 |
 
 蓝本中 `src/utils/` 其余文件（`notifications.ts`、`monitor.ts`、`chat.ts`、`realtime.ts`、`task-board.ts`、`settings.ts`、`media.ts`、`export.ts`、`workbench.ts`、`menus.ts`、`tickets.ts`、`approvals.ts`、`workflow-designer.ts`、`projects.ts`、`calendar.ts`、`comments.ts`、`content.ts`）是具体业务页面的 API 包装，按你实际要做的页面选择性复制。复制 Monitor / Chat 实时面时同时复制 `realtime.ts` 并安装 `@microsoft/signalr`。复制 Home / Reports 时同时保留统计类型与 `export.ts`，预览和导出使用同一天数的 overview 数据域；Analytics 是示例图表页。复制 AuditLogs 时保留独立事件定位、权限、服务端分页、保留策略与失败不关闭的清理弹层。复制菜单管理轻页时同时复制 `menus.ts` 与 `MenusPage`。复制审批中心时同时复制 `approvals.ts`、`ApprovalsPage` 与 `ApprovalDetailPage`（发起审批用 `SchemaForm`）。复制流程设计演示时同时复制 `WorkflowDesignerPage` 与 `utils/workflow-designer.ts`（本地 JSON 树，库 Inspector 四 Tab + `validateWorkflowDesigner` 发布校验，会签人用 `actors[]`，预览用 `WorkflowViewer`，不要接 BPM 引擎）。复制按钮权限演示时同时复制 `PermissionDemoPage`（只用现有 `PermissionGuard` / `v-permission`，不要新增库级权限组件）。
@@ -113,7 +113,7 @@ pnpm add -D @tailwindcss/postcss
 
 复制定时任务时同时保留双端 `JobsPage`、`utils/jobs.ts`、`types.ts` 的 `Job` / `JobForm` / 创建更新类型、`lazyTigercat` 的 Gantt，以及 `request.ts` / `auth.ts`。保留 Cron 草稿校验和每次开 Drawer 重建组件、并发数空值、写入锁、失败草稿与启停回退；`timeout` / `batchSize` 仍是展示字符串。后端或 Mock 复制对应 Jobs 端点，不把示例状态 / 时间轴当成调度器，见 [Jobs API](../api/jobs.md)。复制大数据演示时保留双端 `PerformancePage`、`lazyTigercat` 的 VirtualList / VirtualTable / TaskBoard 子路径懒加载和 `/useDrag` bindings；固定行高、内部滚动、键盘开始 / 提交 / 取消及卡片 `touch-none` 一并保留。该页内存造数，不需要新增 API；具体约定见 [前端说明](../frontend.md#定时任务与大数据演示)。
 
-复制用户 CSV 导入时同时复制双端 `ImportPage`、`ImportResultPage`、`utils/import-jobs.ts`、`types.ts` 的导入类型及 `export.ts` 的 `downloadBlob`。在 page-map 和静态路由保留 `/import/:id`，同步 Shell / Mock 菜单的 `user:create` 和结果页标题。后端方案 A 保留 `Import/CsvUserImport.cs`、`ImportJobProgressService`、ImportJobs 端点 / 契约 / 实体、JSON source-generation 注册和 `AddCsvImportRows` 迁移；继续复用 UsersEndpoints 的共享校验、用户 / 角色表与 PasswordHasher。方案 C 同时保留 MockApi `src/import-users.ts` 和活动任务计时器。接口、限制和敏感字段规则见 [导入 API](../api/import.md)。
+复制用户 CSV 导入时同时复制双端 `ImportPage`、`ImportResultPage`、`utils/import-jobs.ts`、`types.ts` 的导入类型及 `export.ts` 的 `downloadBlob`。在 page-map 和静态路由保留 `/import/:id`，同步 Shell / Mock 菜单的 `user:create` 和结果页标题。复用 .NET API（方案 B）时保留 `Import/CsvUserImport.cs`、`ImportJobProgressService`、ImportJobs 端点 / 契约 / 实体、JSON source-generation 注册和 `AddCsvImportRows` 迁移；继续复用 UsersEndpoints 的共享校验、用户 / 角色表与 PasswordHasher。方案 C 同时保留 MockApi `src/import-users.ts` 和活动任务计时器。接口、限制和敏感字段规则见 [导入 API](../api/import.md)。
 
 路由、菜单与权限：
 
@@ -167,4 +167,4 @@ pnpm add -D @tailwindcss/postcss
 
 复制内容、图库和文件管理时，同时保留 `ContentPage`、`GalleryPage`、`FilesPage`、`FileDetailPage`（双端同名）、`utils/content.ts`、`utils/media.ts`、`types.ts` 的文章 / 媒体 / 图库类型与 `lazyTigercat` 重组件。文件详情为 `/files/:id` 静态参数路由，由 `page-map` 额外导出入口，使用 `media:view`；Shell 文件菜单、详情面包屑与 tags-view 沿用现有机制。后端需复制媒体标注迁移 / 快照、Content 附件引用逻辑和强删清理逻辑，契约见 [内容 API](../api/content.md) 与 [媒体 API](../api/media.md)。静态演示复制 Mock 的原文件存储与标注 / 附件处理，不能只保留上传占位图。
 
-附件文件选择沿用 FilesPage 的原生输入与现有媒体上传工具，不复制组件库补丁，也不关闭 React StrictMode；rc.2 Upload 的上游缺口与后续使用边界见 [前端约定](../frontend.md#内容图库与媒体详情)。
+附件文件选择沿用 FilesPage 的原生输入与现有媒体上传工具，不复制组件库补丁，也不关闭 React StrictMode；Upload 在 React StrictMode 下的行为与使用边界见 [前端约定](../frontend.md#内容图库与媒体详情)。

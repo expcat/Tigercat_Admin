@@ -30,6 +30,8 @@
 | `PUT /api/roles/{id}/users` | `role:edit` | Body：`userIds` 必填，替换全部关联用户 | 更新后的角色对象 | `400` 缺少 `userIds`、用户 ID 无效、管理员角色必须至少有一个 Active 用户；`404` 角色不存在 |
 | `GET /api/roles/permissions` | `role:view` | 无 | 权限数组 | - |
 
+静态 Mock 没有 `PUT /api/roles/{id}/users` 路由，这个端点只在真实 API 可用；双端页面通过用户端点的 `roleIds` 维护关联，不调用它。
+
 ## 权限对象
 
 | 字段 | 类型 | 说明 |

@@ -170,6 +170,8 @@ pnpm db:script:postgres
 
 `AdminDbContext` 在模型约定里把所有 `DateTime` 列的读出值标记为 UTC。此前 SQLite 提供程序读出的值不带 `Kind`，接口输出的时间没有时区后缀，前端按浏览器本地时间解析；PostgreSQL 和 InMemory 的输出带 `Z`，按 UTC 解析。现在三种提供程序的输出一致。用 SQLite 的本地开发环境里，按 UTC 写入的时间此前在页面上显示与实际相差一个时区偏移，东八区早 8 小时，现在显示为正确的本地时间。上面的存量限制不变：升级前按本地时间写入的值仍按 UTC 解释，不做转换。
 
+已知限制：EF Core 10.0.8 与 Microsoft.Data.Sqlite 10.0.8 的池化连接在并发下注册、注销排序规则时，SQLite 可能返回 `SQLITE_BUSY`。测试夹具的 SQLite 连接串已用 `Pooling=False` 规避（`Fixtures/AdminApiFactory.cs`），应用自身的 SQLite 连接串没有改。12 路并行 10 分钟、331 轮 9930 次导入场景的探针没有复现，负载与原始失败样本（同一夹具内 8 路并发 GET）不同，不能据此判定不会发生。生产继续用池化连接前需要先复现并定位活动语句的来源；是否向 EF Core 反馈待用户决定。
+
 应用启动会幂等写入权限、角色、系统设置、通知和任务种子数据。非生产环境未配置初始密码时保留开发账号 `admin/admin123`；生产环境必须通过 `BootstrapAdmin:Password` 注入初始密码，否则不会创建 `admin` 账号，也不会生成可用的默认口令。已有管理员账号不因重启重置密码。
 
 ## 生产配置
@@ -209,6 +211,7 @@ pnpm build:pages
 - `--router=history|hash`：路由模式；mock 默认 hash。
 - `--base=/admin/`：静态资源 base path。
 - `--target=all|react|vue`：选择构建目标。
+- `--deploy=separate|pages`：`build:pages` 已带 `pages`，该模式固定 mock 数据与 `--target=all`，产物目录由 `--out` 指定（默认 `dist/pages`）；`--router-base` 单独指定路由 base，省略时仅以 `.` 开头的 base（如 `./`）取空串，其余沿用 base 原值（如 `admin/`）。
 
 前端业务入口仍是 `/api`；Monitor / Chat 实时连接走同源 `/hubs/monitor` 与 `/hubs/chat`。独立部署时建议由反向代理把 `/api` 和 `/hubs` 转发到 API 服务，`/hubs` 必须支持 WebSocket 升级。无 WebSocket 时前端回退 REST，不要为此关掉 REST 快照或聊天 POST。
 
@@ -217,7 +220,7 @@ pnpm build:pages
 - 密码存储使用 ASP.NET Identity `PasswordHasher<T>`（PBKDF2）。**不要**引入 Cookie Identity UI 或 JwtBearer；会话仍是 `X-Token` / `Authorization: Bearer` + `ISessionStore`。
 - `access_token` 查询参数只用于 `/hubs/*` 的 WebSocket 握手；普通 REST 请求必须使用 `X-Token` 或 `Authorization: Bearer`，避免会话令牌进入 URL 日志。
 - 升级前写入的 SHA256 hex 哈希在成功登录后透明重哈希。启动时若仍有旧哈希，日志会给出条数，不会在启动时批量改写（没有明文）。
-- 生产健康检查用 hasher **校验** `admin123`，同时识别 Identity 哈希和未升级的 SHA256 hex。默认管理员密码必须轮换；公开健康响应只返回通用安全配置失败说明，不泄露具体检查项。
+- 生产健康检查用 hasher **校验** `admin123`，同时识别 Identity 哈希和未升级的 SHA256 hex。默认管理员密码必须轮换。匿名 `/api/health` 中，`database.message` 在连接探测返回 false 时为 `Database connection failed.`，捕获异常时为 `ex.Message`。`security` 仅在 Production 查询管理员哈希，收集到配置问题时返回通用说明，查询本身抛错时异常文本可能进入 `security.message`（包括启动后连接配置变为非法的情况）。公开程度待用户决定，见[路线图收尾](roadmap-followups.md)。
 - `POST /api/auth/login`、`/api/auth/two-factor/verify`、`/api/auth/forgot-password*`、`/api/auth/register` 启用按 IP 的 ASP.NET `RateLimiter`（配置节 `AuthRateLimit`：`PermitLimit`、`WindowSeconds`）。基础配置不设置 `PermitLimit`，开发默认 120 次/60 秒，生产未配置该键时回落到 30；显式 `AuthRateLimit:PermitLimit` 始终生效，生产样例写 30。账号锁定（`auth.maxAttempts`）仍然独立生效，每进程最多保留 10000 个「用户名@IP」失败计数，超过后淘汰最久未更新的条目。限流拒绝返回 `ApiResponse` `429`，message 为「请求过于频繁，请稍后再试」。
 - 会话撤销通知和 SignalR 连接目前都是单进程机制，当前 Aspire 单副本部署可直接使用。水平扩展前必须接入跨实例撤销通知与 SignalR backplane，否则其他实例上的已连接 Hub 不会随禁用、改密或登出断开。
 - 限流分区键是 `Connection.RemoteIpAddress`。API 若在反向代理后面，必须配置 `ForwardedHeaders` 才会按客户端 IP 分区，否则所有用户挤在代理地址上。默认 **关闭**。只有 `ForwardedHeaders:Enabled=true` **并且** `KnownProxies` 或 `KnownNetworks` 至少有一条有效 CIDR/地址时才调用 `UseForwardedHeaders`（在 `UseRateLimiter` 之前）。不要清空 allow-list 去信任任意 `X-Forwarded-For`，那会让客户端伪造 IP 绕过限流。生产示例：

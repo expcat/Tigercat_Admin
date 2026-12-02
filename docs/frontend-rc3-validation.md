@@ -62,7 +62,7 @@ Admin 已修动态 iframe、标签 / 侧栏可达性、SkipLink、密码字段�
 
 320px 的验证码使用内部横滚；额外四条件验证双端浅 / 暗原生键入全部六位，第六位聚焦后滚入可视范围、下一步成功，document 宽度仍为 320，四张原图已看过。见 [窄屏 OTP 结果](../artifacts/admin-02/guest-320-otp-check/results.json)。
 
-当前生产 Mock 预览为 React `56674`、Vue `56673`，均使用独立输出目录；HTTP 200、磁盘产物哈希和末轮 12 处源码哈希已核对，见 [预览来源](../artifacts/admin-02/preview-provenance-final.json)。真实 API 在隔离 SQLite / Redis 完成 28/28，见 [真实 API 结果](../artifacts/admin-02/real-api-parent/results.json)。Mock 与真实 API 结论分别保留。
+本轮验收时的生产 Mock 预览为 React `56674`、Vue `56673`，均使用独立输出目录；HTTP 200、磁盘产物哈希和末轮 12 处源码哈希已核对，见 [预览来源](../artifacts/admin-02/preview-provenance-final.json)。真实 API 在隔离 SQLite / Redis 完成 28/28，见 [真实 API 结果](../artifacts/admin-02/real-api-parent/results.json)。Mock 与真实 API 结论分别保留。
 
 最新类型检查、双端 API 生产构建和独立 Mock 构建通过，最终现有认证 / 异常 E2E 36/36、后端测试 271/271 通过。此前壳层 156 通过 / 2 失败由后续定向复验闭合，未宣称最终源码重跑整套 158 项。Content / Settings / Import 的完整操作和错误恢复见 [专项报告](../artifacts/admin-02/content-review/report.md)。实体触屏与系统打印对话框 / 物理打印属于未实测边界，不新增人工验收门禁；没有新增生产依赖、永久截图基线或 node_modules 补丁。
 
@@ -125,7 +125,7 @@ rc.3 [迁移说明](https://github.com/expcat/Tigercat/blob/v3.0.0-rc.3/docs/MIG
 
 从仓库根目录 `pnpm install` 后运行 `pnpm dev:demo:all`：React 默认 `http://localhost:5174/#/login`，Vue 默认 `http://localhost:5173/#/login`。本地账号 `admin / admin123`；需要开发模式时保留 React StrictMode。
 
-当前验收快照可分别运行（仓库根目录）：
+本轮验收快照可分别运行（仓库根目录）：
 
 ```bash
 VITE_TIGERCAT_OUT_DIR="$PWD/artifacts/admin-02/dist-guest-theme/react" pnpm --filter tigercat-admin-react exec vite preview --host 127.0.0.1 --port 56674 --strictPort
@@ -138,7 +138,7 @@ VITE_TIGERCAT_OUT_DIR="$PWD/artifacts/admin-02/dist-guest-theme/vue" pnpm --filt
 
 ## 全功能验收入口与覆盖范围
 
-当前源码为 React / Vue 各 37 个页面文件，公共组件文件分别为 20 / 23，共 117 个文件项。直接与延迟导入的库组件 / API 标识符分别为 167 / 166，其中组件、命令、hooks、类型与图表 helper 按各自实际用途记录，类型不虚构运行时交互。完整逐文件导入与路由见 [源码 JSON](../artifacts/rc3-stage1/source-inventory.json) 和 [页面 / 组件清单](../artifacts/rc3-stage1/component-usage.md)。
+本轮验收时源码为 React / Vue 各 37 个页面文件，公共组件文件分别为 20 / 23，共 117 个文件项。直接与延迟导入的库组件 / API 标识符分别为 167 / 166，其中组件、命令、hooks、类型与图表 helper 按各自实际用途记录，类型不虚构运行时交互。完整逐文件导入与路由见 [源码 JSON](../artifacts/rc3-stage1/source-inventory.json) 和 [页面 / 组件清单](../artifacts/rc3-stage1/component-usage.md)。
 
 下表保留验收范围，双端实际条件、图审与功能结果由上方中央记录逐项引用。详情页的正常 / 不存在 / 无权限及返回路径按各专项的真实记录核对。
 
@@ -188,6 +188,6 @@ VITE_TIGERCAT_OUT_DIR="$PWD/artifacts/admin-02/dist-guest-theme/vue" pnpm --filt
 
 ## 上游问题与下一步
 
-本轮上游问题均通过重新打包、核验安装字节及消费复测闭合，Admin 未添加 Tour placement 或 CSS 掩盖层。既有 Cron 摘要 / 数字草稿、官方通知铃铛回调和 toast 整条点击仍在 [开放短清单](frontend-upstream-suggestions.md)，不影响当前已有业务组合的验收。
+本轮上游问题均通过重新打包、核验安装字节及消费复测闭合，Admin 未添加 Tour placement 或 CSS 掩盖层。验收时 Cron 摘要 / 数字草稿、官方通知铃铛回调和 toast 整条点击列入 [开放短清单](frontend-upstream-suggestions.md)；Cron 中文摘要已在 3.0.2 落地并从清单移除，其余开放项不影响已有业务组合的验收。
 
 上述候选阶段在本地完成修复与验证，当时发布依赖清单仍为 rc.2，未进入提交、推送或发布。后续正式 registry 升级、复验及发布结果独立记录于本页开头。
