@@ -9,17 +9,17 @@ public class MediaReferenceService(AdminDbContext db) : IMediaReferenceService
     public async Task SyncSiteLogoReferenceAsync(string? logoUrl, CancellationToken ct)
     {
         var publicId = MediaUrl.TryGetPublicId(logoUrl);
-        var mediaId = publicId is null
+        var media = publicId is null
             ? null
             : await db.MediaResources
-                .Where(m => m.PublicId == publicId)
-                .Select(m => (int?)m.Id)
+                .Where(m => m.PublicId == publicId && m.DeletedAt == null)
+                .Select(m => new { m.Id, m.ContentType })
                 .FirstOrDefaultAsync(ct);
 
         await UpsertReferenceAsync(
             MediaReferences.SiteLogoType,
             MediaReferences.SiteLogoKey,
-            mediaId,
+            media is not null && MediaFileRules.IsImageContentType(media.ContentType) ? media.Id : null,
             "站点 Logo",
             ct);
     }

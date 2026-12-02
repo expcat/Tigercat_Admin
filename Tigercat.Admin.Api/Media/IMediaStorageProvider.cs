@@ -4,10 +4,9 @@ public interface IMediaStorageProvider
 {
     string ProviderName { get; }
 
-    Task<StoredMediaFile> SaveAsync(
+    Task SaveAsync(
         Stream stream,
-        string publicId,
-        string? extension,
+        string storedFileName,
         CancellationToken ct);
 
     Task<Stream> OpenReadAsync(string storedFileName, CancellationToken ct);
@@ -16,7 +15,5 @@ public interface IMediaStorageProvider
 
     Task<IReadOnlyList<StoredMediaFileInfo>> ListAsync(CancellationToken ct);
 }
-
-public record StoredMediaFile(string StoredFileName);
 
 public record StoredMediaFileInfo(string StoredFileName, long SizeBytes, DateTimeOffset LastModified);

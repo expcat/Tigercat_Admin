@@ -14,8 +14,9 @@ internal sealed class MediaStorageHealthCheck(IMediaStorageProvider storage) : I
         try
         {
             await using var content = new MemoryStream([0]);
-            var probe = await storage.SaveAsync(content, $"health-{Guid.NewGuid():N}", ".tmp", cancellationToken);
-            await storage.DeleteAsync(probe.StoredFileName, cancellationToken);
+            var probeName = $"health-{Guid.NewGuid():N}.tmp";
+            await storage.SaveAsync(content, probeName, cancellationToken);
+            await storage.DeleteAsync(probeName, cancellationToken);
             return HealthCheckHelpers.ToResult(HealthDependencyStatus.Healthy(storage.ProviderName));
         }
         catch (Exception)

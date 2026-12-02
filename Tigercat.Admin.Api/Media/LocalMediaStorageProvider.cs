@@ -10,22 +10,17 @@ public class LocalMediaStorageProvider(
 
     public string ProviderName => "Local";
 
-    public async Task<StoredMediaFile> SaveAsync(
+    public async Task SaveAsync(
         Stream stream,
-        string publicId,
-        string? extension,
+        string storedFileName,
         CancellationToken ct)
     {
-        var safeExtension = MediaFileRules.NormalizeExtension(extension);
-        var storedFileName = $"{publicId}{safeExtension}";
         var root = GetStorageRoot();
         Directory.CreateDirectory(root);
 
         var path = GetSafePath(storedFileName);
         await using var output = File.Create(path);
         await stream.CopyToAsync(output, ct);
-
-        return new StoredMediaFile(storedFileName);
     }
 
     public Task<Stream> OpenReadAsync(string storedFileName, CancellationToken ct)

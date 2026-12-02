@@ -1145,6 +1145,19 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
+    public async Task UnmatchedRoute_WithNulInQuery_Returns400InsteadOf404()
+    {
+        // 查询串的 NUL 检查在路由匹配之后、读取端点声明之前执行，未匹配路由同样返回 400（docs/api.md「通用错误」）。
+        var response = await _client.GetAsync("/api/not-a-route?q=%00");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.ReadApiResponseAsync<MessageResponse>();
+        Assert.Contains("请求参数不能包含 NUL 字符", body?.Message);
+        var clean = await _client.GetAsync("/api/not-a-route?q=1");
+        Assert.Equal(HttpStatusCode.NotFound, clean.StatusCode);
+    }
+
+    [Fact]
     public async Task CompleteTask_RequiresConfirmationAndPersistsGovernanceFields()
     {
         var token = await LoginAsAdminAsync();

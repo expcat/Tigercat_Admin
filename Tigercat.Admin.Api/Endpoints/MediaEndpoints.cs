@@ -395,16 +395,15 @@ public class MediaEndpoints : IEndpointDefinition
             }
         }
 
-        await using var saveStream = new MemoryStream(bytes);
-        var stored = await storage.SaveAsync(saveStream, publicId, extension, ct);
+        var storedFileName = publicId + extension;
 
         var media = new MediaResourceEntity
         {
             PublicId = publicId,
             OriginalFileName = string.IsNullOrWhiteSpace(originalFileName) ? "upload" : originalFileName,
-            StoredFileName = stored.StoredFileName,
+            StoredFileName = storedFileName,
             StorageProvider = storage.ProviderName,
-            StorageKey = stored.StoredFileName,
+            StorageKey = storedFileName,
             ContentType = contentType,
             Extension = string.IsNullOrEmpty(extension) ? null : extension.TrimStart('.'),
             SizeBytes = file.Length,
@@ -412,11 +411,28 @@ public class MediaEndpoints : IEndpointDefinition
             Width = dimensions?.Width,
             Height = dimensions?.Height,
             UploadedBy = httpContext.GetOperatorUsername(),
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            // Reserve the name for cleanup. Only publish the row to readers and duplicate checks after writing.
+            DeletedAt = DateTime.UtcNow
         };
 
         db.MediaResources.Add(media);
         await db.SaveChangesAsync(ct);
+
+        try
+        {
+            using var saveStream = new MemoryStream(bytes);
+            await storage.SaveAsync(saveStream, storedFileName, ct);
+            media.DeletedAt = null;
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // The request may be cancelled. Release the reservation so cleanup can collect any partial file.
+            db.MediaResources.Remove(media);
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
 
         return Results.Json(
             ApiResult.Ok(ToItem(media, 0, options)),
@@ -629,6 +645,7 @@ public class MediaEndpoints : IEndpointDefinition
         HttpContext httpContext,
         CancellationToken ct)
     {
+        // Finish listing before reading reservations. Files from later uploads are outside this cleanup.
         var storedFiles = await storage.ListAsync(ct);
         var knownStoredFileNames = await db.MediaResources
             .Select(static media => media.StoredFileName)

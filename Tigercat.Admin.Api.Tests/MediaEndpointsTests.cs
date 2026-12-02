@@ -3,10 +3,16 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
+using Tigercat.Admin.Api.Data;
 using Tigercat.Admin.Api.Endpoints;
 using Tigercat.Admin.Api.EventBus;
+using Tigercat.Admin.Api.Media;
 using Tigercat.Admin.Api.Tests.Fixtures;
 using Tigercat.Admin.Api.Tests.Stubs;
 using Xunit;
@@ -361,6 +367,89 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         Assert.Equal(executeBody.Data.MatchedCount, executeBody.Data.DeletedCount);
         Assert.False(File.Exists(orphanPath));
         Assert.True(File.Exists(Path.Combine(_factory.MediaRootPath, known.PublicId + ".png")), "Cleanup must keep registered files");
+    }
+
+    [Fact]
+    public async Task CleanupOrphanMedia_KeepsInFlightUpload()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IMediaStorageProvider>();
+            services.AddSingleton<PausingStorage>(provider => new(
+                ActivatorUtilities.CreateInstance<LocalMediaStorageProvider>(provider)));
+            services.AddSingleton<IMediaStorageProvider>(provider => provider.GetRequiredService<PausingStorage>());
+        }));
+        using var client = factory.CreateClient();
+        var storage = factory.Services.GetRequiredService<PausingStorage>();
+        var token = (await LoginAsAdminAsync(client)).Data!.Token!;
+
+        using var form = new MultipartFormDataContent();
+        // 同一测试类共用数据库，上传入口按内容哈希查重，这里用其他用例没有的字节。
+        var file = new ByteArrayContent([0xEF, 0xBE, 0xAD, 0xDE, 0x21]);
+        file.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        form.Add(file, "file", "in-flight.txt");
+        var uploadRequest = AuthRequest(HttpMethod.Post, "/api/media", token);
+        uploadRequest.Content = form;
+        var uploadTask = client.SendAsync(uploadRequest);
+        try
+        {
+            var (name, write) = await storage.PendingWrite.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var path = Path.Combine(_factory.MediaRootPath, name);
+            Assert.False(File.Exists(path));
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+            Assert.True(await db.MediaResources.AnyAsync(media => media.StoredFileName == name));
+
+            await write();
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-2));
+            using var cleanupRequest = AuthRequest(HttpMethod.Post, "/api/media/orphans/cleanup", token);
+            cleanupRequest.Content = JsonContent.Create(new MediaOrphanCleanupRequest(DryRun: false));
+            using var cleanupResponse = await client.SendAsync(cleanupRequest);
+            cleanupResponse.EnsureSuccessStatusCode();
+            var cleanup = await cleanupResponse.ReadApiResponseAsync<MediaOrphanCleanupResponse>();
+            Assert.DoesNotContain(cleanup!.Data!.Items, item => item.StoredFileName == name);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            storage.AllowUploadToContinue.TrySetResult();
+        }
+
+        using var uploadResponse = await uploadTask;
+        Assert.Equal(HttpStatusCode.Created, uploadResponse.StatusCode);
+        var media = (await uploadResponse.ReadApiResponseAsync<MediaItemResponse>())?.Data;
+        Assert.NotNull(media);
+        using var content = await client.GetAsync(media.Url);
+        Assert.Equal(HttpStatusCode.OK, content.StatusCode);
+        Assert.Equal(await file.ReadAsByteArrayAsync(), await content.Content.ReadAsByteArrayAsync());
+    }
+
+    private sealed class PausingStorage(LocalMediaStorageProvider localStorage) : IMediaStorageProvider
+    {
+        public TaskCompletionSource<(string Name, Func<Task> Write)> PendingWrite { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowUploadToContinue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string ProviderName => localStorage.ProviderName;
+
+        public Task SaveAsync(Stream stream, string storedFileName, CancellationToken ct)
+        {
+            PendingWrite.SetResult((storedFileName, () => localStorage.SaveAsync(stream, storedFileName, ct)));
+            return AllowUploadToContinue.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+        }
+
+        public Task<Stream> OpenReadAsync(string storedFileName, CancellationToken ct) => localStorage.OpenReadAsync(storedFileName, ct);
+
+        public Task DeleteAsync(string storedFileName, CancellationToken ct) => localStorage.DeleteAsync(storedFileName, ct);
+
+        public Task<IReadOnlyList<StoredMediaFileInfo>> ListAsync(CancellationToken ct) => localStorage.ListAsync(ct);
+    }
+
+    private static async Task<ApiResponse<LoginResponse>> LoginAsAdminAsync(HttpClient client)
+    {
+        using var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin123"));
+        response.EnsureSuccessStatusCode();
+        return (await response.ReadApiResponseAsync<LoginResponse>())!;
     }
 
     private async Task<string> LoginAsAdminAsync()

@@ -386,7 +386,7 @@ public class UsersEndpoints : IEndpointDefinition
             else
             {
                 var media = await db.MediaResources
-                    .FirstOrDefaultAsync(m => m.Id == request.AvatarMediaId.Value, ct);
+                    .FirstOrDefaultAsync(m => m.Id == request.AvatarMediaId.Value && m.DeletedAt == null, ct);
 
                 if (media is null)
                 {

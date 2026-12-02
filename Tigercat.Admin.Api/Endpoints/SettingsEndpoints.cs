@@ -204,7 +204,8 @@ public class SettingsEndpoints : IEndpointDefinition
             var publicId = MediaUrl.TryGetPublicId(logoEntry.Value);
             if (publicId is not null)
             {
-                var logoMedia = await db.MediaResources.FirstOrDefaultAsync(m => m.PublicId == publicId, ct);
+                var logoMedia = await db.MediaResources
+                    .FirstOrDefaultAsync(m => m.PublicId == publicId && m.DeletedAt == null, ct);
                 if (logoMedia is null)
                 {
                     return Results.Json(
