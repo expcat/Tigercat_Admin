@@ -101,6 +101,14 @@
 - **当前处理：** MockApi `src/approvals.ts` 在 `reduceWorkflowAction` 之后按 .NET 的结果补正（`holdAddsignAfter`、`cancelStaleBeforeAddsigns`、`parkOnReturnTarget`）；生产写回走 .NET `ApprovalStore`，不依赖库归约，所以不阻塞生产路径。见 [frontend.md「审批工作流」](frontend.md#审批工作流v250-一流完整版)。
 - **建议：** 后加签把 `blocked` 任务计入未完成；取消前加签沿 `origin.fromNodeKey` 递归；`completeNode` 消费退回点前检查目标节点是否已取消。验收按 approvals.md 的前加签规则与「退回点作废后的游标」判定表。
 
+<a id="drawer-initial-focus"></a>
+
+### 2.8 React Drawer 首次打开时未聚焦 `initialFocus` 目标 — P1（3.0.2 实装缺口）
+
+- **现象。** 日历页指定 `#calendar-title` 后，移除页面的手动聚焦，首次打开「新建事件」时焦点落在关闭按钮，再次打开才落到标题输入框。Vue 的 `initial-focus` 首次即生效。
+- **实装依据。** React 包 `dist/chunk-VSMPTD76.mjs:131-155,270-281` 中，`open` 为真即允许渲染。顶层 `OverlayPortal` 在布局 effect 中把内容登记到 outlet，随后由 outlet 挂载对话框（`dist/chunk-DAG3V2MV.mjs:27-29,45-58`）。Drawer 首次查找焦点目标时 `dialogRef.current` 仍为空，挂载后 `[open, initialFocus]` 没有变化，选择器不会重新求值。
+- **建议。** 对话框 DOM 挂载后再解析 `initialFocus`。调用方只传选择器时，首次打开和再次打开均应聚焦指定输入框。
+
 ## 3. 本次不纳入的额外范围
 
 - 当前已有动态菜单管理与审批工作流；不把它们列为未实现。不给现有域之外新增部门、岗位、字典、租户等产品域。

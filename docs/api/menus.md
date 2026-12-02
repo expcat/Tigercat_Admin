@@ -62,7 +62,7 @@
 | ---------- | ---- | ------------- | ------ | ---- |
 | `GET /api/menus/schema` | 登录 | 无 | 完整菜单 schema | 未登录 `401` |
 | `POST /api/menus/nodes` | `menu:create` | Body：`MenuNodeWriteRequest`，`key` 必填 | 创建后的节点 | `400` 字段不合法 / 父节点不存在；`409` key 已存在；未登录 `401`；无权限 `403` |
-| `PUT /api/menus/nodes/{key}` | `menu:edit` | Body：字段均可选 | 更新后的节点 | `400` 字段不合法 / 不能移到自身或子孙下；`404` 节点不存在 |
+| `PUT /api/menus/nodes/{key}` | `menu:edit` | Body：字段均可选。`label`、`icon`、`permission`、`iframeSrc` 和 `path` 省略或传 `null` 均保留原值，传空串 `""` 清空。前四项也可用纯空格清空，`path` 只含空格会返回 `400` | 更新后的节点 | `400` 字段不合法 / 不能移到自身或子孙下；`404` 节点不存在 |
 | `DELETE /api/menus/nodes/{key}` | `menu:delete` | Path：`key` | `{ message }` | `400` 不能删除仪表盘或仍有子节点；`404` 节点不存在 |
 
 角色预览不走独立接口：管理页 `GET /api/roles/{id}` 取权限码，在前端调用 core `filterMenuByPermission`。

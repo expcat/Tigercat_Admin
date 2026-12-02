@@ -31,6 +31,11 @@
 | 导出列名与跨提供程序排序 | CSV 表头和 XLSX 列名为 camelCase，与列表字段名一致，见 [统计与导出 API](api/dashboard-export.md) | 列表和导出里关联名称的拼接顺序、按 `DisplayName` 排序时空值的位置随数据库提供程序而变。实现对话建议关联名称按关联 Id 升序（与 PostgreSQL、SQLite 当前输出一致）；空值在升序和降序都排最后（会改变 PostgreSQL 降序和 SQLite、InMemory 升序的现有输出），决定时要明确 `null` 与空字符串是否同组。两项待用户决定 |
 | 事件与监控可靠性 | Redis Stream 事件、幂等与 Monitor 推送的配置见 [运维指南](operations.md#媒体redis-与事件) | 工单保存时的任何 `DbUpdateException` 都返回 `409`「工单编号冲突」；事件通道健康检查与 Redis 消费者各自生成同一消费组名。Redis 消费者名不删除、`XPending` 每轮只取前 10 条、幂等锁被占用时直接 Ack、处理失败没有重试上限和死信、内存幂等服务不清理过期项；监控推送逐连接发送，某个连接抛错时本轮其余连接被跳过。需要先定重试上限和死信口径 |
 | 前端工程与 Mock 的已知差异 | 请求层、标签页和 Mock 认证的现有行为见 [前端规范](frontend.md) 与 [认证契约](api/auth.md) | `utils/request.ts` 对 `Headers` 实例和元组数组的展开会丢失，非 `FormData` 正文一律加 JSON 的 `Content-Type`；`getSafeReturnTo` 硬编码的路径集合与常量重复；eslint 只覆盖 js 和 jsx；autoprefixer 声明了但没有使用，tailwind 相关包列在 dependencies；vite 的 manualChunks 有一段冗余条件。`useTagsView` 在路由尚未提交时关闭目标标签会被当成后台关闭，根因未动，e2e 用例已改为等路由提交后再关闭。Mock 用户名按 JS `toLowerCase()` 保存，`İx` 存成含组合点的 `i̇x`（.NET 的 `ToLowerInvariant` 保留 `İ`）；管理端创建与 CSV 导入按保存值校验，Mock 拒绝 `İx` 和 50 个 `İ`，.NET 接受；登录用 JS `trim()`，与写入口的 `trimDotNet` 对 U+0085 等首尾空白的处理不同 |
+| 媒体 Logo 缓存（H31） | 强制删除站点 Logo 时，先让设置缓存失效，再保存清空的 Logo 和引用删除 | 缓存失效与数据库保存之间，并发读取可能把旧 Logo 写回缓存，缓存有效期为 5 分钟 |
+| 工单 UTC 测试（H54） | 创建工单用例将存储时间与请求前后的 UTC 时间比较，在 UTC+8 可识别误用 `DateTime.Now` 的写入 | 本地 UTC 偏移为零时，两种写法的时间值相同。若要让门禁在各时区都能识别，可指定非零偏移的测试时区或检查写入代码 |
+| Mock 评论目标（H66） | 当前读写均按 .NET 空白规则裁剪 `targetId`，工单与项目页使用规范 ID | 旧演示会话里手工写入、首尾带 U+0085 的 ID 会因查询时去掉该字符而匹配不到。`targetType` 在 Mock 用 JS `trim()`，在 .NET 用 `NormalizeOptional`，两者对 U+0085 等字符的处理不同 |
+| 注册成功页与异常页（H77） | Vue 异常页根据 vue-router 历史状态判断能否后退，React 使用路由索引 | 注册成功页左侧装饰文案不同。首条异常页经手动改 hash 离开再后退时，Vue 可能允许再次后退离站，React 拦住。首条目经站内跳转、后退，再手动改 hash 到异常页时，Vue 可能继承已失效的 `forward` 并回落到首页路由，React 仍可退回首条目 |
+| Mock 布尔设置（H82） | `parseDotNetBool` 去首尾空白并忽略大小写，接受 `true`、`false`。设置写入会拒绝含 NUL 的值 | 对首尾带 U+0000 的存量值，.NET `bool.TryParse` 会去掉该字符，Mock 保留并判为无效。正常演示写入不会产生这种值 |
 
 编辑器使用内置引擎；确定编辑需求后再评估 engine / highlighter。Help 的 Anchor / ScrollSpy 绑定 Shell 滚动容器；UP-10 的文章入口、搜索、分页和 FAQ 已实现并通过双端定向验证。
 

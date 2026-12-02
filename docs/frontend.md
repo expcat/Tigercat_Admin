@@ -113,7 +113,7 @@ Vue 端将 `@expcat/tigercat-react` 替换为 `@expcat/tigercat-vue`。根 `Conf
 | — | `/403` `/404` `/500` | 异常页（公共独立布局，不进菜单） | 无（独立兜底页） |
 | — | `/login` `/register` `/forgot-password` `/register-success` | 游客认证页（Guest shell，不进菜单） | 无（游客路由） |
 
-React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-router-dom` 管路由；Vue 通过 `vue-router`、`ProtectedShell`、`GuestShell` 与路由 meta `requiresPermission` 守卫管理。业务页 path / permission 来自 schema 记录（`home` 仍不把 `dashboard:view` 写成路由守卫，以免权限接口失败时仪表盘进不去）。未知路径统一重定向 `/404`；已登录但缺少入口权限（`/users` 需 `user:view`、`/roles` 需 `role:view`、`/menus` 需 `menu:view`、`/files` 需 `media:view`）重定向 `/403`，权限加载完成前守卫保持加载态避免误判。带有效会话（token 非空）打开游客页时也先等权限加载完成，再决定跳回原页还是显示表单：Vue 守卫 `await permission.load`，React `GuestRoute` 记住进入地址时的会话 token，权限未加载完成且未失败时显示「加载中...」，登录成功流程里会话是后来写入的，表单保持不动。刷新后都从 `SESSION_KEY` 读取会话并加载权限；MockApi 演示账号 `demo` 为只读权限（无 `user:view`/`role:view`/`menu:view`/`media:view`），用于演示 403 场景。项目详情与审批详情都是动态参数路由：双端参数名均为 `id`（React `useParams().id`，Vue `useRoute().params.id`）；未知 id 渲染页内空态，不跳出 Shell。审批详情高亮侧栏 `approvals`。
+React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-router-dom` 管路由；Vue 通过 `vue-router`、`ProtectedShell`、`GuestShell` 与路由 meta `requiresPermission` 守卫管理。业务页 path / permission 来自 schema 记录（`home` 仍不把 `dashboard:view` 写成路由守卫，以免权限接口失败时仪表盘进不去）。未知路径统一重定向 `/404`；已登录但缺少入口权限（`/users` 需 `user:view`、`/roles` 需 `role:view`、`/menus` 需 `menu:view`、`/files` 需 `media:view`）重定向 `/403`，权限加载完成前守卫保持加载态避免误判。带有效会话（token 非空）打开游客页时也先等权限加载完成，再决定跳回原页还是显示表单：Vue 守卫 `await permission.load`，React `GuestRoute` 记住进入地址时的会话 token，权限未加载完成且未失败时显示「加载中...」，登录成功流程里会话是后来写入的，表单保持不动。Vue 的 `App.vue` 在首次导航完成前也显示「加载中...」。刷新后都从 `SESSION_KEY` 读取会话并加载权限；MockApi 演示账号 `demo` 为只读权限（无 `user:view`/`role:view`/`menu:view`/`media:view`），用于演示 403 场景。项目详情与审批详情都是动态参数路由：双端参数名均为 `id`（React `useParams().id`，Vue `useRoute().params.id`）；未知 id 渲染页内空态，不跳出 Shell。审批详情高亮侧栏 `approvals`。
 
 ## 视觉与布局规则
 
@@ -127,6 +127,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - 页面操作说明使用 `PageActionPanel`，提示或说明用 `MutedPanel`，图表无数据用 `ChartEmptyState`。`PageActionPanel` 默认在 `lg` 让说明与操作同排；多组动作或整行筛选使用 `stacked`，由实际操作区分组并负责窄屏换行。
 - 弹层内容长时使用 `p2-modal-scroll`，确认类操作优先用 Tigercat `Modal`、`Popconfirm`、`Message`。
 - 日期 / 时间 / 树选择层一次 Escape 后隐藏并恢复原触发输入或同一输入控件中的按钮；嵌套 Drawer 保留父层。验收同时看可见状态、aria-expanded 与 activeElement，不接受焦点落到 BODY。
+- 日历页首次打开「新建事件」时，Tigercat React 3.0.2 的 Drawer 会在对话框挂载前查找 `initialFocus`。React 保留 `requestAnimationFrame` 聚焦日程标题，Vue 直接使用 `initial-focus`。`e2e/overlay-focus.spec.ts` 的 `/calendar` 用例验证 Esc 关闭和焦点恢复。见[上游需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus)。
 - Switch 必须由 FormItem 标签关联，或提供与可见标题一致的 aria-label；任务列表名称包含任务名。不要把旁边的独立 Text 当作已经关联的标签。
 - 仪表盘趋势图低于 640px 使用 xTicks=3，桌面保留原密度；刻度减少只影响显示，不裁掉数据或导出内容。
 - 表格工具栏、批量操作、列开关和导出字段必须保证移动端可换行、不遮挡、不溢出。
@@ -147,7 +148,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 | Shell 全局挂件 | `Spotlight`、`Tour`、`FloatButton`/`FloatButtonGroup`、`BackTop`、`Badge`、`Popover`、`Drawer`、`ChatWindow`、`Notification` | 命令面板 ⌘K、首登引导、右下快捷动作/回到顶部、消息铃铛（toast 用 `actions` 渲染一个「查看」动作）、在线客服坞（`ChatDock` 发送仍走 `POST /api/chat/messages`，已登录时连 `/hubs/chat` 收完整列表 fan-out；Mock/无 WS 时只 REST。不要把 hub 事件当成 `Message` toast） |
 | 登录/注册 | `Card`、`Form`、`FormItem`、`Input`、`Button`、`Message` | 官方 rules 校验、首个无效字段焦点、Enter 提交、防重复提交、失败重试、离页取消请求与安全返回 |
 | 仪表盘 | `Alert`、`Card`、`Text`、`Tag`、`Select`、`Statistic`、`Loading`、`Empty`、`LineChart`、`BarChart`、`PieChart`、`Marquee`、`DataExport`、`Row`/`Col` | 概览与趋势独立请求、取消旧请求、错误重试、图表空状态、按权限快捷跳转（用户 / 角色 / 系统设置 / 日志分别按目标页数据接口的 `user:view` / `role:view` / `setting:view` / `audit:view` 过滤）、统计区上方公告示例跑马灯（文档流，不遮挡指标卡片）、概览区按 `trendDays` 导出当前统计与趋势（`GET /api/export/overview` Blob，不用页面 JSON.stringify）、系统信息栅格 |
-| 用户管理 | `DataTableWithToolbar`、`Avatar`、`Button`、`ContextMenu`、`Input`、`Modal`、`Form`、`Select`、`Tag`、`Checkbox`、`CropUpload` | 服务端分页搜索、排序、列显隐、按账号保存命名筛选视图、批量状态失败保留确认与选择、头像裁剪、角色选择、窄屏卡片模式、行右键菜单（编辑 / 启停 / 删除，权限不足隐藏或禁用）、工具栏独立 `导出` / `新增用户` 按钮 |
+| 用户管理 | `DataTableWithToolbar`、`Avatar`、`Button`、`ContextMenu`、`Input`、`Modal`、`Form`、`Select`、`Tag`、`Checkbox`、`CropUpload` | 服务端分页搜索、排序、列显隐、按账号保存命名筛选视图、批量状态失败保留确认与选择、头像裁剪（`accept` 限 PNG、JPEG、GIF、WebP、SVG，提示列出这五种格式与 2 MB 上限）、角色选择、窄屏卡片模式、行右键菜单（编辑 / 启停 / 删除，权限不足隐藏或禁用）、工具栏独立 `导出` / `新增用户` 按钮 |
 | 角色管理 | `DataTableWithToolbar`、`Tree`、`Checkbox`、`Modal`、`Popconfirm`、`Select`、`Tag` | 权限树、角色用户配置、导出字段、删除确认、窄屏卡片模式 |
 | 菜单管理 | `Tree`、`Menu`、`Card`、`Modal`、`Form`、`Select`、`Switch`、`Popconfirm`、`Empty` | schema 树 CRUD（`/api/menus/schema` + `/api/menus/nodes`）、按角色 `filterMenuByPermission` 预览、`schemaToRouteRecords` 计数；schema 读取失败隐藏菜单树并提供重试，切换角色取消旧请求，失败可重试且不显示成功预览。不要自写第二套菜单渲染 |
 | 按钮权限 | `Button`、`Card`、`Tag`、`Text` | `/permission-demo` 演示按钮级隐藏：React `PermissionGuard`（含 fallback / `mode="any"|"all"`），Vue `v-permission` / `v-permission.any` 与 `usePermission` fallback。点击只 toast |
@@ -337,7 +338,7 @@ AuditLogs 的列表 effect / watch 只依赖权限、查询、页码与目标事
 - 用户批量启用 / 禁用共用 `POST /api/users/batch-status`；静态 Mock 已补齐该端点和整批校验，取消不请求，失败保留选择与确认框。成功后列表与状态筛选读取更新后的值；Mock 会话及事件边界见 [用户 API](api/users.md)。
 - 用户与角色编辑清空显示名称 / 描述时提交空字符串；用户头像上传只接收当前编辑会话的结果，关闭、切换记录或离页后丢弃迟到响应。单行启停确认不改写批量勾选；用户 / 角色保存、删除和权限保存后，焦点回到仍存在的行操作或新增入口。
 - 用户角色选项与菜单角色预览顺序读取全部角色分页。角色权限目录加载失败时显示错误与重试并禁用保存；角色菜单预览包含主菜单、底栏和项目图标。
-- 角色编辑表单按 [角色 API](api/roles.md) 的可选字段契约提交：Admin 角色的权限没有改动时省略 `permissionIds`，只提交名称和描述。删除角色成功后只移除被删角色的勾选，其余勾选及 sessionStorage 里的选中行保留。
+- 角色编辑表单按 [角色 API](api/roles.md) 的可选字段契约提交：Admin 角色的权限没有改动时省略 `permissionIds`，只提交名称和描述。用户或角色的单行删除成功时，从工作台此刻保存的勾选中移除该 ID，当前页面订阅本页工作台的勾选变化。回页后即使收到旧页面的删除结果，也会取消对应行的勾选，保留其他已选行。
 - 系统设置初次 GET 失败时仅显示错误与重试，不展示可编辑空表单。保存只 PUT 有变化的项，成功使用响应更新已保存值；失败保留草稿和确认框，取消不发送 PUT。Logo 上传只改表单引用，预览 / 当前表单值与当前持久化值分别显示；恢复默认值也需确认保存。服务端 `theme.mode` / `theme.primaryColor` / `theme.compactMode` 与 Shell 本机外观偏好分别保存，水印开关为本机立即生效。分组顺序跟随 `GET /api/settings` 的 `key` 升序（认证、运维、安全、站点、主题），页面不写死顺序；`SETTINGS_GROUP_LABELS` 提供各组标题，它的键也是展开集合的初始值，接口返回的分组前缀随后并入。布尔开关用 `isSettingTrue` 判断显示，语义与 .NET `bool.TryParse` 一致：先忽略大小写比较，不一致时去掉首尾的 `char.IsWhiteSpace` 空白和 U+0000 再比较，只认 `true`，其余值显示关闭；拨动后写入规范的 `true` / `false`。
 - Logo 选择沿用原生文件输入与 `uploadMediaFile`，保持 React 开发 StrictMode 可用；`accept` 只列媒体 API 白名单内的 PNG、JPEG、GIF、WebP、SVG，提示文案同步列出格式；前端只预检图片 MIME 和 2 MB 上限，白名单外的类型由服务端返回「不支持的文件类型」。上传失败 / 取消保留旧草稿与持久化值。上传期间禁保存 / 恢复，取消中止请求、忽略迟到响应并将焦点恢复到选择按钮；离页中止上传。工单没有附件接口，新建表单只说明该边界，不提供无效文件选择。
 - Vue `Modal` 的 `@ok` 校验失败或请求失败必须 `return false`，否则组件会关闭 `v-model:open`。双端直接返回提交 Promise，让组件在处理中阻止重复确认；取消路径只关闭弹层。修改密码弹层使用受控 `:open` + `@update:open`，保存中的关闭请求与取消都必须保留弹层；失败原因显示在弹层内的 `Alert`，双端一致。
@@ -457,6 +458,6 @@ MockApi 在 `src/approvals.ts` 调用 Core 的 `reduceWorkflowAction` 后，保�
 
 `/files` 每页 20 条，筛选和翻页清除旧选择。详情统一进入 `/files/:id`（`media:view`），双端 `page-map` 提供懒加载入口，Shell 高亮文件菜单并追加媒体详情面包屑，tags-view 复用文件管理标签。详情按 ID 读取，取消旧请求并清理旧数据，区分无效 ID / 404、403、加载失败与重试；展示元数据、只读标注和引用来源，使用 `CopyButton` 复制资源 URL 或站内链接。上传框 `accept` 只列媒体 API 默认白名单内的 PNG、JPEG、GIF、WebP、SVG、PDF、TXT、CSV、JSON、XLS、XLSX，图片 MIME 与扩展名均显式列出，提示文案同步列出格式与 10 MB 上限。MIME 或扩展名不受支持时，服务端分别返回「不支持的文件类型」或「不支持的文件扩展名」。文件上传失败保留原文件以重试，重复文件提供已有详情入口；删除前引用读取失败时禁止提交，普通删除与清理 Logo / 头像 / 文章附件的强制删除共用一个确认弹层。暗色使用主题 token。
 
-附件选择沿用 FilesPage 的原生文件输入与现有媒体上传 API，待处理列表只保存原文件、错误和请求取消句柄，成功媒体进入附件列表。数量校验在发请求前执行：已有 10 个再选 3 个会整批拒绝并提示剩余 2 个名额；处理中与失败项占用名额，失败项须重试或移除后再保存。取消与重新加载中止请求，并忽略迟到响应。编辑器、裁剪与标注继续从 `utils/lazyTigercat` 加载。
+附件选择沿用 FilesPage 的原生文件输入，两页的 `accept` 共用 `utils/media.ts` 中的 `FILE_UPLOAD_ACCEPT`，上传调用现有媒体 API，待处理列表只保存原文件、错误和请求取消句柄，成功媒体进入附件列表。数量校验在发请求前执行：已有 10 个再选 3 个会整批拒绝并提示剩余 2 个名额；处理中与失败项占用名额，失败项须重试或移除后再保存。取消与重新加载中止请求，并忽略迟到响应。编辑器、裁剪与标注继续从 `utils/lazyTigercat` 加载。
 
 附件、Logo 与导入沿用原生文件输入，保留全局 StrictMode。rc.2 Upload 的 StrictMode 生命周期缺口（控制器随 ref 复用，effect 重放后已 dispose）在 3.0.2 已落地：React `Upload` 在 `useLayoutEffect` 里创建控制器，清理时置空，effect 重放会重新创建（`dist/chunk-ZXCW4UXM.mjs:262`）。页面没有迁回 `Upload`，现状由各页已实现的取消、重试、名额校验与焦点恢复决定。组件契约核对事实：Vue Upload 列表事件为 `update:fileList`，React 为 `onChange(file, fileList)`；`customRequest` 必须同步返回 `{ abort }`，不能返回 Promise；Vue `.d.mts` 仍没有声明实现里已 expose 的 `abort(uid?)`。

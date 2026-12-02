@@ -22,7 +22,7 @@
 | ---------- | ---- | ------------- | ------ | ----------- |
 | `GET /api/settings` | `setting:view` | 无 | 设置项数组，按 `key` 升序；读路径走 HybridCache `GetOrSet`（TTL 5 分钟），写入后失效 | - |
 | `GET /api/settings/{key}` | `setting:view` | Path：`key`，与已有 Key 精确匹配，区分大小写 | 设置项对象（与列表共用同一缓存条目） | `404` 设置项不存在 |
-| `PUT /api/settings` | `setting:edit` | 请求体包含至少一项的 `settings[]`。每项的 `key` 和 `value` 均为字符串，`value` 最长 2000 | 更新后的设置项数组，按 `key` 升序 | `400` 数组缺失、空数组、元素为 null、Key 空白、Key 或 Value 类型无效、Value 超长、安全策略值非法、审计保留天数非法、Logo 媒体不存在或非图片。`404` Key 不存在。事件 `admin.setting.updated` |
+| `PUT /api/settings` | `setting:edit` | 请求体包含至少一项的 `settings[]`。每项的 `key` 和 `value` 均为字符串，`value` 最长 2000 | 更新后的设置项数组，按 `key` 升序 | `400` 数组缺失、空数组、元素为 null、Key 空白、Key 或 Value 类型无效、Value 超长、安全策略值非法、审计保留天数非法、Logo 媒体不存在（含未发布）或非图片。`404` Key 不存在。事件 `admin.setting.updated` |
 
 更新规则：
 

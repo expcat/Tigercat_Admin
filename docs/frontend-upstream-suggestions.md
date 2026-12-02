@@ -17,6 +17,7 @@
 | Cron 数值子字段草稿校验 | 非整数草稿不进入组件校验，Admin 提交前已防护；中文摘要与范围表达已落地 | [需求 2.2](tigercat-upstream-requirements.md#cron-draft-validation) |
 | 主题 dark 变体 | 3.0.2 插件未声明按类生效的 `dark` 变体，组件内 `dark:` 类跟随系统偏好，Admin 样式入口用 `@custom-variant dark` 兜底 | [需求 2.6](tigercat-upstream-requirements.md#theme-dark-variant) |
 | 工作流归约的前加签与退回点 | P1，3.0.2 仍开放 | [需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign) |
+| React Drawer 首次打开的焦点 | 日历页在下一帧聚焦标题输入框 | [需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus) |
 
 SchemaForm 高级能力、人机验证码、图表基元精细联动仍推迟；不把已存在的 SchemaForm 渲染器列为缺口。
 

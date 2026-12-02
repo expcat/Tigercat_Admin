@@ -36,7 +36,7 @@
 | `GET /api/media/{publicId}/content` | 否 | Path：`publicId` | 文件流 | `404` 媒体资源或本地文件不存在；响应含 `Cache-Control` 和 `X-Content-Type-Options: nosniff` |
 | `DELETE /api/media/{id}` | `media:delete` | Query：`force=true` 可强制删除已知引用 | `{ message }` | `404` 不存在；`409` 被引用或存在未知业务引用；失败事件 `admin.media.delete.failed`，强制删除事件 `admin.media.delete.forced` |
 | `POST /api/media/batch-delete` | `media:delete` | Body：`ids` 必填；`force` 可选 | `{ message }` | `400` 未选择；`404` 任一 ID 不存在；`409` 任一资源被引用或存在未知引用；事件同删除 |
-| `POST /api/media/orphans/cleanup` | `media:delete` | Body：`dryRun` | `dryRun`、`matchedCount`、`deletedCount`、`items[]` | 非 dry-run 发事件 `admin.media.orphans.cleaned` |
+| `POST /api/media/orphans/cleanup` | `media:delete` | Body：`dryRun` | `dryRun`、`matchedCount`、`deletedCount`、`items[]` | .NET 先列出文件，再读取全部媒体记录，仅匹配清单中没有对应记录的文件，与修改时间无关。上传先提交记录再写文件。试运行列出相同的候选，实际执行才删除。.NET 实际执行时发事件 `admin.media.orphans.cleaned`。Mock 的内容随媒体记录保存，预览与执行均返回零计数和空列表 |
 
 强制删除会清理已知 `site.logo`、`user.avatar` 与 `content.attachment` 引用（文章附件以此为唯一来源）。涉及 `site.logo` 时，先让设置缓存失效，再保存 `site.logo` 清空和引用删除。缓存失效失败时请求返回 `500`，数据库引用和文件保持不变，可以重试。只清理头像或文章附件时不让设置缓存失效。遇到未知业务引用时即使 `force=true` 也返回 `409`。
 
