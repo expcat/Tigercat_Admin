@@ -16,7 +16,7 @@
 | `avatarUrl` | string \| null | 头像内容 URL |
 | `createdAt` | string | UTC 创建时间 |
 | `updatedAt` | string \| null | UTC 更新时间 |
-| `roles` | array | `{ id, name }[]` |
+| `roles` | array | `{ id, name }[]`，按角色 ID 升序 |
 
 ## 端点
 
@@ -29,6 +29,8 @@
 | `DELETE /api/users/{id}` | `user:delete` | Path：`id` | `{ message }` | `400` 不能删除自己 / 最后一个可用管理员；`404` 用户不存在；事件 `admin.user.deleted` |
 | `POST /api/users/batch-delete` | `user:delete` | Body：`ids` 必填且至少一个 | `{ message }` | `400` 未选择、包含当前登录用户、删除最后一个可用管理员；`404` 未找到任何用户；事件 `admin.user.batch.deleted` |
 | `POST /api/users/batch-status` | `user:edit` | Body：`ids` 必填，`status` 必填且为 `0` 或 `1` | `{ message }` | `400` 未选择、状态无效、禁用当前用户、禁用最后一个可用管理员；`404` 任一用户 ID 不存在；事件 `admin.user.batch.status.updated` |
+
+按 `displayName` 排序时，升序和降序都把 `null` 与空字符串作为同一组放在末尾。同值时按用户 ID 同方向排序，列表与导出一致。
 
 创建用户与 [CSV 导入](import.md) 共用 `ValidateNewUser` 和当前 `AuthPolicySettings`。用户名 trim 后转小写，允许 `char.IsLetterOrDigit`（含中文等 Unicode 字母和数字）、下划线、短横线与点。新用户默认 Active（`0`）；可选角色 ID 须有效，密码使用现有 ASP.NET Identity PBKDF2 存储。CSV 导入同样要求 `user:create`，已有用户名改为逐行跳过，成功写入现有用户表并发布同类事件。
 

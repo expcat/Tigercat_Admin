@@ -30,6 +30,8 @@
 
 角色导出字段：`id`、`name`、`description`、`createdAt`、`permissions`、`userCount`。
 
+用户导出的 `roles` 按角色 ID 升序拼接角色名，角色导出的 `permissions` 按权限 ID 升序拼接权限码，分隔符均为半角分号加一个空格。按 `displayName` 导出时遵循[用户列表](users.md)的空值与同值排序规则。
+
 报表导出字段：`section`、`visits`、`orders`、`conversionRate`、`revenue`、`channel`、`channelVisits`、`channelOrders`、`channelRate`、`channelAmount`。`section` 为 `kpi` 或 `channel`。
 
 概览导出字段：`section`、`key`、`label`、`value`。`section` 为 `overview`（KPI）或 `trend`（按日新增用户）。

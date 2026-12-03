@@ -14,8 +14,8 @@
 | `name` | string | 角色名称 |
 | `description` | string \| null | 描述 |
 | `createdAt` | string | UTC 创建时间 |
-| `permissions` | array | `{ id, code, description }[]` |
-| `users` | array | `{ id, username, displayName }[]` |
+| `permissions` | array | `{ id, code, description }[]`，按权限 ID 升序 |
+| `users` | array | `{ id, username, displayName }[]`，按用户 ID 升序 |
 
 ## 端点
 

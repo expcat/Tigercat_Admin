@@ -80,7 +80,7 @@
 | 字段 | 说明 |
 | ---- | ---- |
 | `action` | `approve` / `reject` / `transfer` / `addsign` / `return` / `cancel` / `withdraw`（= `cancel`）/ `comment` / `request_changes` |
-| `comment` | 意见；`comment` 动作必填 |
+| `comment` | `comment` 动作必填。其他动作取实际节点（显式 `nodeKey` 优先，否则取游标）对应按钮的 `commentRequired`。显式 `false` 允许省略，未配置时驳回、退回、退回修改默认必填。意见先去除首尾空白（含 U+0085 和 U+FEFF），再取前 500 个 UTF-16 码元。必填意见缺失或全为空白时返回 `400`，实例保持原状态 |
 | `transferTo` / `assignee` | 转交目标 |
 | `addsignTo` / `assignees` | 加签对象（不可含当前操作人） |
 | `position` | 加签 `before` \| `after`（默认 `before`）。API 接受后加签的条件见下表 `addsign` `after`。审批详情页的按钮另有限制：或签节点只给前加签；带 `tasks` 的会签节点上只剩本人一个未处理任务（`pending` 或 `active`）时才给后加签（`approvalAddsignPositions`） |
