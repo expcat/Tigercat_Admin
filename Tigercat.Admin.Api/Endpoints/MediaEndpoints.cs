@@ -464,6 +464,7 @@ public class MediaEndpoints : IEndpointDefinition
         AdminDbContext db,
         IMediaStorageProvider storage,
         ICacheService cache,
+        ILogger<MediaEndpoints> logger,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
         CancellationToken ct)
@@ -519,7 +520,7 @@ public class MediaEndpoints : IEndpointDefinition
                     statusCode: 409);
             }
 
-            await ClearKnownReferencesAsync(db, media.References.ToArray(), cache, ct);
+            await ClearKnownReferencesAsync(db, media.References.ToArray(), cache, logger, ct);
             await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, [media], media.References.Count, ct);
         }
 
@@ -537,6 +538,7 @@ public class MediaEndpoints : IEndpointDefinition
         AdminDbContext db,
         IMediaStorageProvider storage,
         ICacheService cache,
+        ILogger<MediaEndpoints> logger,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
         CancellationToken ct)
@@ -605,7 +607,7 @@ public class MediaEndpoints : IEndpointDefinition
                     statusCode: 409);
             }
 
-            await ClearKnownReferencesAsync(db, mediaItems.SelectMany(static media => media.References).ToArray(), cache, ct);
+            await ClearKnownReferencesAsync(db, mediaItems.SelectMany(static media => media.References).ToArray(), cache, logger, ct);
             await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, mediaItems, references.Length, ct);
         }
 
@@ -734,6 +736,7 @@ public class MediaEndpoints : IEndpointDefinition
         AdminDbContext db,
         IReadOnlyCollection<MediaReferenceEntity> references,
         ICacheService cache,
+        ILogger<MediaEndpoints> logger,
         CancellationToken ct)
     {
         var clearsSiteLogo = references.Any(static reference =>
@@ -771,17 +774,20 @@ public class MediaEndpoints : IEndpointDefinition
             }
         }
 
-        // Forced deletion clears site.logo in the database. The cached settings must
-        // be dropped as well, or GET /api/settings keeps serving the deleted URL.
-        // Nothing is saved before that succeeds: when the cache cannot be reached the
-        // request fails with no change made, and a retry repeats both steps.
-        if (clearsSiteLogo)
-        {
-            await SettingsCache.InvalidateAsync(cache, ct);
-        }
-
         db.MediaReferences.RemoveRange(references);
         await db.SaveChangesAsync(ct);
+
+        if (clearsSiteLogo)
+        {
+            try
+            {
+                await SettingsCache.InvalidateAsync(cache, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Failed to invalidate settings cache after clearing site.logo.");
+            }
+        }
     }
 
     private static Task PublishMediaDeleteForcedAsync(

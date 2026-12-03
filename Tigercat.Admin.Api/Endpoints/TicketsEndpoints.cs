@@ -112,6 +112,7 @@ public class TicketsEndpoints : IEndpointDefinition
     private static async Task<IResult> CreateTicket(
         CreateTicketRequest request,
         AdminDbContext db,
+        ILogger<TicketsEndpoints> logger,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -147,10 +148,18 @@ public class TicketsEndpoints : IEndpointDefinition
                     ApiResult.Ok(ToResponse(ticket)),
                     AppJsonContext.Default.ApiResponseTicketResponse);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (AdminDbContext.IsUniqueViolation(ex, "Tickets", nameof(TicketEntity.PublicId)))
             {
                 db.Entry(ticket).State = EntityState.Detached;
                 ticket.Id = 0;
+            }
+            catch (DbUpdateException ex)
+            {
+                logger.LogError(ex, "Failed to save ticket.");
+                return Results.Json(
+                    ApiResult.Fail<TicketResponse>("工单保存失败", 500),
+                    AppJsonContext.Default.ApiResponseTicketResponse,
+                    statusCode: 500);
             }
         }
 

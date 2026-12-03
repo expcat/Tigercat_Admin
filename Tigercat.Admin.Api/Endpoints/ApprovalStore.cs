@@ -31,7 +31,7 @@ internal sealed class ApprovalInstance
     public Dictionary<string, string>? FormValues { get; set; }
 }
 
-internal sealed class ApprovalStore
+internal sealed class ApprovalStore(ILogger<ApprovalStore> logger)
 {
     internal static readonly string[] AllowedLanes = ["todo", "done", "cc", "started"];
     internal static readonly string[] AllowedActions =
@@ -50,13 +50,8 @@ internal sealed class ApprovalStore
 
     private readonly object _gate = new();
     private readonly SemaphoreSlim _actionGate = new(1, 1);
-    private readonly List<ApprovalInstance> _items;
+    private readonly List<ApprovalInstance> _items = Seed();
     private int _nextNumber = 1100;
-
-    public ApprovalStore()
-    {
-        _items = Seed();
-    }
 
     public (ApprovalListItemResponse[] Items, int Total, int Page, int PageSize) List(
         string username,
@@ -314,7 +309,16 @@ internal sealed class ApprovalStore
             working.UpdatedAt = now;
             var ticketStatus = ResolveTicketStatus(working, actionName);
             var detail = ToDetail(working);
-            await syncTicket(working.TicketId, ticketStatus, ct);
+            try
+            {
+                await syncTicket(working.TicketId, ticketStatus, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Failed to update ticket {TicketId} for approval {ApprovalId}.", working.TicketId, id);
+                return Fail(500, "审批动作保存失败");
+            }
+
             lock (_gate)
             {
                 _items[_items.IndexOf(item)] = working;

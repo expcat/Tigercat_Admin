@@ -34,9 +34,8 @@ public class EfUserStore : IUserStore
             await _context.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (_context.IsUniqueViolationOnTable(ex, nameof(AdminDbContext.Users)))
         {
-            // Handle race condition where another request created the user
             _context.Entry(user).State = EntityState.Detached;
             return false;
         }
@@ -65,6 +64,7 @@ public class EfUserStore : IUserStore
         }
 
         user.PasswordHash = newPasswordHash;
+        user.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(ct);
         return true;
     }

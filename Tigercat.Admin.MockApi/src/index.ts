@@ -1726,6 +1726,15 @@ function writeState(storageKey: string, state: DemoState) {
   window.sessionStorage.setItem(storageKey, JSON.stringify(state));
 }
 
+function tryWriteState(storageKey: string, state: DemoState, errorMessage: string): Response | null {
+  try {
+    writeState(storageKey, state);
+    return null;
+  } catch {
+    return makeError(errorMessage, 500);
+  }
+}
+
 function toUserItem(state: DemoState, user: DemoUser): UserItem {
   const roles = user.roleIds
     .map((id) => state.roles.find((role) => role.id === id))
@@ -2156,6 +2165,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const username = resolveForgotUsername(channel, target);
     if (state.passwords[username] !== undefined) {
       state.passwords[username] = password;
+      const user = state.users.find((item) => item.username === username);
+      if (user) user.updatedAt = new Date().toISOString();
     }
     delete state.pendingForgot[`${channel}:${target.toLowerCase()}`];
     writeState(storageKey, state);
@@ -2187,8 +2198,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       roleIds: [],
     });
     latest.passwords[username] = passwordHash;
-    writeState(storageKey, latest);
-    return makeJson({ username }, { status: 201 });
+    return tryWriteState(storageKey, latest, '用户注册失败') ?? makeJson({ username }, { status: 201 });
   }
 
   if (path === '/api/auth/change-password' && method === 'POST') {
@@ -2206,6 +2216,8 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     const latest = readState(storageKey);
     if (latest.passwords[username] !== expected) return makeError('旧密码错误', 401);
     latest.passwords[username] = passwordHash;
+    const user = latest.users.find((item) => item.username === username);
+    if (user) user.updatedAt = new Date().toISOString();
     writeState(storageKey, latest);
     return makeJson({ message: '密码修改成功' });
   }
@@ -3297,8 +3309,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
         ticket.updatedAt = nowTicketLabel();
       }
     }
-    writeState(storageKey, state);
-    return makeJson(result.detail);
+    return tryWriteState(storageKey, state, '审批动作保存失败') ?? makeJson(result.detail);
   }
 
   const approvalMatch = path.match(/^\/api\/approvals\/([^/]+)$/);
@@ -3347,8 +3358,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       messages: [],
     };
     state.tickets.unshift(item);
-    writeState(storageKey, state);
-    return makeJson(item);
+    return tryWriteState(storageKey, state, '工单保存失败') ?? makeJson(item);
   }
 
   const ticketMessageMatch = path.match(/^\/api\/tickets\/([^/]+)\/messages$/);

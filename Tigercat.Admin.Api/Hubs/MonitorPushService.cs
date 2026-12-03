@@ -24,8 +24,15 @@ public sealed class MonitorPushService(
                 var snapshot = snapshots.Next();
                 foreach (var client in due)
                 {
-                    await hub.Clients.Client(client.ConnectionId)
-                        .SendAsync(RealtimeHubs.SnapshotEvent, snapshot, stoppingToken);
+                    try
+                    {
+                        await hub.Clients.Client(client.ConnectionId)
+                            .SendAsync(RealtimeHubs.SnapshotEvent, snapshot, stoppingToken);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex, "Monitor push to connection {ConnectionId} failed.", client.ConnectionId);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -66,6 +66,7 @@ public class AuthEndpoints : IEndpointDefinition
 
     private static async Task<IResult> Register(
         RegisterRequest request,
+        ILogger<AuthEndpoints> logger,
         IUserStore userStore,
         IEventPublisher eventPublisher,
         AdminDbContext db,
@@ -109,7 +110,20 @@ public class AuthEndpoints : IEndpointDefinition
         }
 
         var passwordHash = PasswordHasher.Hash(request.Password);
-        var created = await userStore.TryCreateUserAsync(username, passwordHash, ct);
+        bool created;
+        try
+        {
+            created = await userStore.TryCreateUserAsync(username, passwordHash, ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogError(ex, "Failed to save registered user.");
+            return Results.Json(
+                ApiResult.Fail<UserResponse>("用户注册失败", 500),
+                AppJsonContext.Default.ApiResponseUserResponse,
+                statusCode: 500);
+        }
+
         if (!created)
         {
             return Results.Json(

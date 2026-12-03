@@ -1,5 +1,7 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Npgsql;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Tigercat.Admin.Api.Data.Entities;
 
@@ -34,6 +36,45 @@ public class AdminDbContext : DbContext
     public DbSet<ContentArticleEntity> ContentArticles => Set<ContentArticleEntity>();
     public DbSet<JobEntity> Jobs => Set<JobEntity>();
     public DbSet<ImportJobEntity> ImportJobs => Set<ImportJobEntity>();
+
+    internal static bool IsUniqueViolation(DbUpdateException error, string table, string column) =>
+        error.InnerException switch
+        {
+            PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg =>
+                pg.TableName == table && pg.ConstraintName == $"IX_{table}_{column}",
+            // SQLite reports the indexed columns in the message for SQLITE_CONSTRAINT_UNIQUE.
+            SqliteException { SqliteExtendedErrorCode: 2067 } sqlite =>
+                sqlite.Message.Contains($"'UNIQUE constraint failed: {table}.{column}'", StringComparison.Ordinal),
+            _ => false
+        };
+
+    internal bool IsUniqueViolationOnTable(DbUpdateException error, string table)
+    {
+        if (error.InnerException is PostgresException pg)
+        {
+            // EF writes to the table on the search path. A trigger can write to a namesake in another schema.
+            return pg.SqlState == PostgresErrorCodes.UniqueViolation && pg.TableName == table && pg.SchemaName is { } schema &&
+                Database.SqlQuery<bool>($"""SELECT pg_table_is_visible(format('%I.%I', {schema}, {table})::regclass) AS "Value" """).Single();
+        }
+
+        // SQLITE_CONSTRAINT_UNIQUE and SQLITE_CONSTRAINT_PRIMARYKEY both identify duplicate keys.
+        if (error.InnerException is not SqliteException { SqliteExtendedErrorCode: 2067 or 1555 } sqlite)
+            return false;
+
+        var columnPrefix = $"'UNIQUE constraint failed: {table}.";
+        if (sqlite.Message.Contains(columnPrefix, StringComparison.Ordinal))
+        {
+            // SQLite leaves identifiers unquoted. Check the first indexed column even for composite keys.
+            return Database.SqlQuery<string>($"SELECT name FROM pragma_table_xinfo({table})").AsEnumerable().Any(column =>
+                sqlite.Message.EndsWith($"{columnPrefix}{column}'.", StringComparison.Ordinal) ||
+                sqlite.Message.Contains($"{columnPrefix}{column}, {table}.", StringComparison.Ordinal));
+        }
+
+        // For an expression index SQLite reports the index name instead of table.column.
+        return sqlite.Message.Contains("'UNIQUE constraint failed: index '", StringComparison.Ordinal) &&
+            Database.SqlQuery<string>($"SELECT name FROM pragma_index_list({table})").AsEnumerable()
+                .Any(index => sqlite.Message.EndsWith($"'UNIQUE constraint failed: index '{index}''.", StringComparison.Ordinal));
+    }
 
     // Values are always written as UTC. SQLite reads DateTime back with Kind=Unspecified, which
     // serializes without a time zone marker and makes clients parse it as local time. Marking
