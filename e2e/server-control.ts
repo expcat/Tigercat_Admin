@@ -162,7 +162,9 @@ function signalPosixProcessGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === 'ESRCH') return;
+    throw new Error(`signalPosixProcessGroup signal=${signal} pid=${pid} pgid=${pid} code=${code}: ${message}`, { cause: error });
   }
 }
 
@@ -171,8 +173,10 @@ function processTreeIsRunning(pid: number): boolean {
     process.kill(process.platform === 'win32' ? pid : -pid, 0);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    throw error;
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === 'ESRCH') return false;
+    const pgid = process.platform === 'win32' ? 'n/a' : pid;
+    throw new Error(`processTreeIsRunning signal=0 pid=${pid} pgid=${pgid} code=${code}: ${message}`, { cause: error });
   }
 }
 
