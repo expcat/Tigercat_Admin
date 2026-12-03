@@ -153,6 +153,34 @@ public abstract class MenusEndpointsTests<TFixture> : IClassFixture<TFixture>
     }
 
     [Fact]
+    public async Task CreateMenuNode_NumericHostSuffixRequiresValidIpAddress()
+    {
+        var token = await LoginAsAdminAsync();
+        foreach (var (iframeSrc, expected) in new[]
+        {
+            ("http://example.123", HttpStatusCode.BadRequest),
+            ("http://256.1.1.1", HttpStatusCode.BadRequest),
+            ("https://example.0Xff.:8443/page", HttpStatusCode.BadRequest),
+            ("http://example.０１２", HttpStatusCode.BadRequest),
+            ("http://127.0x.", HttpStatusCode.Created),
+            ("http://127.0.0.1", HttpStatusCode.Created),
+            ("http://[::1]:8080/page", HttpStatusCode.Created),
+            ("https://example.cafe:8443/page", HttpStatusCode.Created)
+        })
+        {
+            var response = await _client.SendAsync(AuthJson(
+                HttpMethod.Post, "/api/menus/nodes", token,
+                new { key = UniqueKey("node"), label = "嵌入页", iframeSrc }));
+            Assert.Equal(expected, response.StatusCode);
+            if (expected == HttpStatusCode.BadRequest)
+            {
+                var body = await response.ReadApiResponseAsync<MenuSchemaNodeResponse>();
+                Assert.Equal("iframe 地址只支持站内路径或 HTTP(S) URL", body?.Message);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DeleteMenuNode_WithChildren_Returns400()
     {
         var token = await LoginAsAdminAsync();

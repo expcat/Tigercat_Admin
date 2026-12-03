@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Tigercat.Admin.Api.Data;
@@ -304,8 +305,29 @@ internal sealed class MenuSchemaStore
             return stripped.Length == 1 || stripped[1] is not ('/' or '\\');
         }
 
-        return Uri.TryCreate(stripped, UriKind.Absolute, out var uri) &&
-               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (!Uri.TryCreate(stripped, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        string host;
+        try
+        {
+            host = uri.IdnHost.TrimEnd('.');
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+
+        // WHATWG parses hosts ending in a number as IPv4. A bare 0x component means zero.
+        if (!Regex.IsMatch(host, @"(?:^|\.)(?:[0-9]+|0[xX][0-9a-fA-F]*)$"))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(Regex.Replace(host, @"(^|\.)0[xX](?=\.|$)", "${1}0"), out _);
     }
 
     private static MenuSchemaNodeResponse ApplyFields(
