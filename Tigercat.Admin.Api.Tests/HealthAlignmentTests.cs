@@ -2,7 +2,9 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Tigercat.Admin.Api.Health;
+using Tigercat.Admin.Api.Import;
 using Tigercat.Admin.Api.Tests.Fixtures;
 using Xunit;
 
@@ -113,6 +115,9 @@ public class ProductionHealthAlignmentTests : IClassFixture<ProductionSecurityAp
     public async Task DatabaseHealth_ProbesSqliteWithoutCreatingMissingFiles()
     {
         using var factory = new ProductionSecurityApiFactory();
+        // The import worker would open the test's SQLite file with the default create mode.
+        var worker = factory.Services.GetServices<IHostedService>().OfType<ImportJobProgressService>().Single();
+        await worker.StopAsync(CancellationToken.None);
         var configuration = factory.Services.GetRequiredService<IConfiguration>();
         var checks = factory.Services.GetRequiredService<HealthCheckService>();
         configuration["Database:Provider"] = "Sqlite";
