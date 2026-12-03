@@ -1,12 +1,14 @@
 using FreeRedis;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using StackExchange.Redis;
+using Tigercat.Admin.Api.Data;
 using Tigercat.Admin.Api.EventBus;
 using Tigercat.Admin.Api.Tests.Stubs;
 
@@ -32,6 +34,14 @@ public abstract class AdminApiFactory : WebApplicationFactory<Program>
     protected virtual string EnvironmentName => Environments.Development;
 
     public string MediaRootPath => _mediaRoot;
+
+    internal WebApplicationFactory<Program> WithSavingChanges(Action<AdminDbContext> beforeSave) =>
+        WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddScoped(sp =>
+        {
+            var db = new AdminDbContext(sp.GetRequiredService<DbContextOptions<AdminDbContext>>());
+            db.SavingChanges += (_, _) => beforeSave(db);
+            return db;
+        })));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Data;
+using Tigercat.Admin.Api.Data.Entities;
 using Tigercat.Admin.Api.Endpoints;
 using Tigercat.Admin.Api.Tests.Fixtures;
 using Xunit;
@@ -47,7 +48,15 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
     [Fact]
     public async Task CreateTicket_Returns200()
     {
-        var token = await LoginAsAdminAsync();
+        // Observe Kind before EF converts read-back timestamps to UTC, even on a UTC host.
+        (DateTimeKind Created, DateTimeKind Updated)? writtenKinds = null;
+        using var host = _factory.WithSavingChanges(db =>
+        {
+            var entry = db.ChangeTracker.Entries<TicketEntity>().SingleOrDefault(e => e.Entity.Title == "协作接口创建工单");
+            if (entry is not null) writtenKinds = (entry.Entity.CreatedAt.Kind, entry.Entity.UpdatedAt.Kind);
+        });
+        using var client = host.CreateClient();
+        var token = await LoginAsAdminAsync(client);
         var createdAfter = DateTime.UtcNow;
         var request = AuthRequest(HttpMethod.Post, "/api/tickets", token);
         request.Content = JsonContent.Create(new
@@ -58,7 +67,7 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
             description = "来自 Api.Tests 的创建用例。"
         });
 
-        var response = await _client.SendAsync(request);
+        var response = await client.SendAsync(request);
 
         response.EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -72,13 +81,38 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
         Assert.Equal("low", body.Data.Priority);
         Assert.False(string.IsNullOrWhiteSpace(body.Data.Requester));
 
-        using var scope = _factory.Services.CreateScope();
+        Assert.Equal((DateTimeKind.Utc, DateTimeKind.Utc), writtenKinds);
+        using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
         var ticket = await db.Tickets.AsNoTracking().SingleAsync(item => item.PublicId == body.Data.Id);
-        // The stored value must be UTC. A local-time write (DateTime.Now) is hours away from UtcNow
-        // whenever the machine's UTC offset is not zero.
         Assert.InRange(ticket.CreatedAt, createdAfter, DateTime.UtcNow);
         Assert.InRange(ticket.UpdatedAt, createdAfter, DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task CreateTicket_OtherWriteFailure_Returns500WithoutRetry()
+    {
+        var attempts = 0;
+        using var host = _factory.WithSavingChanges(db =>
+        {
+            var ticket = db.ChangeTracker.Entries<TicketEntity>().SingleOrDefault(e => e.Entity.Title == "写入失败");
+            if (ticket is null) return;
+            attempts++;
+            ticket.Entity.Description = null!;
+        });
+        using var client = host.CreateClient();
+        var token = await LoginAsAdminAsync(client);
+        var request = AuthRequest(HttpMethod.Post, "/api/tickets", token);
+        request.Content = JsonContent.Create(new { title = "写入失败" });
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var error = await response.ReadApiResponseAsync<TicketResponse>();
+        Assert.Equal(500, error?.Code);
+        Assert.False(error!.Success);
+        Assert.Null(error.Data);
+        Assert.Equal("工单保存失败", error.Message);
+        Assert.Equal(1, attempts);
     }
 
     [Fact]
@@ -193,9 +227,9 @@ public abstract class CollaborationEndpointsTests<TFixture> : IClassFixture<TFix
         Assert.Equal(404, body.Code);
     }
 
-    private async Task<string> LoginAsAdminAsync()
+    private async Task<string> LoginAsAdminAsync(HttpClient? client = null)
     {
-        var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin123"));
+        var response = await (client ?? _client).PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin123"));
         response.EnsureSuccessStatusCode();
         var body = await response.ReadApiResponseAsync<LoginResponse>();
         Assert.NotNull(body?.Data?.Token);

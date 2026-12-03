@@ -3,6 +3,9 @@ using System.Net;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Endpoints;
@@ -69,6 +72,47 @@ public abstract class RealtimeHubTests<TFixture> : IClassFixture<TFixture>
         var countAfterStop = snapshots.Count;
         await Task.Delay(TimeSpan.FromSeconds(3));
         Assert.Equal(countAfterStop, snapshots.Count);
+    }
+
+    [Fact]
+    public async Task MonitorPush_FirstSendFails_NextConnectionGetsSameSnapshot()
+    {
+        // Both are due when the service starts, and neither becomes due again during the test.
+        var registry = new MonitorPushRegistry();
+        registry.Upsert("one", 60, DateTime.MinValue);
+        registry.Upsert("two", 60, DateTime.MinValue);
+        using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.AddSingleton(registry);
+            services.AddSingleton<HubLifetimeManager<MonitorHub>, FirstSendFails>();
+        }));
+        var manager = (FirstSendFails)host.Services.GetRequiredService<HubLifetimeManager<MonitorHub>>();
+
+        var delivered = await manager.Delivered.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.NotEqual(manager.FailedConnection, delivered.Connection);
+        Assert.Same(manager.FailedSnapshot, delivered.Snapshot);
+    }
+
+    private sealed class FirstSendFails(ILogger<DefaultHubLifetimeManager<MonitorHub>> logger)
+        : DefaultHubLifetimeManager<MonitorHub>(logger)
+    {
+        public string? FailedConnection { get; private set; }
+        public object? FailedSnapshot { get; private set; }
+        public TaskCompletionSource<(string Connection, object? Snapshot)> Delivered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task SendConnectionAsync(string connectionId, string methodName, object?[] args, CancellationToken cancellationToken = default)
+        {
+            if (FailedConnection is null)
+            {
+                FailedConnection = connectionId;
+                FailedSnapshot = args[0];
+                throw new IOException("Simulated connection failure");
+            }
+
+            Delivered.TrySetResult((connectionId, args[0]));
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]

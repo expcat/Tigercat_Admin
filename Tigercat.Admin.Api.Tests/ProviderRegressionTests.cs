@@ -182,6 +182,26 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
     // ── 1. Login / Logout Flow ──────────────────────────────────────────
 
     [Fact]
+    public async Task Register_OtherWriteFailure_Returns500()
+    {
+        const string username = "register-write-failure";
+        using var host = _factory.WithSavingChanges(db =>
+        {
+            var user = db.ChangeTracker.Entries<UserEntity>().SingleOrDefault(e => e.Entity.Username == username);
+            if (user is not null) user.Entity.PasswordHash = null!;
+        });
+        using var client = host.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(username, "valid-pass-123"));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var error = await response.ReadApiResponseAsync<UserResponse>();
+        Assert.Equal(500, error?.Code);
+        Assert.False(error!.Success);
+        Assert.Null(error.Data);
+        Assert.Equal("用户注册失败", error.Message);
+    }
+
+    [Fact]
     public async Task Login_WithDefaultAdmin_ReturnsToken()
     {
         var token = await LoginAsAdminAsync();
@@ -1477,6 +1497,29 @@ public class InMemoryProviderRegressionTests : ProviderRegressionTests<InMemoryA
 public class SqliteProviderRegressionTests : ProviderRegressionTests<SqliteApiFactory>
 {
     public SqliteProviderRegressionTests(SqliteApiFactory factory) : base(factory) { }
+
+    [Fact]
+    public async Task Register_NonUsernameUniqueConflict_Returns409()
+    {
+        using var factory = new SqliteApiFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+        // The new user and the seeded admin are both active but have different usernames.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX "UX_Register_Status" ON "Users" ("Status")
+            WHERE "Username" IN ('admin', 'register-conflict')
+            """);
+        var response = await client.PostAsJsonAsync("/api/auth/register",
+            new RegisterRequest("register-conflict", "valid-pass-123"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await response.ReadApiResponseAsync<UserResponse>();
+        Assert.Equal(409, error?.Code);
+        Assert.False(error!.Success);
+        Assert.Null(error.Data);
+        Assert.Equal("用户已存在", error.Message);
+    }
 }
 
 public class ProductionSecurityHealthTests : IClassFixture<ProductionSecurityApiFactory>
