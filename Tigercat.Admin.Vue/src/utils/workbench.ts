@@ -30,6 +30,7 @@ export type WorkbenchState = {
 };
 
 const STORAGE_PREFIX = 'tigercat.admin.workbench.';
+const latestSnapshots = new Map<string, string>();
 
 export function loadWorkbenchState(
   entity: WorkbenchEntity,
@@ -42,7 +43,8 @@ export function loadWorkbenchState(
   }
 
   try {
-    const raw = window.sessionStorage.getItem(workbenchKey(entity, account));
+    const key = workbenchKey(entity, account);
+    const raw = latestSnapshots.get(key) ?? window.sessionStorage.getItem(key);
     if (!raw) {
       return fallback;
     }
@@ -74,7 +76,9 @@ export function saveWorkbenchState(
 
   const key = workbenchKey(entity, account);
   try {
-    window.sessionStorage.setItem(key, JSON.stringify(state));
+    const snapshot = JSON.stringify(state);
+    latestSnapshots.set(key, snapshot);
+    window.sessionStorage.setItem(key, snapshot);
   } catch {
     // Temporary workbench state is best-effort; storage failures must not block the page.
   }
