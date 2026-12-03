@@ -520,8 +520,9 @@ public class MediaEndpoints : IEndpointDefinition
                     statusCode: 409);
             }
 
-            await ClearKnownReferencesAsync(db, media.References.ToArray(), cache, logger, ct);
-            await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, [media], media.References.Count, ct);
+            var references = media.References.ToArray();
+            await ClearKnownReferencesAsync(db, references, cache, logger, ct);
+            await PublishMediaDeleteForcedAsync(eventPublisher, httpContext, [media], references.Length, ct);
         }
 
         db.MediaResources.Remove(media);

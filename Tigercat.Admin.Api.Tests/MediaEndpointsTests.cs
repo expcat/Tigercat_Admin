@@ -232,6 +232,29 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
     }
 
     [Fact]
+    public async Task Upload_ConfiguredExtensionsRequireKnownMatchingMime()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Configure<MediaOptions>(options =>
+            {
+                options.AllowedContentTypes = ["application/x-zip-compressed", "application/zip"];
+                options.AllowedExtensions = [".zip", ".unknownformat"];
+            })));
+        using var client = factory.CreateClient();
+        var token = (await LoginAsAdminAsync(client)).Data!.Token!;
+
+        foreach (var (name, mime) in new[] { ("wrong.zip", "application/zip"), ("file.unknownformat", "application/zip") })
+        {
+            var rejected = await UploadRawAsync(token, name, mime, "file", [1], client);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Equal("文件扩展名与 MIME 类型不匹配", (await rejected.ReadApiResponseAsync<MediaItemResponse>())?.Message);
+        }
+
+        var accepted = await UploadRawAsync(token, "archive.ZIP", "application/x-zip-compressed", "file", [80, 75, 5, 6], client);
+        accepted.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task Upload_SvgWithInvalidDeclaredDimensions_Returns400()
     {
         var token = await LoginAsAdminAsync();
@@ -365,9 +388,10 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         deleted.EnsureSuccessStatusCode();
         var setting = await GetSettingAsync(token, "site.logo");
         Assert.Equal(string.Empty, setting.Value);
-        Assert.Contains(StubEventPublisher.PublishedEvents, item =>
+        var published = Assert.Single(StubEventPublisher.PublishedEvents, item =>
             item.StreamName == EventBusConstants.AdminStream &&
             item.Envelope.EventType == "admin.media.delete.forced");
+        Assert.Equal(1, published.Envelope.Data["referenceCount"]);
     }
 
     [Fact]
@@ -385,6 +409,9 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         response.EnsureSuccessStatusCode();
         var updatedAdmin = await GetAdminUserAsync(token);
         Assert.Null(updatedAdmin.AvatarMediaId);
+        var published = Assert.Single(StubEventPublisher.PublishedEvents, item =>
+            item.Envelope.EventType == "admin.media.delete.forced");
+        Assert.Equal(1, published.Envelope.Data["referenceCount"]);
     }
 
     [Fact]
@@ -537,7 +564,8 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         string fileName,
         string contentType,
         string? usage,
-        byte[] bytes)
+        byte[] bytes,
+        HttpClient? client = null)
     {
         using var form = new MultipartFormDataContent();
         var content = new ByteArrayContent(bytes);
@@ -550,7 +578,7 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
 
         var request = AuthRequest(HttpMethod.Post, "/api/media", token);
         request.Content = form;
-        return await _client.SendAsync(request);
+        return await (client ?? _client).SendAsync(request);
     }
 
     private async Task UpdateSettingsAsync(string token, SettingEntry entry)

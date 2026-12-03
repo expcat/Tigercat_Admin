@@ -1,52 +1,29 @@
+using Microsoft.AspNetCore.StaticFiles;
+
 namespace Tigercat.Admin.Api.Media;
 
 public static class MediaFileRules
 {
-    public static readonly string[] DefaultAllowedContentTypes =
-    [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/webp",
-        "image/svg+xml",
-        "application/pdf",
-        "text/plain",
-        "text/csv",
-        "application/json",
-        "application/vnd.ms-excel",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ];
-
-    public static readonly string[] DefaultAllowedExtensions =
-    [
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".gif",
-        ".webp",
-        ".svg",
-        ".pdf",
-        ".txt",
-        ".csv",
-        ".json",
-        ".xls",
-        ".xlsx",
-    ];
-
-    private static readonly Dictionary<string, string[]> ContentTypeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> DefaultContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["image/png"] = [".png"],
-        ["image/jpeg"] = [".jpg", ".jpeg"],
-        ["image/gif"] = [".gif"],
-        ["image/webp"] = [".webp"],
-        ["image/svg+xml"] = [".svg"],
-        ["application/pdf"] = [".pdf"],
-        ["text/plain"] = [".txt"],
-        ["text/csv"] = [".csv"],
-        ["application/json"] = [".json"],
-        ["application/vnd.ms-excel"] = [".xls"],
-        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = [".xlsx"],
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".gif"] = "image/gif",
+        [".webp"] = "image/webp",
+        [".svg"] = "image/svg+xml",
+        [".pdf"] = "application/pdf",
+        [".txt"] = "text/plain",
+        [".csv"] = "text/csv",
+        [".json"] = "application/json",
+        [".xls"] = "application/vnd.ms-excel",
+        [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     };
+
+    private static readonly FileExtensionContentTypeProvider KnownTypes = new();
+
+    public static readonly string[] DefaultAllowedContentTypes = DefaultContentTypes.Values.Distinct().ToArray();
+    public static readonly string[] DefaultAllowedExtensions = DefaultContentTypes.Keys.ToArray();
 
     public static bool IsAllowedContentType(string contentType, MediaOptions? options = null)
     {
@@ -74,8 +51,9 @@ public static class MediaFileRules
 
     public static bool IsExtensionAllowedForContentType(string contentType, string extension)
     {
-        return ContentTypeExtensions.TryGetValue(contentType, out var extensions) &&
-            extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+        return (DefaultContentTypes.TryGetValue(extension, out var expected) ||
+                KnownTypes.Mappings.TryGetValue(extension, out expected)) &&
+            string.Equals(expected, contentType, StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsImageContentType(string contentType)

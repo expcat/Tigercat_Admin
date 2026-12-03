@@ -384,7 +384,7 @@ function FilesPage() {
                   accept={FILE_UPLOAD_ACCEPT}
                   onChange={handleFileInputChange}
                 />
-                <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG、PDF、TXT、CSV、JSON、XLS、XLSX，单文件不超过 10 MB</Text>
+                <Text size="sm" color="secondary">{FILE_UPLOAD_ACCEPT ? '支持 PNG、JPEG、GIF、WebP、SVG、PDF、TXT、CSV、JSON、XLS、XLSX' : '支持的格式以服务端配置为准'}，单文件不超过 10 MB</Text>
               </>
             )}
           </div>

@@ -3095,7 +3095,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     if (!file.size) return makeError('不能上传空文件', 400);
     if (file.size > 10 * 1024 * 1024) return makeError('文件大小不能超过 10485760 字节', 400);
     // 与 .NET 一致：依次校验 MIME 白名单、用途、扩展名白名单、扩展名与 MIME 的对应关系、文件名长度。
-    // 扩展名与 MIME 不在白名单里的文件在 .NET 同样被拒绝，演示页面也会收到同样的错误。
+    // 静态演示使用 .NET 默认配对表，部署时扩展的白名单仅由真实 API 读取。
     // MIME 带参数时与 .NET 一样按分号前的基础类型查白名单，保存的也是基础类型。
     const contentType = trimDotNet(file.type.split(';')[0]).toLowerCase() || 'application/octet-stream';
     // 只认白名单自身的键：constructor 这类继承属性不是白名单里的类型，同样按不支持的文件类型拒绝。

@@ -1,10 +1,13 @@
 import type { ImageAnnotation } from '@expcat/tigercat-core';
+import { isTigercatDemoEnabled } from '@tigercat-admin/mock-api';
 import { getAuthHeaders } from './auth';
 import { ApiError, apiRequest } from './request';
 import type { DuplicateMediaResult, MediaDetail, MediaItem, MessageResult, PagedResult } from './types';
 
-/** 文件管理页与内容页的上传入口共用，只列媒体 API 默认白名单内的类型（见 docs/api/media.md）。 */
-export const FILE_UPLOAD_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls';
+// 演示模式使用固定白名单。真实 API 的允许类型由部署配置决定。
+export const FILE_UPLOAD_ACCEPT = isTigercatDemoEnabled(import.meta.env.VITE_TIGERCAT_DEMO)
+  ? 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.txt,.csv,.json,.xlsx,.xls'
+  : undefined;
 
 export async function uploadMediaFile(
   file: File,
