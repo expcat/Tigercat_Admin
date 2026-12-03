@@ -241,7 +241,9 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 - Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，事件的 `referenceCount` 记录清理前的引用总数。涉及 Logo 时先保存清空的设置值和引用删除，再让设置缓存失效。失效失败记错误日志，删除仍可成功，缓存最多在 5 分钟的有效期内返回旧地址。
 - `POST /api/media/orphans/cleanup` 先枚举本地文件，再核对媒体记录。省略 `dryRun` 时默认试运行，显式传 `dryRun: false` 才删除。预览和实际清理均只匹配无记录的文件，刚写入的孤儿也可立即清理。若进程在提交媒体记录后、写完文件并发布前终止，会留下未发布记录，也可能留下文件。孤儿清理会保留该记录及其对应文件。
 - Monitor 每轮向到期连接发送同一份快照。单个连接发送失败时记录该连接 ID 和异常，并继续向本轮其余连接发送。
-- Redis Streams 用于把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知中心消息。只有确认重复或处理成功才 Ack；锁获取异常或处理失败保持 pending，处理失败会释放本次幂等锁，供回收后重试。
+- Redis Streams 把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知。消费者与健康检查共用消费组 `tigercat-admin-<小写环境名>`。每次启动生成新的消费者名，停止时保留旧名，让其他实例还能认领它的 pending 消息。单条业务处理时限和 `XCLAIM` 的最小空闲时间均为 1 分钟。`XPENDING` 每页读 10 条，三个流合计每轮最多扫描 1000 条，到上限后记录日志，下轮从游标继续。
+- 消费者持锁处理成功后 Ack，通知服务发现相同通知 ID 已落库也视为成功。锁被占用或获取异常时保留 pending，失败次数不变。每次实际执行业务并失败，消费者在 Redis 中按流、消费组和消息 ID 累计一次失败，再释放锁。失败记录在每次失败或重试写死信时续期 30 天，消费者重启后继续使用，Ack 后清除。
+- 第三次业务失败时，持锁执行者即使遇到 pending 换主，也会记录终止失败，将原字段、原流 ID（`originalId`）、实际业务失败次数（`attempt`）、首次失败时间（`firstFailedAtUtc`）和最多 500 字符的错误（`lastError`）写入 `<stream>.dead`，再 Ack 并记录警告。无法解析的消息在三次解析失败后进入死信，因业务从未执行，`attempt` 为 0。死信写入失败时保留 pending 和终止记录，后续认领只重试写死信。死信流只用于留存。
 - 缓存走 `ICacheService` + HybridCache：`Infrastructure:UseInMemory=true` 时只有进程内 L1；Redis 在线时 L2 复用现有 `IConnectionMultiplexer`（`IDistributedCache`）。`GET /api/settings` 用 `GetOrSet` 防 stampede；权限每次查询当前 EF 授权，不走缓存。2FA / 忘记密码验证码仍走同一 `ICacheService` 的 Get/Set/Remove。**不要**加全局 `OutputCache`：业务 GET 几乎都要登录，Stats 若缓存必须按用户/权限 `VaryBy`，Monitor snapshot 是步进演示，缓存会破坏「每次不同」。
 - 导入任务进度由 `ImportJobProgressService`（`BackgroundService`）推进，`GET /api/import-jobs/{id}` 只读。间隔 `ImportJobs:ProgressIntervalMilliseconds`（默认 250）。每个间隔按真实 CSV 行创建用户或记录跳过 / 失败，进度按 `processed/total` 计算。任务及待处理哈希持久化，重启继续处理；公开响应不含密码 / 哈希，原 CSV 不落盘。关系数据库将每行用户和结果更新放在同一事务，异常中断保留已完成行，可用原 CSV 重新导入并跳过已有用户。配置及失败行恢复见 [用户 CSV 导入 API](api/import.md)。Mock 只在有活动任务时续跑计时器。
 
