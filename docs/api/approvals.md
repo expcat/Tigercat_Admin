@@ -12,7 +12,7 @@
 
 除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。`nodeKey` 是未知键或空白键时不在这一条内，按各自的节点查找规则处理。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
 
-同意 / 驳回 / 转交 / 加签 / 退回 / 撤回 / 评论 / `request_changes` 写回实例上的 `status`、`assignee`、`steps`、`tasks`、`history`。若实例带 `ticketId`，**同意 / 驳回**才会同步关联工单：通过且仍在审批中 → `accepted`（当前步为 `lead`/`start`）或 `progress`（后续步）；整单通过 → `resolved`；驳回 → `closed`。转交 / 评论 / 加签 / 退回 / 撤回不改工单状态；同步只允许前进（`open` < `accepted` < `progress` < `resolved`/`closed`），不会把已在 `progress` 的工单打回 `accepted`。工单回写失败时接口返回 `500`，实例、`history` 和 `actedBy` 保持动作前的状态，用同一动作重试即可。工单详情自己的操作条走工单 `PUT`，完整 Viewer + 实例写回以本接口为准。
+同意 / 驳回 / 转交 / 加签 / 退回 / 撤回 / 评论 / `request_changes` 写回实例上的 `status`、`assignee`、`steps`、`tasks`、`history`。若实例带 `ticketId`，**同意 / 驳回**才会同步关联工单：通过且仍在审批中 → `accepted`（当前步为 `lead`/`start`）或 `progress`（后续步）；整单通过 → `resolved`；驳回 → `closed`。转交 / 评论 / 加签 / 退回 / 撤回不改工单状态；同步只允许前进（`open` < `accepted` < `progress` < `resolved`/`closed`），不会把已在 `progress` 的工单打回 `accepted`。服务端在关联工单写回成功后才发布内存中的审批副本。回写失败时接口返回 `500`「审批动作保存失败」，实例、`history` 和 `actedBy` 保持动作前的状态，可以重试同一动作。工单详情自己的操作条走工单 `PUT`，完整 Viewer + 实例写回以本接口为准。
 
 ## 对象
 
@@ -73,7 +73,7 @@
 | `POST /api/approvals/resolve` | 登录 | Body：`source` 或 `sources`（`ApproverSource`）；可选 `starter`、`formValues`、`starterPick` | `{ actors: [{ id, name }] }` | — |
 | `GET /api/approvals/{id}` | 登录 | Path：审批单号 | 详情（含 `steps` / `tasks` / `history` / `returnTargets`） | `404` 实例不存在 |
 | `POST /api/approvals` | 登录 | Body：`title` 必填；`category`、`reason`、`amount`、`ticketId`、`assignee`、`cc` 可选；`useTasks` 可选（按人任务）；`template` 可选 `ticket`（默认）/ `countersign` / `sources`；`starterPick` 可选（自选审批人 / 会签名单） | 创建后的详情 | `400` 标题为空或过长；`201` 成功 |
-| `POST /api/approvals/{id}/actions` | 登录 | Body：见下表 | 写回后的详情 | `400` 动作非法、已结束、缺必填字段、当前用户无待办任务、`nodeKey` 指向的节点不在进行中；`404` 实例不存在 |
+| `POST /api/approvals/{id}/actions` | 登录 | Body：见下表 | 写回后的详情 | `400` 动作非法、已结束、缺必填字段、当前用户无待办任务、`nodeKey` 指向的节点不在进行中；`404` 实例不存在；`500` 关联工单回写失败 |
 
 动作请求体：
 

@@ -237,8 +237,9 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 - 当前媒体 provider 为 `Local`，`Media:LocalRoot` 必须指向持久化卷。
 - `Media:PublicBaseUrl` 可设置 API 对外域名；同源部署可留空使用相对 URL。
 - 上传会校验大小、MIME、扩展名、文件名长度和图片尺寸，并计算 SHA256；重复内容返回已有媒体资源。
-- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，涉及 Logo 时先让设置缓存失效，失效失败则不保存本次删除。
+- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，涉及 Logo 时先保存清空的设置值和引用删除，再让设置缓存失效。失效失败记错误日志，删除仍可成功，缓存最多在 5 分钟的有效期内返回旧地址。
 - `POST /api/media/orphans/cleanup` 先枚举本地文件，再核对媒体记录。省略 `dryRun` 时默认试运行，显式传 `dryRun: false` 才删除。预览和实际清理均只匹配无记录的文件，刚写入的孤儿也可立即清理。若进程在提交媒体记录后、写完文件并发布前终止，会留下未发布记录，也可能留下文件。孤儿清理会保留该记录及其对应文件。
+- Monitor 每轮向到期连接发送同一份快照。单个连接发送失败时记录该连接 ID 和异常，并继续向本轮其余连接发送。
 - Redis Streams 用于把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知中心消息。只有确认重复或处理成功才 Ack；锁获取异常或处理失败保持 pending，处理失败会释放本次幂等锁，供回收后重试。
 - 缓存走 `ICacheService` + HybridCache：`Infrastructure:UseInMemory=true` 时只有进程内 L1；Redis 在线时 L2 复用现有 `IConnectionMultiplexer`（`IDistributedCache`）。`GET /api/settings` 用 `GetOrSet` 防 stampede；权限每次查询当前 EF 授权，不走缓存。2FA / 忘记密码验证码仍走同一 `ICacheService` 的 Get/Set/Remove。**不要**加全局 `OutputCache`：业务 GET 几乎都要登录，Stats 若缓存必须按用户/权限 `VaryBy`，Monitor snapshot 是步进演示，缓存会破坏「每次不同」。
 - 导入任务进度由 `ImportJobProgressService`（`BackgroundService`）推进，`GET /api/import-jobs/{id}` 只读。间隔 `ImportJobs:ProgressIntervalMilliseconds`（默认 250）。每个间隔按真实 CSV 行创建用户或记录跳过 / 失败，进度按 `processed/total` 计算。任务及待处理哈希持久化，重启继续处理；公开响应不含密码 / 哈希，原 CSV 不落盘。关系数据库将每行用户和结果更新放在同一事务，异常中断保留已完成行，可用原 CSV 重新导入并跳过已有用户。配置及失败行恢复见 [用户 CSV 导入 API](api/import.md)。Mock 只在有活动任务时续跑计时器。
