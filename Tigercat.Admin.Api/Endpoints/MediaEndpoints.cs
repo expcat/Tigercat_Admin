@@ -356,8 +356,22 @@ public class MediaEndpoints : IEndpointDefinition
         using var memory = new MemoryStream((int)file.Length);
         await stream.CopyToAsync(memory, ct);
         var bytes = memory.ToArray();
-        var sha256Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        // Validate SVG declarations even when an older upload has the same contents.
+        var isSvg = string.Equals(contentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase);
+        ImageDimensions? dimensions = null;
+        if (isSvg)
+        {
+            try
+            {
+                dimensions = await MediaImageMetadata.TryReadDimensionsAsync(bytes, contentType, ct);
+            }
+            catch (InvalidDataException ex)
+            {
+                return UploadRejected(ex.Message);
+            }
+        }
 
+        var sha256Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var duplicate = await db.MediaResources
             .Include(m => m.References)
             .Where(m => m.DeletedAt == null && m.Sha256Hash == sha256Hash && m.SizeBytes == file.Length)
@@ -375,7 +389,11 @@ public class MediaEndpoints : IEndpointDefinition
                 statusCode: 409);
         }
 
-        var dimensions = await MediaImageMetadata.TryReadDimensionsAsync(bytes, contentType, ct);
+        if (!isSvg)
+        {
+            dimensions = await MediaImageMetadata.TryReadDimensionsAsync(bytes, contentType, ct);
+        }
+
         if (dimensions is not null)
         {
             if (options.MaxImageWidth is > 0 && dimensions.Width > options.MaxImageWidth)

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Data;
+using Tigercat.Admin.Api.Data.Entities;
 using Tigercat.Admin.Api.Endpoints;
 using Tigercat.Admin.Api.EventBus;
 using Tigercat.Admin.Api.Media;
@@ -227,6 +229,60 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         var response = await UploadRawAsync(token, "wrong.png", "text/plain", "file", [1, 2, 3]);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_SvgWithInvalidDeclaredDimensions_Returns400()
+    {
+        var token = await LoginAsAdminAsync();
+        foreach (var attributes in new[] { "viewBox='0 0 2147483647.1 8'", "width='20' height='8' viewBox='0 0 1e400 8'", "width='0' height='8' viewBox='0 0 20 8'", "height='-1px'" })
+        {
+            var response = await UploadRawAsync(token, "invalid.svg", "image/svg+xml", "file", Encoding.UTF8.GetBytes($"<svg {attributes}/>"));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("图片内容无效", (await response.ReadApiResponseAsync<MediaItemResponse>())?.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Upload_SvgWithInvalidLegacyDuplicate_Returns400()
+    {
+        var token = await LoginAsAdminAsync();
+        var bytes = Encoding.UTF8.GetBytes("<svg viewBox='0 0 0 20'/>");
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+        db.MediaResources.Add(new MediaResourceEntity
+        {
+            PublicId = Guid.NewGuid().ToString("N"),
+            OriginalFileName = "legacy.svg",
+            StoredFileName = "legacy.svg",
+            ContentType = "image/svg+xml",
+            SizeBytes = bytes.Length,
+            Sha256Hash = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            Width = 0,
+            Height = 20
+        });
+        await db.SaveChangesAsync();
+
+        var response = await UploadRawAsync(token, "legacy.svg", "image/svg+xml", "file", bytes);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("图片内容无效", (await response.ReadApiResponseAsync<MediaItemResponse>())?.Message);
+    }
+
+    [Fact]
+    public async Task Upload_SvgWithSpaceBeforePx_UsesViewBoxAndAllowsReuse()
+    {
+        var token = await LoginAsAdminAsync();
+        var bytes = Encoding.UTF8.GetBytes("<svg width='Infinity px' height='10' viewBox='0 0 20 10'/>");
+        var response = await UploadRawAsync(token, "fallback.svg", "image/svg+xml", "file", bytes);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var media = (await response.ReadApiResponseAsync<MediaItemResponse>())?.Data;
+        Assert.NotNull(media);
+        Assert.Equal(20, media.Width);
+        Assert.Equal(10, media.Height);
+
+        var duplicate = await UploadRawAsync(token, "repeat.svg", "image/svg+xml", "file", bytes);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(media.Id, (await duplicate.ReadApiResponseAsync<DuplicateMediaResponse>())?.Data?.Existing.Id);
     }
 
     [Fact]

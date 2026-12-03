@@ -747,6 +747,69 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
+    public async Task RelatedNames_FollowRelatedIdsInListsAndExports()
+    {
+        var token = await LoginAsAdminAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var first = await CreateRoleAsync(token, $"z-{suffix}", []);
+        var second = await CreateRoleAsync(token, $"a-{suffix}", []);
+        var user = await CreateUserAsync(token, $"user-{suffix}", "export123");
+        var other = await CreateUserAsync(token, $"other-{suffix}", "export123");
+        // Insert in reverse order so the read assertions exercise ordering independently of assignment.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+            db.UserRoles.AddRange(
+                new UserRoleEntity { UserId = other.Id, RoleId = first.Id },
+                new UserRoleEntity { UserId = user.Id, RoleId = second.Id },
+                new UserRoleEntity { UserId = user.Id, RoleId = first.Id });
+            db.RolePermissions.AddRange(
+                new RolePermissionEntity { RoleId = first.Id, PermissionId = 2 },
+                new RolePermissionEntity { RoleId = first.Id, PermissionId = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        var users = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/users?keyword={user.Username}", token));
+        var listed = Assert.Single((await users.ReadApiResponseAsync<PagedResponse<UserItemResponse>>())!.Data!.Items);
+        Assert.Equal(new[] { first.Id, second.Id }, listed.Roles.Select(role => role.Id));
+
+        var roleRead = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/roles/{first.Id}", token));
+        var role = (await roleRead.ReadApiResponseAsync<RoleDetailResponse>())!.Data!;
+        Assert.Equal(new[] { 1, 2 }, role.Permissions.Select(p => p.Id));
+        Assert.Equal(new[] { user.Id, other.Id }, role.Users.Select(u => u.Id));
+
+        var userExport = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/export/users?format=json&keyword={user.Username}", token));
+        var roleExport = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/export/roles?format=json&keyword={first.Name}", token));
+        var userRow = Assert.Single((await userExport.Content.ReadFromJsonAsync<JsonElement[]>())!);
+        var roleRow = Assert.Single((await roleExport.Content.ReadFromJsonAsync<JsonElement[]>())!);
+        Assert.Equal($"{first.Name}; {second.Name}", userRow.GetProperty("roles").GetString());
+        Assert.Equal(string.Join("; ", role.Permissions.Select(p => p.Code)), roleRow.GetProperty("permissions").GetString());
+    }
+
+    [Fact]
+    public async Task DisplayNameSort_PutsNullAndEmptyLastInListsAndExports()
+    {
+        var token = await LoginAsAdminAsync();
+        var prefix = Guid.NewGuid().ToString("N")[..8];
+        var empty = await CreateUserAsync(token, $"{prefix}-empty", "export123", displayName: "");
+        var z = await CreateUserAsync(token, $"{prefix}-z", "export123", displayName: "Z");
+        var missing = await CreateUserAsync(token, $"{prefix}-null", "export123");
+        var a = await CreateUserAsync(token, $"{prefix}-a", "export123", displayName: "A");
+        var emptyAgain = await CreateUserAsync(token, $"{prefix}-empty2", "export123", displayName: "");
+
+        foreach (var direction in new[] { "asc", "desc" })
+        {
+            var expected = direction == "asc" ? new[] { a.Id, z.Id, empty.Id, missing.Id, emptyAgain.Id }
+                : new[] { z.Id, a.Id, emptyAgain.Id, missing.Id, empty.Id };
+            var query = $"keyword={prefix}&sortBy=displayName&sortOrder={direction}";
+            var list = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/users?{query}", token));
+            var export = await _client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/export/users?format=json&fields=id&{query}", token));
+            Assert.Equal(expected, (await list.ReadApiResponseAsync<PagedResponse<UserItemResponse>>())!.Data!.Items.Select(u => u.Id));
+            Assert.Equal(expected, (await export.Content.ReadFromJsonAsync<JsonElement[]>())!.Select(row => row.GetProperty("id").GetInt32()));
+        }
+    }
+
+    [Fact]
     public async Task ExportUsers_AppliesKeywordStatusAndSort()
     {
         var token = await LoginAsAdminAsync();

@@ -92,6 +92,23 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
+    public async Task RequiredOpinion_RejectsBlankAndAllowsRetry()
+    {
+        var token = await LoginAsAdminAsync();
+        var id = await CreateTicketAsync(token, "意见必填");
+        var url = $"/api/approvals/{id}/actions";
+        var rejected = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token, new { action = "reject", nodeKey = "lead", comment = "  " }));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal("当前用户没有可处理的审批任务", (await rejected.ReadApiResponseAsync<ApprovalDetailResponse>())?.Message);
+
+        var retry = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token, new { action = "reject", nodeKey = "lead", comment = "金额有误" }));
+        retry.EnsureSuccessStatusCode();
+        var detail = (await retry.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Equal("rejected", detail.Status);
+        Assert.Single(detail.History!, entry => entry.Action == "reject");
+    }
+
+    [Fact]
     public async Task ApproveRejectTransfer_WriteBackInstanceState()
     {
         var token = await LoginAsAdminAsync();

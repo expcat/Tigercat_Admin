@@ -13,6 +13,7 @@ import type {
 } from '@expcat/tigercat-core';
 import {
   createFullWorkflowButtonPolicy,
+  findWorkflowStepByKey,
   getCurrentWorkflowStep,
 } from '@expcat/tigercat-core';
 import { apiRequest } from './request';
@@ -233,7 +234,7 @@ export function approvalFormModel(detail: ApprovalDetail | null): FormValues {
 }
 
 export function approvalButtonPolicy(detail: ApprovalDetail | null): WorkflowNodeButtonPolicy {
-  const step = currentApprovalStep(detail);
+  const step = findWorkflowStepByKey(toWorkflowSteps(detail), detail?.currentStepKey) ?? currentApprovalStep(detail);
   const policy = step?.buttonPolicy as WorkflowNodeButtonPolicy | undefined;
   if (policy?.buttons && policy.buttons.length > 0) return policy;
   return createFullWorkflowButtonPolicy();

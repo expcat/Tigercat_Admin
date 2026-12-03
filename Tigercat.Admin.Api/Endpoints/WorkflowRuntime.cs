@@ -66,6 +66,14 @@ internal static class WorkflowRuntime
             return false;
         }
 
+        var button = node?.ButtonPolicy?.Buttons?.FirstOrDefault(button => button.Action == name);
+        var commentRequired = button?.CommentRequired ?? (name is "reject" or "return" or "request_changes");
+        if (node is not null && commentRequired && string.IsNullOrWhiteSpace(action.Comment))
+        {
+            error = ErrorFor(name);
+            return false;
+        }
+
         var usesTasks = UsesTasks(item);
         var task = node is not null && usesTasks ? CurrentTask(item, node, action) : null;
 

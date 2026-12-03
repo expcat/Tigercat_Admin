@@ -237,7 +237,7 @@ internal sealed class ApprovalStore
             return Fail(400, "无效的审批动作");
         }
 
-        var comment = request.Comment is null ? null : Clamp(request.Comment, CommentMaxLength, "");
+        var comment = request.Comment is null ? null : TrimComment(request.Comment);
         var actor = string.IsNullOrWhiteSpace(username) ? "unknown" : username.Trim();
 
         if (actionName == "comment" && string.IsNullOrWhiteSpace(comment))
@@ -675,6 +675,17 @@ internal sealed class ApprovalStore
         }
 
         return (trimmed, null);
+    }
+
+    private static string TrimComment(string value)
+    {
+        // Match the browser and .NET whitespace sets before applying the length limit.
+        static bool IsBlank(char c) => char.IsWhiteSpace(c) || c == '\uFEFF';
+        var start = 0;
+        var end = value.Length;
+        while (start < end && IsBlank(value[start])) start++;
+        while (end > start && IsBlank(value[end - 1])) end--;
+        return value.Substring(start, Math.Min(end - start, CommentMaxLength));
     }
 
     private static string Clamp(string? value, int maxLength, string fallback)

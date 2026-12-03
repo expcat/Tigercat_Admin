@@ -215,23 +215,24 @@ public static partial class MediaImageMetadata
 
         var widthValue = TryReadSvgNumber(NormalizeSvgAttributeValue(width));
         var heightValue = TryReadSvgNumber(NormalizeSvgAttributeValue(height));
-        if (widthValue is > 0 && heightValue is > 0)
-        {
-            return new ImageDimensions(widthValue.Value, heightValue.Value);
-        }
-
-        // The numbers of a viewBox are separated by whitespace or commas.
+        // Validate a declared viewBox even when explicit pixel dimensions take precedence.
+        ImageDimensions? viewBoxSize = null;
         Span<Range> parts = stackalloc Range[5];
         viewBox = NormalizeSvgAttributeValue(viewBox);
-        if (viewBox.SplitAny(parts, [' ', '\t', '\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) == 4 &&
-            double.TryParse(viewBox[parts[2]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxWidth) &&
-            double.TryParse(viewBox[parts[3]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxHeight) &&
-            double.IsFinite(viewBoxWidth) && double.IsFinite(viewBoxHeight))
+        if (viewBox.SplitAny(parts, [' ', '\t', '\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) == 4)
         {
-            return new ImageDimensions((int)Math.Round(viewBoxWidth), (int)Math.Round(viewBoxHeight));
+            if (!double.TryParse(viewBox[parts[2]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxWidth) ||
+                !double.TryParse(viewBox[parts[3]], NumberStyles.Float, CultureInfo.InvariantCulture, out var viewBoxHeight))
+            {
+                throw new InvalidDataException("图片内容无效");
+            }
+
+            viewBoxSize = new ImageDimensions(ToPixelSize(viewBoxWidth), ToPixelSize(viewBoxHeight));
         }
 
-        return null;
+        return widthValue.HasValue && heightValue.HasValue
+            ? new ImageDimensions(widthValue.Value, heightValue.Value)
+            : viewBoxSize;
     }
 
     // XML normalizes literal whitespace and expands character references and the five
@@ -363,13 +364,30 @@ public static partial class MediaImageMetadata
         const string pixelUnit = "px";
         var trimmed = value.Trim();
         var number = trimmed.EndsWith(pixelUnit, StringComparison.OrdinalIgnoreCase) ? trimmed[..^pixelUnit.Length] : trimmed;
+        // TryParse accepts trailing whitespace on Infinity and NaN even without AllowTrailingWhite.
+        if (number.IsEmpty || char.IsWhiteSpace(number[^1]))
+        {
+            return null;
+        }
+
         return double.TryParse(
                    number,
                    NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
                    CultureInfo.InvariantCulture,
-                   out var parsed) && double.IsFinite(parsed)
-            ? (int)Math.Round(parsed)
+                   out var parsed)
+            ? ToPixelSize(parsed)
             : null;
+    }
+
+    private static int ToPixelSize(double value)
+    {
+        var rounded = Math.Round(value);
+        if (!double.IsFinite(value) || value > int.MaxValue || rounded < 1)
+        {
+            throw new InvalidDataException("图片内容无效");
+        }
+
+        return (int)rounded;
     }
 
     // All three expressions run without backtracking, so the time grows linearly with

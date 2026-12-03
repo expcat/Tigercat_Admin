@@ -113,7 +113,7 @@ public class ExportEndpoints : IEndpointDefinition
             u.Status.ToString(),
             u.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
             u.UpdatedAt?.ToString("yyyy-MM-dd HH:mm:ss"),
-            string.Join("; ", u.UserRoles.Select(ur => ur.Role.Name))
+            string.Join("; ", u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => ur.Role.Name))
         )).ToList();
 
         return BuildExportResult(rows, selectedFields, fmt, "users");
@@ -150,7 +150,7 @@ public class ExportEndpoints : IEndpointDefinition
             r.Name,
             r.Description,
             r.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
-            string.Join("; ", r.RolePermissions.Select(rp => rp.Permission.Code)),
+            string.Join("; ", r.RolePermissions.OrderBy(rp => rp.PermissionId).Select(rp => rp.Permission.Code)),
             r.UserRoles.Count
         )).ToList();
 

@@ -671,6 +671,50 @@ function mediaExtensionOf(fileName: string): string {
   return extension.length <= 20 && /^[a-z0-9.]+$/.test(extension) ? extension : '';
 }
 
+// Match the API's root-tag reader: ignore child elements and declarations in the prolog.
+function readSvgDimensions(text: string): { width: number; height: number } | null {
+  const prolog = /^(?:[\p{White_Space}\uFEFF]|<!--(?:[^-]|-(?!->))*-->|<\?(?:[^?]|\?+[^?>])*\?+>|<!DOCTYPE(?:[^>"'\[]|"[^"]*"|'[^']*'|\[(?:<!--(?:[^-]|-(?!->))*-->|<\?(?:[^?]|\?+[^?>])*\?+>|"[^"]*"|'[^']*'|<![A-Za-z]|[^<'"\]])*\])*>)*/u.exec(text)![0];
+  const root = /^<(?:[^\p{White_Space}:>/]+:)?svg(?:\p{White_Space}(?:[^>"']|"[^"]*"|'[^']*')*)?\/?>/u.exec(text.slice(prolog.length));
+  if (!root) return null;
+
+  const attributes = new Map<string, string>();
+  for (const match of root[0].matchAll(/\p{White_Space}([^\p{White_Space}=/>"']+)\p{White_Space}*=\p{White_Space}*(?:"([^"]*)"|'([^']*)')/gu)) {
+    const name = match[1].toLowerCase();
+    if (!['width', 'height', 'viewbox'].includes(name) || attributes.get(name)) continue;
+    const value = (match[2] ?? match[3]).replace(/\r\n|[\t\r\n]|&#(?:[xX]([\da-fA-F]+)|(\d+));/g,
+      (literal: string, hex?: string, decimal?: string) => {
+        if (!literal.startsWith('&')) return ' ';
+        const point = hex ? parseInt(hex, 16) : Number(decimal);
+        const valid = point === 9 || point === 10 || point === 13 || (point >= 0x20 && point <= 0xd7ff)
+          || (point >= 0xe000 && point <= 0xfffd) || (point >= 0x10000 && point <= 0x10ffff);
+        return valid ? String.fromCodePoint(point) : literal;
+      });
+    attributes.set(name, value);
+  }
+
+  const pixelSize = (raw: string, allowUnit: boolean): number | null => {
+    const text = trimDotNet(raw);
+    const number = allowUnit ? text.replace(/px$/i, '') : text;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$|^[+-]?(?:nan|infinity)$/i.test(number)) {
+      if (allowUnit) return null;
+      throw new Error('图片内容无效');
+    }
+    const value = Number(number);
+    const floor = Math.floor(value);
+    const rounded = value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value);
+    if (!Number.isFinite(value) || value > 2147483647 || rounded < 1) throw new Error('图片内容无效');
+    return rounded;
+  };
+
+  const width = pixelSize(attributes.get('width') ?? '', true);
+  const height = pixelSize(attributes.get('height') ?? '', true);
+  const parts = (attributes.get('viewbox') ?? '').split(/[ \t\r\n,]+/).map(trimDotNet).filter(Boolean);
+  const boxWidth = parts.length === 4 ? pixelSize(parts[2], false) : null;
+  const boxHeight = parts.length === 4 ? pixelSize(parts[3], false) : null;
+  if (width !== null && height !== null) return { width, height };
+  return boxWidth !== null && boxHeight !== null ? { width: boxWidth, height: boxHeight } : null;
+}
+
 function mediaReferencesFor(state: DemoState, item: MediaItem): MediaReference[] {
   const references: MediaReference[] = [];
   if (state.settings.some((setting) => setting.key === 'site.logo' && setting.value === item.url)) {
@@ -1686,6 +1730,7 @@ function toUserItem(state: DemoState, user: DemoUser): UserItem {
   const roles = user.roleIds
     .map((id) => state.roles.find((role) => role.id === id))
     .filter((role): role is DemoRole => Boolean(role))
+    .sort((a, b) => a.id - b.id)
     .map((role) => ({ id: role.id, name: role.name }));
   const { roleIds: _roleIds, ...rest } = user;
   return { ...rest, roles };
@@ -1714,9 +1759,11 @@ function toRoleItem(state: DemoState, role: DemoRole): RoleItem {
     createdAt: role.createdAt,
     permissions: role.permissionIds
       .map((id) => permissions.find((item) => item.id === id))
-      .filter((item): item is PermissionInfo => Boolean(item)),
+      .filter((item): item is PermissionInfo => Boolean(item))
+      .sort((a, b) => a.id - b.id),
     users: state.users
       .filter((user) => user.roleIds.includes(role.id))
+      .sort((a, b) => a.id - b.id)
       .map((user) => ({ id: user.id, username: user.username, displayName: user.displayName })),
   };
 }
@@ -1730,6 +1777,9 @@ function sortUsers(items: UserItem[], url: URL): UserItem[] {
   const sortBy = url.searchParams.get('sortBy')?.toLowerCase();
   const direction = url.searchParams.get('sortOrder')?.toLowerCase() === 'desc' ? -1 : 1;
   items.sort((a, b) => {
+    if (sortBy === 'displayname' && Boolean(a.displayName) !== Boolean(b.displayName)) {
+      return a.displayName ? -1 : 1;
+    }
     const compare = sortBy === 'username' ? a.username.localeCompare(b.username) :
       sortBy === 'displayname' ? (a.displayName ?? '').localeCompare(b.displayName ?? '') :
         sortBy === 'status' ? a.status - b.status :
@@ -3061,7 +3111,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
     });
     let width: number | null = null;
     let height: number | null = null;
-    if (contentType.startsWith('image/')) {
+    if (contentType !== 'image/svg+xml' && contentType.startsWith('image/')) {
       try {
         const image = await createImageBitmap(file);
         width = image.width;
@@ -3070,6 +3120,15 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       } catch { /* 与 .NET 一致：读不出尺寸时仍接受上传，宽高留空。 */ }
     }
     init.signal?.throwIfAborted();
+    if (contentType === 'image/svg+xml') {
+      try {
+        const dimensions = readSvgDimensions(new TextDecoder().decode(bytes));
+        width = dimensions?.width ?? null;
+        height = dimensions?.height ?? null;
+      } catch {
+        return makeError('图片内容无效', 400);
+      }
+    }
     // File decoding can overlap another upload. Persist against the latest state.
     Object.assign(state, readState(storageKey));
     const duplicate = state.media.find((item) => item.sha256Hash === sha256Hash && item.sizeBytes === file.size);

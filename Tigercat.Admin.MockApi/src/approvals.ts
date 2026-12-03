@@ -1299,7 +1299,8 @@ export function applyApprovalAction(
   }
 
   const actorName = username.trim() || 'unknown';
-  const comment = body.comment == null ? undefined : clamp(body.comment, 500, '');
+  // Trim complete whitespace runs at the edges, including .NET's NEXT LINE, before truncating.
+  const comment = body.comment?.replace(/^[\s\u0085]+|(?<![\s\u0085])[\s\u0085]+$/gu, '').slice(0, 500);
   if (action === 'comment' && !comment) return { ok: false, status: 400, message: '评论内容不能为空' };
 
   const transferTo = (body.transferTo ?? '').trim();

@@ -93,9 +93,9 @@ public class RolesEndpoints : IEndpointDefinition
                 r.Name,
                 r.Description,
                 r.CreatedAt,
-                r.RolePermissions.Select(rp => new PermissionInfoResponse(
+                r.RolePermissions.OrderBy(rp => rp.PermissionId).Select(rp => new PermissionInfoResponse(
                     rp.Permission.Id, rp.Permission.Code, rp.Permission.Description)).ToArray(),
-                r.UserRoles.Select(ur => new RoleUserInfoResponse(
+                r.UserRoles.OrderBy(ur => ur.UserId).Select(ur => new RoleUserInfoResponse(
                     ur.User.Id, ur.User.Username, ur.User.DisplayName)).ToArray()))
             .ToListAsync(ct);
 
@@ -568,9 +568,9 @@ public class RolesEndpoints : IEndpointDefinition
                 r.Name,
                 r.Description,
                 r.CreatedAt,
-                r.RolePermissions.Select(rp => new PermissionInfoResponse(
+                r.RolePermissions.OrderBy(rp => rp.PermissionId).Select(rp => new PermissionInfoResponse(
                     rp.Permission.Id, rp.Permission.Code, rp.Permission.Description)).ToArray(),
-                r.UserRoles.Select(ur => new RoleUserInfoResponse(
+                r.UserRoles.OrderBy(ur => ur.UserId).Select(ur => new RoleUserInfoResponse(
                     ur.User.Id, ur.User.Username, ur.User.DisplayName)).ToArray()))
             .FirstOrDefaultAsync(ct);
     }

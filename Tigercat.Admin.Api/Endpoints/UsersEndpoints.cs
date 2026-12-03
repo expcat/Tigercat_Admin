@@ -87,7 +87,7 @@ public class UsersEndpoints : IEndpointDefinition
                 u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId),
                 u.CreatedAt,
                 u.UpdatedAt,
-                u.UserRoles.Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
+                u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
             .ToListAsync(ct);
 
         var result = new PagedResponse<UserItemResponse>([.. users], total, p, ps);
@@ -129,8 +129,10 @@ public class UsersEndpoints : IEndpointDefinition
                 ? query.OrderByDescending(u => u.Username).ThenByDescending(u => u.Id)
                 : query.OrderBy(u => u.Username).ThenBy(u => u.Id),
             "displayname" => desc
-                ? query.OrderByDescending(u => u.DisplayName).ThenByDescending(u => u.Id)
-                : query.OrderBy(u => u.DisplayName).ThenBy(u => u.Id),
+                ? query.OrderBy(u => u.DisplayName == null || u.DisplayName == "")
+                    .ThenByDescending(u => u.DisplayName ?? "").ThenByDescending(u => u.Id)
+                : query.OrderBy(u => u.DisplayName == null || u.DisplayName == "")
+                    .ThenBy(u => u.DisplayName ?? "").ThenBy(u => u.Id),
             "status" => desc
                 ? query.OrderByDescending(u => u.Status).ThenByDescending(u => u.Id)
                 : query.OrderBy(u => u.Status).ThenBy(u => u.Id),
@@ -809,7 +811,7 @@ public class UsersEndpoints : IEndpointDefinition
                 u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId),
                 u.CreatedAt,
                 u.UpdatedAt,
-                u.UserRoles.Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
+                u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
             .FirstOrDefaultAsync(ct);
     }
 }
