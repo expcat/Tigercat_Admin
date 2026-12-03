@@ -134,7 +134,7 @@ Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把
 
 | Provider | 场景 | 持久化 | 必要配置 |
 | -------- | ---- | ------ | -------- |
-| `Sqlite` | 本地开发默认 | 是 | `Database:Provider=Sqlite`，`ConnectionStrings:DefaultConnection=Data Source=tigercat_admin.db` |
+| `Sqlite` | 本地开发默认 | 是 | `Database:Provider=Sqlite`，`ConnectionStrings:DefaultConnection=Data Source=tigercat_admin.db;Pooling=False` |
 | `InMemory` | 测试、临时演示 | 否 | `Database:Provider=InMemory` |
 | `PostgreSql` | 生产或独立部署 | 是 | `Database:Provider=PostgreSql` 和 PostgreSQL 连接串 |
 
@@ -148,7 +148,7 @@ Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把
 export Database__Provider=InMemory
 
 export Database__Provider=Sqlite
-export ConnectionStrings__DefaultConnection="Data Source=tigercat_admin.db"
+export ConnectionStrings__DefaultConnection="Data Source=tigercat_admin.db;Pooling=False"
 
 export Database__Provider=PostgreSql
 export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=tigercat_admin;Username=postgres;Password=postgres"
@@ -170,7 +170,7 @@ pnpm db:script:postgres
 
 `AdminDbContext` 在模型约定里把所有 `DateTime` 列的读出值标记为 UTC。此前 SQLite 提供程序读出的值不带 `Kind`，接口输出的时间没有时区后缀，前端按浏览器本地时间解析；PostgreSQL 和 InMemory 的输出带 `Z`，按 UTC 解析。现在三种提供程序的输出一致。用 SQLite 的本地开发环境里，按 UTC 写入的时间此前在页面上显示与实际相差一个时区偏移，东八区早 8 小时，现在显示为正确的本地时间。上面的存量限制不变：升级前按本地时间写入的值仍按 UTC 解释，不做转换。
 
-已知限制：EF Core 10.0.8 与 Microsoft.Data.Sqlite 10.0.8 的池化连接在并发下注册、注销排序规则时，SQLite 可能返回 `SQLITE_BUSY`。测试夹具的 SQLite 连接串已用 `Pooling=False` 规避（`Fixtures/AdminApiFactory.cs`），应用自身的 SQLite 连接串没有改。12 路并行 10 分钟、331 轮 9930 次导入场景的探针没有复现，负载与原始失败样本（同一夹具内 8 路并发 GET）不同，不能据此判定不会发生。生产继续用池化连接前需要先复现并定位活动语句的来源；是否向 EF Core 反馈待用户决定。
+应用默认的 SQLite 连接串和测试夹具都设置了 `Pooling=False`。覆盖 SQLite 连接串时也请保留这一项。EF Core 10.0.8 与 Microsoft.Data.Sqlite 10.0.8 在并发请求下可能把同一物理连接交给两个调用方。一方仍在读取会话或权限时，另一方注册或注销排序规则 `EF_DECIMAL` 会收到 `SQLITE_BUSY`。关闭池化使每次打开连接都获得独立句柄。
 
 应用启动会幂等写入权限、角色、系统设置、通知和任务种子数据。非生产环境未配置初始密码时保留开发账号 `admin/admin123`；生产环境必须通过 `BootstrapAdmin:Password` 注入初始密码，否则不会创建 `admin` 账号，也不会生成可用的默认口令。已有管理员账号不因重启重置密码。
 
