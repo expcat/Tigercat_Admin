@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using FreeRedis;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,11 +13,14 @@ namespace Tigercat.Admin.Api.EventBus;
 public sealed class RedisStreamConsumer : BackgroundService
 {
     private static readonly TimeSpan IdempotencyTtl = EventBusConstants.DefaultIdempotencyTtl;
-    private static readonly TimeSpan PendingIdle = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ProcessingTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan ErrorRetryDelay = TimeSpan.FromSeconds(2);
     private const int ReadBatchSize = 10;
     private const int ReadBlockMilliseconds = 1000;
     private const int PendingBatchSize = 10;
+    private const int MaxAttempts = 3;
+    private const int FailureTtlSeconds = 30 * 24 * 60 * 60;
+    private const int PendingScanLimit = 1000;
     private static readonly JsonSerializerOptions SerializerOptions = AppJsonContext.CreateSerializerOptions();
     private static readonly string[] StreamNames = EventBusConstants.Streams;
     private readonly IRedisClient _redis;
@@ -25,6 +29,8 @@ public sealed class RedisStreamConsumer : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly string _groupName;
     private readonly string _consumerName;
+    private int _pendingStreamIndex;
+    private string? _pendingStart = "-";
 
     public RedisStreamConsumer(
         IRedisClient redis,
@@ -37,7 +43,7 @@ public sealed class RedisStreamConsumer : BackgroundService
         _idempotency = idempotency;
         _logger = logger;
         _scopeFactory = scopeFactory;
-        _groupName = $"tigercat-admin-{environment.EnvironmentName.ToLowerInvariant()}";
+        _groupName = EventBusConstants.ConsumerGroup(environment.EnvironmentName);
         _consumerName = $"{Environment.MachineName}-{Guid.NewGuid():N}";
     }
 
@@ -75,7 +81,7 @@ public sealed class RedisStreamConsumer : BackgroundService
 
                         foreach (var entry in result.entries)
                         {
-                            await HandleEntryAsync(result.key, entry, stoppingToken);
+                            await HandleEntryAsync(stream, entry, stoppingToken);
                         }
                     }
                 }
@@ -110,100 +116,184 @@ public sealed class RedisStreamConsumer : BackgroundService
 
     private async Task ReclaimPendingAsync(CancellationToken ct)
     {
-        foreach (var stream in StreamNames)
+        var remaining = PendingScanLimit;
+        for (var visited = 0; visited < StreamNames.Length; visited++)
         {
+            var stream = StreamNames[_pendingStreamIndex];
             try
             {
-                var pendings = _redis.XPending(stream, _groupName, "-", "+", PendingBatchSize, null);
-                if (pendings is null || pendings.Length == 0)
+                while (_pendingStart is not null)
                 {
-                    continue;
-                }
+                    ct.ThrowIfCancellationRequested();
+                    var pageSize = Math.Min(PendingBatchSize, remaining);
+                    var page = _redis.XPending(stream, _groupName, _pendingStart, "+", pageSize, null);
+                    if (page is not { Length: > 0 }) break;
 
-                var minIdleMs = (long)PendingIdle.TotalMilliseconds;
-                var stalePendings = pendings
-                    .Where(p => p.idle >= minIdleMs)
-                    .ToArray();
-                if (stalePendings.Length == 0)
-                {
-                    continue;
-                }
+                    var minIdleMs = (long)ProcessingTimeout.TotalMilliseconds;
+                    var ids = page.Where(p => p.idle >= minIdleMs).Select(p => p.id).ToArray();
+                    if (ids.Length > 0)
+                    {
+                        var claimed = _redis.XClaim(stream, _groupName, _consumerName, minIdleMs, ids);
+                        foreach (var entry in claimed)
+                        {
+                            await HandleEntryAsync(stream, entry, ct);
+                        }
+                        // XCLAIM also removes pending references to entries deleted by audit retention.
+                        foreach (var id in ids.Except(claimed.Select(entry => entry.id)))
+                        {
+                            if (_redis.XPending(stream, _groupName, id, id, 1, null).Length == 0)
+                            {
+                                _redis.Del(FailureKey(stream, id));
+                            }
+                        }
+                    }
 
-                var ids = stalePendings.Select(p => p.id).ToArray();
-                var claimed = _redis.XClaim(stream, _groupName, _consumerName, minIdleMs, ids);
-                if (claimed is null || claimed.Length == 0)
-                {
-                    continue;
-                }
-
-                foreach (var entry in claimed)
-                {
-                    await HandleEntryAsync(stream, entry, ct);
+                    remaining -= page.Length;
+                    _pendingStart = NextPendingId(page[^1].id);
+                    if (remaining == 0)
+                    {
+                        _logger.LogInformation("Scanned {Limit} pending entries. Resuming at {Stream} {Start} next round.",
+                            PendingScanLimit, stream, _pendingStart);
+                        return;
+                    }
+                    if (page.Length < pageSize) break;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                _logger.LogDebug(ex, "Pending reclaim failed for stream {Stream}.", stream);
+                _logger.LogWarning(ex, "Pending reclaim failed for stream {Stream}.", stream);
             }
+
+            _pendingStart = "-";
+            _pendingStreamIndex = (_pendingStreamIndex + 1) % StreamNames.Length;
         }
+    }
+
+    // XPENDING on Redis before 6.2 only accepts inclusive bounds. Advance the unsigned ms-seq pair.
+    private static string? NextPendingId(string id)
+    {
+        var parts = id.Split('-');
+        var sequence = ulong.Parse(parts[1], CultureInfo.InvariantCulture);
+        if (sequence < ulong.MaxValue) return $"{parts[0]}-{sequence + 1}";
+
+        var milliseconds = ulong.Parse(parts[0], CultureInfo.InvariantCulture);
+        return milliseconds < ulong.MaxValue ? $"{milliseconds + 1}-0" : null;
     }
 
     private async Task HandleEntryAsync(string stream, StreamsEntry entry, CancellationToken ct)
     {
         try
         {
-            var payload = GetField(entry, "payload");
-            if (string.IsNullOrWhiteSpace(payload))
-            {
-                _redis.XAck(stream, _groupName, new[] { entry.id });
-                return;
-            }
-
-            var envelope = JsonSerializer.Deserialize<EventEnvelope>(payload, SerializerOptions);
-            if (envelope is null)
-            {
-                _logger.LogWarning(
-                    "Failed to deserialize event payload for stream {Stream}, entry {EntryId}.",
-                    stream,
-                    entry.id);
-                _redis.XAck(stream, _groupName, new[] { entry.id });
-                return;
-            }
-
-            var acquired = await _idempotency.TryAcquireAsync(envelope.EventId, IdempotencyTtl, ct);
-            if (!acquired)
-            {
-                _redis.XAck(stream, _groupName, new[] { entry.id });
-                return;
-            }
-
+            ct.ThrowIfCancellationRequested();
+            EventEnvelope envelope;
             try
             {
-                await ProcessEventAsync(envelope, stream, ct);
+                var payload = GetField(entry, "payload");
+                envelope = JsonSerializer.Deserialize<EventEnvelope>(payload ?? "", SerializerOptions)
+                    ?? throw new JsonException("Missing event envelope.");
             }
-            catch
+            catch (JsonException ex)
             {
-                await _idempotency.ReleaseAsync(envelope.EventId, CancellationToken.None);
-                throw;
+                HandleFailure(stream, entry, ex, invalidPayload: true);
+                return;
             }
 
-            _redis.XAck(stream, _groupName, new[] { entry.id });
+            if (!await _idempotency.TryAcquireAsync(envelope.EventId, IdempotencyTtl, ct)) return;
+
+            var processed = false;
+            try
+            {
+                // The previous lock holder may have finalized this entry since our read or claim.
+                var status = (long)_redis.Eval("""
+                    if #redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[2], ARGV[2], 1) == 0 then return -1 end
+                    return redis.call('HEXISTS', KEYS[2], 'attempt')
+                    """, [stream, FailureKey(stream, entry.id)], _groupName, entry.id);
+                if (status < 0) return;
+                if (status == 1)
+                {
+                    HandleFailure(stream, entry, null);
+                    return;
+                }
+
+                using var scope = _scopeFactory.CreateScope();
+                var notifications = scope.ServiceProvider.GetRequiredService<IAdminNotificationService>();
+                ct.ThrowIfCancellationRequested();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(ProcessingTimeout);
+                try
+                {
+                    await notifications.HandleEventAsync(envelope, stream, timeout.Token);
+                    processed = true;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    HandleFailure(stream, entry, ex);
+                    return;
+                }
+            }
+            finally
+            {
+                if (!processed) await _idempotency.ReleaseAsync(envelope.EventId, CancellationToken.None);
+            }
+
+            _redis.Eval("""
+                redis.call('XACK', KEYS[1], ARGV[1], ARGV[2])
+                return redis.call('DEL', KEYS[2])
+                """, [stream, FailureKey(stream, entry.id)], _groupName, entry.id);
             AdminMetrics.RecordRedisStreamEvent("consume", stream, envelope.EventType, true);
             _logger.LogInformation("Event {EventType} acknowledged for stream {Stream}.", envelope.EventType, stream);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Event handling failed for stream {Stream}.", stream);
+            _logger.LogWarning(ex, "Event handling failed for stream {Stream}, entry {EntryId}.", stream, entry.id);
             AdminMetrics.RecordRedisStreamEvent("consume", stream, "unknown", false);
         }
     }
 
-    private async Task ProcessEventAsync(EventEnvelope envelope, string stream, CancellationToken ct)
+    private string FailureKey(string stream, string id) => $"{stream}:{_groupName}:failure:{id}";
+
+    private void HandleFailure(string stream, StreamsEntry entry, Exception? error, bool invalidPayload = false)
     {
-        ct.ThrowIfCancellationRequested();
-        using var scope = _scopeFactory.CreateScope();
-        var notificationService = scope.ServiceProvider.GetRequiredService<IAdminNotificationService>();
-        await notificationService.HandleEventAsync(envelope, stream, ct);
+        // A claim can change the owner while business is running. Only XACK ends the entry.
+        // Persist the terminal result before XADD so a failed write can resume without running business.
+        const string script = """
+            if #redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[2], ARGV[2], 1) == 0 then return -1 end
+            local attempt = redis.call('HGET', KEYS[3], 'attempt')
+            if not attempt then
+                if ARGV[6] == '' then return -1 end
+                local failures = redis.call('HINCRBY', KEYS[3], ARGV[5], 1)
+                redis.call('HSETNX', KEYS[3], 'firstFailedAtUtc', ARGV[6])
+                if failures >= tonumber(ARGV[3]) then
+                    attempt = redis.call('HGET', KEYS[3], 'businessFailures') or 0
+                    redis.call('HSET', KEYS[3], 'attempt', attempt, 'lastError', ARGV[7])
+                end
+            end
+            redis.call('EXPIRE', KEYS[3], ARGV[4])
+            if not attempt then return -1 end
+            redis.call('XADD', KEYS[2], '*', 'originalId', ARGV[2], 'attempt', attempt,
+                'firstFailedAtUtc', redis.call('HGET', KEYS[3], 'firstFailedAtUtc'),
+                'lastError', redis.call('HGET', KEYS[3], 'lastError'), unpack(ARGV, 8))
+            redis.call('XACK', KEYS[1], ARGV[1], ARGV[2])
+            redis.call('DEL', KEYS[3])
+            return tonumber(attempt)
+            """;
+
+        var message = error?.Message ?? "";
+        var attempt = (long)_redis.Eval(script, [stream, stream + ".dead", FailureKey(stream, entry.id)],
+            [_groupName, entry.id, MaxAttempts, FailureTtlSeconds, invalidPayload ? "parseFailures" : "businessFailures",
+                error is null ? "" : DateTime.UtcNow.ToString("O"),
+                message.Length > 500 ? message[..500] : message, .. entry.fieldValues]);
+        if (attempt >= 0)
+        {
+            _logger.LogWarning("Moved {Stream} entry {EntryId} to the dead stream after {Attempt} business failures.",
+                stream, entry.id, attempt);
+        }
+        else if (error is not null)
+        {
+            _logger.LogWarning(error, "Event handling failed for stream {Stream}, entry {EntryId}.", stream, entry.id);
+        }
+
+        if (error is not null) AdminMetrics.RecordRedisStreamEvent("consume", stream, "unknown", false);
     }
 
     private static string? GetField(StreamsEntry entry, string fieldName)

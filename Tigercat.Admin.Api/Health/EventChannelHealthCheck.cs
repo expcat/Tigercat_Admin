@@ -46,7 +46,7 @@ internal sealed class EventChannelHealthCheck(
         {
             var database = multiplexer.GetDatabase();
             await database.PingAsync().WaitAsync(cancellationToken);
-            var groupName = $"tigercat-admin-{environment.EnvironmentName.ToLowerInvariant()}";
+            var groupName = EventBusConstants.ConsumerGroup(environment.EnvironmentName);
 
             foreach (var stream in EventBusConstants.Streams)
             {
