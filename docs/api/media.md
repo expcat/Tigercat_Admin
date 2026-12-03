@@ -38,7 +38,9 @@
 | `POST /api/media/batch-delete` | `media:delete` | Body：`ids` 必填；`force` 可选 | `{ message }` | `400` 未选择；`404` 任一 ID 不存在；`409` 任一资源被引用或存在未知引用；事件同删除 |
 | `POST /api/media/orphans/cleanup` | `media:delete` | Body：`dryRun` 可选，默认 `true`（试运行） | `dryRun`、`matchedCount`、`deletedCount`、`items[]` | .NET 先列出文件，再读取全部媒体记录，仅匹配清单中没有对应记录的文件，与修改时间无关。上传先提交记录再写文件。试运行列出候选文件，显式传 `dryRun: false` 才删除。.NET 实际执行时发事件 `admin.media.orphans.cleaned`。Mock 的内容随媒体记录保存，预览与执行均返回零计数和空列表 |
 
-强制删除会清理已知 `site.logo`、`user.avatar` 与 `content.attachment` 引用（文章附件以此为唯一来源）。单删和批删涉及 `site.logo` 时，先将 Logo 清空和引用删除一同保存，再让设置缓存失效。失效失败会记错误日志，删除照常完成，缓存中的旧 Logo 地址最多保留 5 分钟。只清理头像或文章附件时不让设置缓存失效。遇到未知业务引用时即使 `force=true` 也返回 `409`。
+单删和批删发布的 `admin.media.delete.forced` 事件中，`referenceCount` 是本次删除清理前的引用总数。强制删除会清理已知 `site.logo`、`user.avatar` 与 `content.attachment` 引用（文章附件以此为唯一来源）。单删和批删涉及 `site.logo` 时，先将 Logo 清空和引用删除一同保存，再让设置缓存失效。失效失败会记错误日志，删除照常完成，缓存中的旧 Logo 地址最多保留 5 分钟。只清理头像或文章附件时不让设置缓存失效。遇到未知业务引用时即使 `force=true` 也返回 `409`。
+
+上传的 MIME 和扩展名须分别命中[部署白名单](../operations.md#媒体redis-与事件)，并且两者配对。默认扩展名使用固定配对（例如 `.jpg` 和 `.jpeg` 对应 `image/jpeg`）。其他扩展名使用 ASP.NET Core `FileExtensionContentTypeProvider` 给出的单个 MIME，忽略大小写。映射缺失或声明不匹配时返回 `400`「文件扩展名与 MIME 类型不匹配」。静态 Mock 使用默认白名单和固定配对。
 
 上传文件名以浏览器实际提交的 multipart 文件名为准，Chromium 会把文件名里的 `"`、CR、LF 分别转义成 `%22`、`%0D`、`%0A`。先去掉最后一个 `/` 或 `\` 及其之前的内容，两种分隔符在所有平台都按路径处理。剩余部分按 UTF-16 码元计长，扩展名计入，路径不计入，最长 255，超出返回 `400`「文件名长度不能超过 255」。MockApi 在去路径前按同一规则转义，再用于计长和保存。两端都不再解码，文件名里原有的字面 `%22` 保持原样，保存的 `originalFileName` 也是这一表示。
 

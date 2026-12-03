@@ -167,4 +167,6 @@ pnpm add -D @tailwindcss/postcss
 
 复制内容、图库和文件管理时，同时保留 `ContentPage`、`GalleryPage`、`FilesPage`、`FileDetailPage`（双端同名）、`utils/content.ts`、`utils/media.ts`、`types.ts` 的文章 / 媒体 / 图库类型与 `lazyTigercat` 重组件。文件详情为 `/files/:id` 静态参数路由，由 `page-map` 额外导出入口，使用 `media:view`；Shell 文件菜单、详情面包屑与 tags-view 沿用现有机制。后端需复制媒体标注迁移 / 快照、Content 附件引用逻辑和强删清理逻辑，契约见 [内容 API](../api/content.md) 与 [媒体 API](../api/media.md)。静态演示复制 Mock 的原文件存储与标注 / 附件处理，不能只保留上传占位图。
 
+按真实 API 方案复制任一端的 `utils/media.ts` 时，删除从 `@tigercat-admin/mock-api` 导入的 `isTigercatDemoEnabled`，将格式选择分支替换为 `export const FILE_UPLOAD_ACCEPT = undefined`，由服务端校验上传格式。方案 C 保留演示分支。
+
 附件文件选择沿用 FilesPage 的原生输入与现有媒体上传工具，不复制组件库补丁，也不关闭 React StrictMode；Upload 在 React StrictMode 下的行为与使用边界见 [前端约定](../frontend.md#内容图库与媒体详情)。

@@ -56,7 +56,7 @@
 
 浏览器解析 `iframeSrc` 时会去掉制表符、回车和换行，并把斜杠后的反斜杠当作第二个斜杠。`/\host` 和 `/<制表符>/host` 都会被解析为协议相对地址。服务端与静态 Mock 都按去掉制表符、回车和换行后的值校验，拒绝这类地址。双端 Shell 在绑定路由和渲染 iframe 时都会按浏览器规则过滤这些地址。
 
-已知边界：真实 API 用 `Uri.TryCreate` 校验绝对地址，放行末标签为纯数字的域名（如 `http://example.123`、`http://256.1.1.1`）；Mock 的 `new URL` 与浏览器拒绝这类地址，两端的接受范围不同，页面不会加载它。
+绝对地址的主机末标签若是十进制数字或以 `0x` / `0X` 开头的十六进制数，按 [WHATWG URL 规则](https://url.spec.whatwg.org/#ends-in-a-number-checker) 校验 IPv4，判断时忽略末尾的根域点。真实 API 和 Mock 对 `http://example.123`、`http://256.1.1.1`、`https://example.0xff.` 返回 `400`「iframe 地址只支持站内路径或 HTTP(S) URL」。`http://127.0.0.1`、`http://[::1]:8080/page` 和 `https://example.cafe/page` 均可使用。
 
 ## 端点
 

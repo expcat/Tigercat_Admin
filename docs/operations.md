@@ -138,7 +138,7 @@ Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把
 | `InMemory` | 测试、临时演示 | 否 | `Database:Provider=InMemory` |
 | `PostgreSql` | 生产或独立部署 | 是 | `Database:Provider=PostgreSql` 和 PostgreSQL 连接串 |
 
-默认 SQLite 配置位于 [Tigercat.Admin.Api/appsettings.json](../Tigercat.Admin.Api/appsettings.json)，本地数据库文件在 `Tigercat.Admin.Api/tigercat_admin.db`。`database` 检查只读打开文件库，文件缺失时该项报告不健康。内存库可用 `Data Source=:memory:` 或显式 `Mode=Memory`。单独写 `Data Source=:MEMORY:` 会按文件名探测。Production 的 `/api/health` 同时运行 `security` 检查，其用户表查询可能创建缺失的 SQLite 文件。
+默认 SQLite 配置位于 [Tigercat.Admin.Api/appsettings.json](../Tigercat.Admin.Api/appsettings.json)，本地数据库文件在 `Tigercat.Admin.Api/tigercat_admin.db`。`/api/health` 的 `database` 和 Production 的 `security` 都以只读、禁用连接池的方式打开 SQLite 文件库。文件缺失时，健康检查返回 503，不创建数据库文件。内存库可用 `Data Source=:memory:` 或显式 `Mode=Memory`。单独写 `Data Source=:MEMORY:` 会按文件名探测。应用启动和导入后台任务使用各自的常规连接。
 
 三个 provider 的用户与会话均走同一 `AdminDbContext` 的 EF store，InMemory 不再另建认证用户 / 会话字典。管理创建、注册与导入可以互相读取；InMemory 重启后仍重置。状态与授权变化规则见 [认证契约](api/auth.md#用户状态会话与权限变化)。
 
@@ -236,8 +236,9 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 
 - 当前媒体 provider 为 `Local`，`Media:LocalRoot` 必须指向持久化卷。
 - `Media:PublicBaseUrl` 可设置 API 对外域名；同源部署可留空使用相对 URL。
+- `Media:AllowedContentTypes` 和 `Media:AllowedExtensions` 分别配置 MIME 和扩展名。每项留空时使用该项默认列表，配置时列出全部要保留的值。扩展类型须符合 ASP.NET Core 的扩展名映射。例如增加 ZIP 时，分别加入 `application/x-zip-compressed` 和 `.zip`。默认扩展名仍用项目固定配对，详见[媒体 API](api/media.md)。
 - 上传会校验大小、MIME、扩展名、文件名长度和图片尺寸，并计算 SHA256；重复内容返回已有媒体资源。
-- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，涉及 Logo 时先保存清空的设置值和引用删除，再让设置缓存失效。失效失败记错误日志，删除仍可成功，缓存最多在 5 分钟的有效期内返回旧地址。
+- Logo、头像或文章附件引用中的媒体普通删除会失败并发布 `admin.media.delete.failed`；强制删除会清理上述已知引用并发布 `admin.media.delete.forced`，事件的 `referenceCount` 记录清理前的引用总数。涉及 Logo 时先保存清空的设置值和引用删除，再让设置缓存失效。失效失败记错误日志，删除仍可成功，缓存最多在 5 分钟的有效期内返回旧地址。
 - `POST /api/media/orphans/cleanup` 先枚举本地文件，再核对媒体记录。省略 `dryRun` 时默认试运行，显式传 `dryRun: false` 才删除。预览和实际清理均只匹配无记录的文件，刚写入的孤儿也可立即清理。若进程在提交媒体记录后、写完文件并发布前终止，会留下未发布记录，也可能留下文件。孤儿清理会保留该记录及其对应文件。
 - Monitor 每轮向到期连接发送同一份快照。单个连接发送失败时记录该连接 ID 和异常，并继续向本轮其余连接发送。
 - Redis Streams 用于把任务、设置、审计清理、媒体删除失败和用户治理事件转化为通知中心消息。只有确认重复或处理成功才 Ack；锁获取异常或处理失败保持 pending，处理失败会释放本次幂等锁，供回收后重试。
@@ -250,6 +251,8 @@ export ForwardedHeaders__KnownNetworks__0="10.0.0.0/8"
 
 - `/api/health`：返回现有 `ApiResponse` 包络（`status` / `timestamp` / `details`）。`details` 含 `database`、`redis`、`eventChannel`、`mediaStorage`、`configuration`、`security`。内部委托 ASP.NET `IHealthCheck`（`HealthCheckService`，tag `ready`）；契约字段和 503 语义不变。媒体检查实际写入并删除临时文件；非内存事件通道会 ping Redis，确认三个 stream 的环境 consumer group 均存在，并要求至少一个 consumer 在最近 30 秒内与 Redis 交互。测试 host 设 `Infrastructure:UseInMemory=true` 时 Redis / 事件通道走 in-memory 分支，不碰真实 Redis。
 - `/api/health/redis`：仅在未启用 in-memory 基础设施时映射，直接 ping Redis。
+
+`database` 检查在 5 秒后请求取消，数据库调用传递该取消令牌。PostgreSQL 握手停滞时，Npgsql 可能等到连接串的 `Timeout` 才返回。实测设为 9 秒时，约 9.3 秒后收到 503。整个请求还要等待其他检查，包括 Production 的 `security` 查询。API 镜像的 HTTP 探针有独立的 5 秒超时。
 
 Aspire ServiceDefaults 另有 `/health`（全部检查）和 `/alive`（仅 `live` tag）。这两条**只在 Development 映射**，生产不暴露，避免把依赖细节放到未鉴权路径上。生产 readiness 用 `/api/health`（Docker `HEALTHCHECK` 也打这条）。不要把 Aspire `/health` 当生产探针，除非单独加鉴权或网络隔离。
 
