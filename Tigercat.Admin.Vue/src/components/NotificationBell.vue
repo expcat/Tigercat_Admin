@@ -17,6 +17,7 @@ import {
 } from '../utils/notifications'
 import type { AdminNotificationItem } from '../utils/types'
 import { usePermission } from '../utils/permission'
+import { vueRouteName } from '../utils/schema-routes'
 
 const DEMO_MODE = import.meta.env.VITE_TIGERCAT_DEMO === 'true'
 
@@ -68,7 +69,7 @@ const loadNotifications = async () => {
 const handleItemClick = (item: AdminNotificationItem) => {
   open.value = false
   const goNotifications = () => {
-    void router.push({ name: 'notifications' })
+    void router.push({ name: vueRouteName('notifications') })
   }
   const config = {
     title: item.title,
@@ -134,7 +135,7 @@ const handleMarkAllRead = async () => {
 
 const handleViewAll = () => {
   open.value = false
-  router.push({ name: 'notifications' })
+  router.push({ name: vueRouteName('notifications') })
 }
 
 watch(open, async (isOpen) => {

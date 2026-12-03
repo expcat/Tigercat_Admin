@@ -11,13 +11,14 @@ import {
   safeParse,
   getSafeReturnTo,
   createPermissionContext,
+  type MenuSchemaPayload,
   type Session,
 } from '../utils';
 import {
   loadShellMenuSchema,
   subscribeShellMenuSchema,
 } from '../utils/shell-navigation';
-import { buildVueSchemaChildren } from '../utils/schema-routes';
+import { buildVueSchemaChildren, vueRouteName } from '../utils/schema-routes';
 import ExceptionPage from '../pages/ExceptionPage.vue';
 
 function isProtectedRoute(route: RouteLocationNormalized) {
@@ -150,44 +151,64 @@ const router = createRouter({
 });
 
 const permission = createPermissionContext();
-const syncedSchemaRouteNames = new Set(
-  bundledSchemaChildren.flatMap((record) =>
-    typeof record.name === 'string' ? [record.name] : [],
-  ),
-);
+let registeredRoutes = bundledSchemaChildren;
+let syncedRequest: Promise<MenuSchemaPayload> | undefined;
+let navigatingTo: RouteLocationNormalized | undefined;
+let pendingRematch: RouteLocationNormalized | undefined;
 
-function syncSchemaRoutes(
-  payload: Parameters<typeof buildVueSchemaChildren>[0],
-) {
+function menuRedirect(to: RouteLocationNormalized) {
+  const replace = router.options.history.location === to.fullPath;
+  if (pendingRematch === to) {
+    return { path: to.path, query: to.query, hash: to.hash, replace };
+  }
+  // 超时后保留尚未识别的地址，等菜单返回才能确定是否为 404。
+  if (to.name === 'schema-not-found' && syncedRequest === loadShellMenuSchema()) {
+    return { path: '/404', replace };
+  }
+}
+
+function syncSchemaRoutes(payload: MenuSchemaPayload) {
+  const request = loadShellMenuSchema();
+  if (request === syncedRequest) return;
   const records = buildVueSchemaChildren(payload);
-  const nextNames = new Set(
-    records.flatMap((record) =>
-      typeof record.name === 'string' ? [record.name] : [],
-    ),
-  );
-  for (const name of syncedSchemaRouteNames) {
-    if (!nextNames.has(name) && router.hasRoute(name)) {
-      router.removeRoute(name);
-    }
+  for (const record of registeredRoutes) router.removeRoute(record.name!);
+  for (const record of records) router.addRoute('protected', record);
+  registeredRoutes = records;
+  syncedRequest = request;
+
+  // 导航中由守卫处理目标地址，避免 replace 当前页取消侧栏跳转。
+  const target = navigatingTo ?? router.currentRoute.value;
+  const { matched } = router.resolve(target.fullPath);
+  const changed = matched.length !== target.matched.length ||
+    matched.some((record, i) => record !== target.matched[i]);
+  pendingRematch = changed ? target : undefined;
+  if (!navigatingTo) {
+    const redirect = menuRedirect(target);
+    if (redirect) void router.replace(redirect);
   }
-  for (const record of records) {
-    const name = typeof record.name === 'string' ? record.name : undefined;
-    if (!name) {
-      continue;
-    }
-    if (router.hasRoute(name)) {
-      router.removeRoute(name);
-    }
-    router.addRoute('protected', record);
-  }
-  syncedSchemaRouteNames.clear();
-  for (const name of nextNames) syncedSchemaRouteNames.add(name);
 }
 
 subscribeShellMenuSchema(syncSchemaRoutes);
-void loadShellMenuSchema().then(syncSchemaRoutes);
+
+let menuRequest: Promise<MenuSchemaPayload> | undefined;
+let menuWait: Promise<void>;
+function waitForSchemaRoutes() {
+  const request = loadShellMenuSchema();
+  if (request !== menuRequest) {
+    menuRequest = request;
+    const registered = request.then(payload => {
+      if (request === loadShellMenuSchema()) syncSchemaRoutes(payload);
+    });
+    let timer: number;
+    const timeout = new Promise<void>(resolve => { timer = window.setTimeout(resolve, 5_000); });
+    menuWait = Promise.race([registered, timeout]).finally(() => window.clearTimeout(timer));
+  }
+  return menuWait;
+}
 
 router.beforeEach(async (to, _from) => {
+  navigatingTo = to;
+  pendingRematch = undefined;
   const session = safeParse<Session>(localStorage.getItem(SESSION_KEY));
   const isAuthed = Boolean(session?.token);
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
@@ -209,14 +230,13 @@ router.beforeEach(async (to, _from) => {
     return { name: 'login', query: { redirect: to.fullPath }, replace: router.options.history.location === to.fullPath };
   }
 
-  if (to.name === 'schema-not-found') {
-    syncSchemaRoutes(await loadShellMenuSchema());
-    // Re-match the original URL after live menu routes have been registered.
-    // A browser hash change is already in history; router.push is not yet committed.
-    const replace = router.options.history.location === to.fullPath;
-    return router.resolve(to.fullPath).name !== to.name
-      ? { path: to.path, query: to.query, hash: to.hash, replace }
-      : { path: '/404', replace };
+  if (requiresAuth) {
+    const ready = waitForSchemaRoutes();
+    // 首页只要求登录，可在菜单请求期间先显示，迟到的菜单仍会触发重匹配。
+    if (to.name !== vueRouteName('home')) await ready;
+    if (navigatingTo !== to) return false;
+    const redirect = menuRedirect(to);
+    if (redirect) return redirect;
   }
 
   if (requiresGuest && isAuthed && session?.token) {
@@ -235,6 +255,9 @@ router.beforeEach(async (to, _from) => {
   if (requiresPermission && isAuthed && session?.token) {
     if (!permission.loaded.value) {
       await permission.load(session.token);
+      if (navigatingTo !== to) return false;
+      const redirect = menuRedirect(to);
+      if (redirect) return redirect;
     }
     if (!permission.loaded.value) {
       const stillAuthed = Boolean(
@@ -247,7 +270,7 @@ router.beforeEach(async (to, _from) => {
       // 权限接口失败时不要取消首次导航（会留下空白页）；
       // 已有来源页则留在原地，直开受限路由则退回首页。
       if (_from.matched.length === 0) {
-        return { name: 'dashboard' };
+        return { name: vueRouteName('home') };
       } else {
         LoadingBar.finish();
         return false;
@@ -264,11 +287,16 @@ router.beforeEach(async (to, _from) => {
   return true;
 });
 
-router.afterEach(() => {
+// 菜单也可能在加载页面组件期间才注册。
+router.beforeResolve(menuRedirect);
+
+router.afterEach((to) => {
+  if (navigatingTo === to) navigatingTo = undefined;
   LoadingBar.finish();
 });
 
-router.onError(() => {
+router.onError((_error, to) => {
+  if (navigatingTo === to) navigatingTo = undefined;
   LoadingBar.finish();
 });
 

@@ -24,6 +24,7 @@ import MutedPanel from '../components/MutedPanel.vue'
 import PageActionPanel from '../components/PageActionPanel.vue'
 import ChartEmptyState from '../components/ChartEmptyState.vue'
 import Icon from '../components/Icon.vue'
+import { vueRouteName } from '../utils/schema-routes'
 import {
   fetchProject,
   getProjectAvatarTextColor,
@@ -132,7 +133,7 @@ watch(
 )
 
 function goBackToList() {
-  router.push({ name: 'projects', query: route.query, state: { returnProjectId: id.value } })
+  router.push({ name: vueRouteName('projects'), query: route.query, state: { returnProjectId: id.value } })
 }
 
 function handleTabChange(key: string | number) {

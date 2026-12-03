@@ -82,16 +82,20 @@ export function bindSchemaPageMap<T>(
   pageMap: Record<string, T>,
   iframeFallback?: T,
 ): BoundSchemaRoute<T>[] {
-  const records = schemaToRouteRecords(nodes);
+  const pending = schemaToRouteRecords(nodes).reverse();
   const result: BoundSchemaRoute<T>[] = [];
   const seenPaths = new Set<string>();
+  const seenKeys = new Set<string>();
 
-  for (const record of records) {
+  while (pending.length) {
+    const record = pending.pop()!;
+    // 父节点先绑定，子节点按菜单顺序先于下一兄弟节点参与去重。
+    if (record.children) pending.push(...record.children.reverse());
     const iframeSrc = isSafeIframeSrc(record.meta.iframeSrc)
       ? record.meta.iframeSrc
       : undefined;
     const path = resolveRecordPath(record.name, record.path, iframeSrc);
-    if (!path || seenPaths.has(path)) {
+    if (!path || seenPaths.has(path) || seenKeys.has(record.name)) {
       continue;
     }
 
@@ -102,6 +106,7 @@ export function bindSchemaPageMap<T>(
     }
 
     seenPaths.add(path);
+    seenKeys.add(record.name);
     result.push({
       key: record.name,
       path,
@@ -123,21 +128,11 @@ export function bindShellBusinessRoutes<T>(
   pageMap: Record<string, T>,
   iframeFallback?: T,
 ): BoundSchemaRoute<T>[] {
-  const bundled = bindSchemaPageMap(
-    collectShellMenuNodes(BUNDLED_MENU_SCHEMA_PAYLOAD),
+  return bindSchemaPageMap(
+    [...collectShellMenuNodes(payload), ...collectShellMenuNodes(BUNDLED_MENU_SCHEMA_PAYLOAD)],
     pageMap,
     iframeFallback,
   );
-  const live = bindSchemaPageMap(
-    collectShellMenuNodes(payload),
-    pageMap,
-    iframeFallback,
-  );
-  const byKey = new Map(bundled.map((route) => [route.key, route]));
-  for (const route of live) {
-    byKey.set(route.key, route);
-  }
-  return [...byKey.values()];
 }
 
 export function buildReactSchemaRoutes(

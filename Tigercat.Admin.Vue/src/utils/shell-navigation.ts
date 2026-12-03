@@ -428,13 +428,14 @@ const menuSchemaListeners = new Set<(payload: MenuSchemaPayload) => void>();
 
 export function resetShellMenuSchema(): Promise<MenuSchemaPayload> {
   menuSchemaRequest = null;
-  return loadShellMenuSchema().then((payload) => {
-    menuSchemaListeners.forEach((listener) => listener(payload));
+  const request = loadShellMenuSchema();
+  return request.then((payload) => {
+    if (request === menuSchemaRequest) menuSchemaListeners.forEach((listener) => listener(payload));
     return payload;
   });
 }
 
-export async function loadShellMenuSchema(): Promise<MenuSchemaPayload> {
+export function loadShellMenuSchema(): Promise<MenuSchemaPayload> {
   if (!menuSchemaRequest) {
     menuSchemaRequest = (async () => {
       try {

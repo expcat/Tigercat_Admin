@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, provide, onMounted, onUnmounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter, useRoute, type RouteLocationRaw } from 'vue-router'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Message } from '@expcat/tigercat-vue/Message'
 import { LoadingBarContainer } from '@expcat/tigercat-vue/LoadingBarContainer'
@@ -108,12 +108,9 @@ const persistSession = (nextSession: Session | null) => {
 const onLoginSuccess = async (nextSession: Session) => {
   const returnTo = getSafeReturnTo(route.query.redirect)
   persistSession(nextSession)
-  // Guest 401 falls back to bundled schema; SPA login must refetch live tree
-  // (iframeSrc-only nodes) before the first protected navigation.
-  await Promise.all([
-    permission.load(nextSession.token),
-    resetShellMenuSchema(),
-  ])
+  // 登录后重新拉取菜单，首个受保护导航由路由守卫限时等待注册。
+  void resetShellMenuSchema()
+  await permission.load(nextSession.token)
   if (getSessionToken() !== nextSession.token) return
   router.replace(returnTo)
 }
@@ -130,12 +127,14 @@ const loadHome = async (tokenOverride?: string) => {
   }
 }
 
-const clearAuthenticatedState = () => {
+async function endSession(login?: RouteLocationRaw) {
   persistSession(null)
   permission.clear()
-  resetShellMenuSchema()
   homeMessage.value = ''
   homeError.value = ''
+  // 登录页就位后再重置菜单，避免重新匹配刚离开的受保护页面。
+  if (login) await router.push(login)
+  if (!getSessionToken()) void resetShellMenuSchema()
 }
 
 const handleLogout = () => {
@@ -146,18 +145,14 @@ const handleLogout = () => {
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => undefined)
   }
-  clearAuthenticatedState()
-  router.push({ name: 'login' })
+  void endSession({ name: 'login' })
 }
 
 function handleStorage(event: StorageEvent) {
   if (event.key !== SESSION_KEY) return
   const nextSession = safeParse<Session>(event.newValue)
   if (!nextSession?.token) {
-    clearAuthenticatedState()
-    if (route.name !== 'login') {
-      router.replace({ name: 'login' })
-    }
+    void endSession(route.name === 'login' ? undefined : { name: 'login', replace: true })
     return
   }
   permission.clear()
@@ -177,14 +172,17 @@ function handleSessionExpired(event: Event) {
     isGuestAuthPath(route.path) ||
     isGuestAuthPath(route.fullPath) ||
     isBrowserOnGuestAuthPage()
-  const redirect = route.fullPath
-  clearAuthenticatedState()
-  if (onGuest) return
+  // 首次导航完成前 route 仍是起始占位，历史地址才是用户直开的目标。
+  const redirect = route.matched.length ? route.fullPath : router.options.history.location
+  if (onGuest) {
+    void endSession()
+    return
+  }
   Message.warning({
     content: '会话已过期，请重新登录',
     duration: 3000
   })
-  router.replace({ name: 'login', query: { redirect } })
+  void endSession({ name: 'login', query: { redirect }, replace: true })
 }
 
 onMounted(() => {
@@ -214,8 +212,7 @@ const handleChangePassword = async () => {
     })
     changeForm.value = { oldPassword: '', newPassword: '' }
     changeOpen.value = false
-    clearAuthenticatedState()
-    router.replace({ name: 'login' })
+    void endSession({ name: 'login', replace: true })
   } catch (error: any) {
     changeError.value = error.message || '密码修改失败'
     return false
@@ -226,9 +223,9 @@ const handleChangePassword = async () => {
 
 // Load home data when entering dashboard & load permissions on page refresh
 watch(
-  () => [route.name, session.value?.token] as const,
-  ([routeName, token]) => {
-    if (routeName === 'dashboard' && token) {
+  () => [route.meta.menuKey, session.value?.token] as const,
+  ([menuKey, token]) => {
+    if (menuKey === 'home' && token) {
       loadHome(token)
     }
   },
@@ -260,7 +257,7 @@ provide('updateTheme', updateTheme)
     <div id="tiger-loading-bar-container-root"></div>
     <div id="tiger-message-container-root"></div>
     <div class="min-h-screen">
-      <div v-if="initialNavigationPending" class="flex min-h-screen items-center justify-center">
+      <div v-if="initialNavigationPending || route.name === 'schema-not-found'" class="flex min-h-screen items-center justify-center">
         <div class="p2-text-secondary">加载中...</div>
       </div>
       <RouterView v-else v-slot="{ Component }">
