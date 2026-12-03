@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Tigercat.Admin.Api.Health;
 using Tigercat.Admin.Api.Import;
 using Tigercat.Admin.Api.Tests.Fixtures;
@@ -41,6 +42,13 @@ public class DevelopmentHealthAlignmentTests : IClassFixture<InMemoryApiFactory>
         Assert.All(
             new[] { "database", "redis", "eventChannel", "mediaStorage", "configuration", "security" },
             name => Assert.Equal("healthy", body.Data.Details[name].Status));
+    }
+
+    [Fact]
+    public void DatabaseHealth_HasFiveSecondTimeout()
+    {
+        var options = _factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        Assert.Equal(TimeSpan.FromSeconds(5), options.Registrations.Single(check => check.Name == "database").Timeout);
     }
 
     [Fact]
@@ -115,6 +123,7 @@ public class ProductionHealthAlignmentTests : IClassFixture<ProductionSecurityAp
     public async Task DatabaseHealth_ProbesSqliteWithoutCreatingMissingFiles()
     {
         using var factory = new ProductionSecurityApiFactory();
+        using var client = factory.CreateClient();
         // The import worker would open the test's SQLite file with the default create mode.
         var worker = factory.Services.GetServices<IHostedService>().OfType<ImportJobProgressService>().Single();
         await worker.StopAsync(CancellationToken.None);
@@ -139,6 +148,17 @@ public class ProductionHealthAlignmentTests : IClassFixture<ProductionSecurityAp
                 var report = await checks.CheckHealthAsync(check => check.Name == "database");
                 Assert.Empty(directory.EnumerateFileSystemInfos());
                 Assert.Equal(expected, report.Entries["database"].Status);
+
+                if (expected == HealthStatus.Unhealthy)
+                {
+                    var response = await client.GetAsync("/api/health");
+                    Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+                    var body = await response.ReadApiResponseAsync<HealthResponse>();
+                    Assert.NotNull(body?.Data?.Details);
+                    Assert.Equal("Database connection failed.", body.Data.Details["database"].Message);
+                    Assert.Equal("Production security configuration requires review.", body.Data.Details["security"].Message);
+                    Assert.Empty(directory.EnumerateFileSystemInfos());
+                }
             }
         }
         finally

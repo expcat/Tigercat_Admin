@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Tigercat.Admin.Api.Data;
@@ -22,19 +21,7 @@ internal sealed class DatabaseHealthCheck(
         {
             if (options.UsesRelationalStores)
             {
-                var database = services.GetRequiredService<AdminDbContext>().Database;
-                if (database.IsSqlite())
-                {
-                    // Open the current file read-only, without reusing a handle to a removed file.
-                    var sqlite = new SqliteConnectionStringBuilder(database.GetConnectionString());
-                    if (sqlite.Mode != SqliteOpenMode.Memory && sqlite.DataSource != ":memory:")
-                    {
-                        sqlite.Mode = SqliteOpenMode.ReadOnly;
-                        sqlite.Pooling = false;
-                        database.SetConnectionString(sqlite.ToString());
-                    }
-                }
-
+                var database = HealthCheckHelpers.GetProbeDbContext(services).Database;
                 await database.ExecuteSqlRawAsync("SELECT 1", cancellationToken);
             }
 

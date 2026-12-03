@@ -65,7 +65,7 @@ internal sealed class SecurityHealthCheck(
             ReportIssue("AllowedHosts should be restricted in Production.");
         }
 
-        var dbContext = services.GetRequiredService<AdminDbContext>();
+        var dbContext = HealthCheckHelpers.GetProbeDbContext(services);
         var adminHash = await dbContext.Users
             .Where(u => u.Username == "admin")
             .Select(u => u.PasswordHash)

@@ -1,5 +1,8 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
+using Tigercat.Admin.Api.Data;
 
 namespace Tigercat.Admin.Api.Health;
 
@@ -7,6 +10,25 @@ internal static class HealthCheckHelpers
 {
     public const string ReadyTag = "ready";
     public const string TargetKey = "target";
+
+    public static AdminDbContext GetProbeDbContext(IServiceProvider services)
+    {
+        var db = services.GetRequiredService<AdminDbContext>();
+        var database = db.Database;
+        if (database.IsSqlite())
+        {
+            // Open the current file read-only, without reusing a handle to a removed file.
+            var sqlite = new SqliteConnectionStringBuilder(database.GetConnectionString());
+            if (sqlite.Mode != SqliteOpenMode.Memory && sqlite.DataSource != ":memory:")
+            {
+                sqlite.Mode = SqliteOpenMode.ReadOnly;
+                sqlite.Pooling = false;
+                database.SetConnectionString(sqlite.ToString());
+            }
+        }
+
+        return db;
+    }
 
     public static HealthCheckResult ToResult(HealthDependencyStatus status)
     {
