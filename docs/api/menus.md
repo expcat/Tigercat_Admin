@@ -8,6 +8,8 @@
 
 `path` 是站内路径。Shell 用 `schemaToRouteRecords` + `pageMap` 生成主要业务路由，点击侧栏按节点 `path` 跳转（`getShellNavigatePath`），不会把 `path` 写成 `MenuItem.href`，以免 hash 演示路由整页跳走。菜单管理轻页可增删改节点；新 key 若在 `pageMap` 里有对应页，或带安全 `iframeSrc`，会进入 mixed 路由；否则侧栏能显示但没有可挂载的页面。
 
+父子节点都可以设置 `path`。Shell 按各自的站内路径绑定页面，先处理父节点，再按菜单顺序处理子树。同一路径使用最先绑定的节点；实时菜单优先于打包的后备路由。`flatMenu` 控制子菜单是否提升显示，两种显示方式都可以打开子页面。
+
 .NET API 通过现有 `AdminDbContext` 的 EF provider 保存完整 schema；首次读取空表时从 `MenusCatalog` 写入种子树。SQLite 已通过真实 API 重启验收，InMemory 重启后重置；PostgreSQL 的节点 CRUD 已在 14.18 临时实例上通过测试夹具核对，跨重启的持久化验收只在 SQLite 做过。MockApi 仍写入 `sessionStorage` 演示状态，当前标签页刷新后仍保留 CRUD 结果，不代表数据库持久化。
 
 ## 对象
