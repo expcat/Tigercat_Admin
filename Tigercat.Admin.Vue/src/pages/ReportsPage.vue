@@ -99,7 +99,7 @@ async function onExport(format: ExportFormat) {
             <div class="flex flex-wrap items-center gap-2 sm:border-l sm:border-(--tiger-border)/30 sm:pl-3">
               <DataExport v-for="format in EXPORT_FORMATS" :key="format" :columns="exportColumns" :data-source="[]"
                 :formats="DATA_EXPORT_TRIGGER_FORMATS" file-name="overview"
-                :labels="{ xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`, exportingText: '导出中...', triggerAriaLabel: `导出 ${EXPORT_FORMAT_LABELS[format]}` }"
+                :labels="{ xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`, exportingText: '导出中...' }"
                 :disabled="!ready || exporting" :custom-export="() => onExport(format)" />
             </div>
           </div>

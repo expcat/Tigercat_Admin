@@ -326,18 +326,18 @@ function RolesPage() {
         await apiRequest(`/api/roles/${editingId}`, {
           method: 'PUT',
           headers: getAuthHeaders(),
-          body: JSON.stringify(body),
+          json: body,
         });
         Message.success({ content: '角色更新成功', duration: 3000 });
       } else {
         await apiRequest('/api/roles', {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
+          json: {
             name: formData.name.trim(),
             description: formData.description || null,
             permissionIds: formData.permissionIds,
-          }),
+          },
         });
         Message.success({ content: '角色创建成功', duration: 3000 });
       }
@@ -380,7 +380,7 @@ function RolesPage() {
       await apiRequest(`/api/roles/${permConfigRole.id}/permissions`, {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ permissionIds: permConfigIds }),
+        json: { permissionIds: permConfigIds },
       });
       Message.success({ content: '权限配置已保存', duration: 3000 });
       setPermModalVisible(false);

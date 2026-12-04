@@ -38,7 +38,7 @@ async function handleRegister() {
   try {
     const payload = await apiRequest<RegisterResult>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ ...form.value, username: form.value.username?.trim() }),
+      json: { ...form.value, username: form.value.username?.trim() },
       signal: controller.signal,
     })
     if (controller.signal.aborted) return

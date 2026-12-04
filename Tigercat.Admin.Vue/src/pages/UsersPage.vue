@@ -354,7 +354,7 @@ async function handleSubmit() {
       await apiRequest(`/api/users/${editingId.value}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify(body),
+        json: body,
       })
       Message.success({ content: '用户更新成功', duration: 3000 })
     } else {
@@ -362,12 +362,12 @@ async function handleSubmit() {
       await apiRequest('/api/users', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
+        json: {
           username: formData.value.username.trim(),
           password: formData.value.password,
           displayName: formData.value.displayName || null,
           roleIds: formData.value.roleIds,
-        }),
+        },
       })
       Message.success({ content: '用户创建成功', duration: 3000 })
     }
@@ -412,7 +412,7 @@ async function confirmBatchDelete() {
     const res = await apiRequest<MessageResult>('/api/users/batch-delete', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ ids: selectedRowKeys.value }),
+      json: { ids: selectedRowKeys.value },
     })
     Message.success({ content: res.data.message || '批量删除成功', duration: 3000 })
     batchDeleteConfirmVisible.value = false
@@ -440,7 +440,7 @@ async function confirmBatchStatus() {
     const res = await apiRequest<MessageResult>('/api/users/batch-status', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ ids: batchStatusIds.value, status: batchStatusValue.value }),
+      json: { ids: batchStatusIds.value, status: batchStatusValue.value },
     })
     Message.success({ content: res.data.message || '批量状态更新成功', duration: 3000 })
     batchStatusConfirmVisible.value = false

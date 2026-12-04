@@ -53,7 +53,7 @@ import {
 } from './utils/schema-routes';
 import {
   SESSION_KEY,
-  GUEST_AUTH_PATHS,
+  isProtectedAppPath,
   safeParse,
   getSafeReturnTo,
   getSessionToken,
@@ -92,13 +92,6 @@ type ChangePasswordField = keyof ChangePasswordForm;
 type LocationState = {
   returnTo?: string;
 };
-
-const GUEST_PATHS = new Set<string>(GUEST_AUTH_PATHS);
-const EXCEPTION_PATHS = new Set(['/403', '/404', '/500']);
-
-function isProtectedAppPath(pathname: string) {
-  return !GUEST_PATHS.has(pathname) && !EXCEPTION_PATHS.has(pathname) && pathname !== '/';
-}
 
 function PageLoader() {
   return (
@@ -504,7 +497,6 @@ function App() {
         ?.token;
       if (token && token !== getSessionToken()) return;
       const onGuest =
-        GUEST_PATHS.has(location.pathname) ||
         isGuestAuthPath(location.pathname) ||
         isGuestAuthPath(`${location.pathname}${location.hash}`) ||
         isBrowserOnGuestAuthPage();
@@ -543,7 +535,7 @@ function App() {
       const payload = await apiRequest('/api/auth/change-password', {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify(changeForm),
+        json: changeForm,
       });
       Message.success({
         content: payload?.data?.message || '密码修改成功',

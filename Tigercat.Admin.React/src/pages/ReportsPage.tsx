@@ -100,7 +100,7 @@ function ReportsPage() {
             <div className="flex flex-wrap items-center gap-2 sm:border-l sm:border-(--tiger-border)/30 sm:pl-3">
               {EXPORT_FORMATS.map((format) => <DataExport key={format} columns={exportColumns} dataSource={[]}
                 formats={DATA_EXPORT_TRIGGER_FORMATS} fileName="overview"
-                labels={{ xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`, exportingText: '导出中...', triggerAriaLabel: `导出 ${EXPORT_FORMAT_LABELS[format]}` }}
+                labels={{ xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`, exportingText: '导出中...' }}
                 disabled={!ready || exporting} customExport={() => onExport(format)} />)}
             </div>
           </div>

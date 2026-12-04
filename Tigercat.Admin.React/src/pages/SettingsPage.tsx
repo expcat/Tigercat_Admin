@@ -111,7 +111,7 @@ function SettingsPage() {
       const res = await apiRequest<SettingItem[]>('/api/settings', {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ settings: entries }),
+        json: { settings: entries },
       });
       const updated = settings.map(item => res.data.find(value => value.key === item.key) ?? item);
       setSettings(updated);

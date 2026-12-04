@@ -15,7 +15,7 @@ export function saveArticle(id: string, payload: SaveArticlePayload) {
   return apiRequest<Article>(`/api/content/articles/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 

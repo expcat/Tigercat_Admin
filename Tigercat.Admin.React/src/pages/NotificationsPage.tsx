@@ -180,7 +180,7 @@ function NotificationsPage() {
       {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ read }),
+        json: { read },
       },
     );
   }, []);
@@ -241,7 +241,7 @@ function NotificationsPage() {
       const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ groupKey: groupKey ? String(groupKey) : null }),
+        json: { groupKey: groupKey ? String(groupKey) : null },
       });
       notifyNotificationsChanged();
       await loadNotifications();

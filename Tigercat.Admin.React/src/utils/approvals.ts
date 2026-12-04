@@ -316,7 +316,7 @@ export function createApproval(payload: CreateApprovalPayload) {
   return apiRequest<ApprovalDetail>('/api/approvals', {
     method: 'POST',
     headers: approvalAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 
@@ -324,7 +324,7 @@ export function applyApprovalAction(id: string, payload: ApprovalActionPayload, 
   return apiRequest<ApprovalDetail>(`/api/approvals/${encodeURIComponent(id)}/actions`, {
     method: 'POST',
     headers: approvalAuthHeaders(actorId),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 

@@ -142,7 +142,7 @@ const persistReadState = async (id: string, read: boolean) => {
   await apiRequest<AdminNotificationItem>(`/api/notifications/${id}/read`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ read })
+    json: { read }
   })
 }
 
@@ -199,7 +199,7 @@ const handleMarkAllRead = async (groupKey: string | number | undefined) => {
     const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ groupKey: groupKey ? String(groupKey) : null })
+      json: { groupKey: groupKey ? String(groupKey) : null }
     })
     notifyNotificationsChanged()
     await loadNotifications()

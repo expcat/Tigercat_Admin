@@ -19,20 +19,20 @@ export class ApiError extends Error {
 
 export const apiRequest = async <T = any>(
   path: string,
-  options: RequestInit = {},
+  options: RequestInit & { json?: unknown } = {},
 ): Promise<ApiResponse<T>> => {
-  const { headers: optionHeaders, ...restOptions } = options;
+  const { headers: optionHeaders, json, ...restOptions } = options;
   const normalizedHeaders = new Headers(optionHeaders);
   const authorization = normalizedHeaders.get('Authorization');
   const requestToken =
     authorization?.replace(/^Bearer\s+/i, '') || normalizedHeaders.get('X-Token');
-  const response = await fetch(path, {
-    ...restOptions,
-    headers: {
-      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(optionHeaders || {}),
-    },
-  });
+  if (json !== undefined) {
+    restOptions.body = JSON.stringify(json);
+    if (restOptions.body !== undefined && !normalizedHeaders.has('Content-Type')) {
+      normalizedHeaders.set('Content-Type', 'application/json');
+    }
+  }
+  const response = await fetch(path, { ...restOptions, headers: normalizedHeaders });
 
   const rawText = await response.text();
   let payload: any = null;

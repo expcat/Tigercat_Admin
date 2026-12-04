@@ -95,7 +95,7 @@ export function createMenuNode(payload: MenuNodeWrite) {
   return apiRequest<MenuSchemaNode>('/api/menus/nodes', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 
@@ -103,7 +103,7 @@ export function updateMenuNode(key: string, payload: MenuNodeWrite) {
   return apiRequest<MenuSchemaNode>(`/api/menus/nodes/${encodeURIComponent(key)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 

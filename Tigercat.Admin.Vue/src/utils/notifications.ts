@@ -103,7 +103,7 @@ export function createNotification(payload: CreateNotificationPayload) {
   return apiRequest<AdminNotificationItem>('/api/notifications', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 

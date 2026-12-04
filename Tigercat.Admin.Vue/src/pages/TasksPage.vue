@@ -161,7 +161,7 @@ const handleCardAdd = async (columnId: string | number) => {
     await apiRequest<AdminTaskBoardCard>('/api/tasks', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({
+      json: {
         title: '新建运维任务',
         description: '来自任务面板的后端持久化任务。',
         assignee: '待分配',
@@ -170,7 +170,7 @@ const handleCardAdd = async (columnId: string | number) => {
         dueAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 2).toISOString(),
         estimateHours: 2,
         blocked: false
-      })
+      }
     })
     await loadTasks()
     lastAction.value = `已在 ${columnId} 阶段新增后端任务。`
@@ -210,7 +210,7 @@ const handleCardMove = async (event: TaskBoardCardMoveEvent) => {
     await apiRequest<AdminTaskBoardCard>(`/api/tasks/${encodeURIComponent(event.cardId)}/status`, {
       method: 'PUT',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ status: String(event.toColumnId) })
+      json: { status: String(event.toColumnId) }
     })
     await loadTasks()
     focusTaskBoardCard(event.cardId)
@@ -276,10 +276,10 @@ const handleCompleteTask = async () => {
     const payload = await apiRequest<AdminTaskBoardCard>(`/api/tasks/${encodeURIComponent(selectedTask.value.id)}/complete`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({
+      json: {
         confirm: true,
         completionNote: completionNote.value
-      })
+      }
     })
     if (queryTaskId.value === payload.data.id) selectedTask.value = payload.data
     await loadTasks()

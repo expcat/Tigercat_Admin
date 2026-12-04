@@ -72,13 +72,13 @@ export function batchDeleteMedia(ids: number[], force = false) {
   return apiRequest<MessageResult>(`/api/media/batch-delete`, {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ ids, force }),
+    json: { ids, force },
   });
 }
 
 export function saveMediaAnnotations(id: number, annotations: ImageAnnotation[]) {
   return apiRequest<MediaDetail>(`/api/media/${id}/annotations`, {
-    method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ annotations }),
+    method: 'PUT', headers: getAuthHeaders(), json: { annotations },
   });
 }
 

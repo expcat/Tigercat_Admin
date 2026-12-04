@@ -1,6 +1,6 @@
 import { apiRequest } from './request';
 import type { ForgotChannel, Session, TwoFactorStatus } from './types';
-import { SESSION_KEY } from './constants';
+import { isProtectedAppPath, SESSION_KEY } from './constants';
 
 export const safeParse = <T = any>(value: string | null): T | null => {
   if (!value) return null;
@@ -39,9 +39,7 @@ export function getSafeReturnTo(value: unknown): string {
   }
   const url = new URL(path, window.location.origin);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
-  if (url.origin !== window.location.origin || [
-    '/', '/login', '/register', '/forgot-password', '/register-success', '/403', '/404', '/500',
-  ].includes(pathname)) return '/dashboard';
+  if (url.origin !== window.location.origin || !isProtectedAppPath(pathname)) return '/dashboard';
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -56,7 +54,7 @@ export function updateTwoFactorEnabled(enabled: boolean, signal?: AbortSignal) {
   return apiRequest<TwoFactorStatus>('/api/auth/two-factor', {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ enabled }),
+    json: { enabled },
     signal,
   });
 }

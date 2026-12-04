@@ -37,7 +37,7 @@ function RegisterPage() {
     try {
       const payload = await apiRequest<{ username: string }>('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ ...form, username: form.username?.trim() }),
+        json: { ...form, username: form.username?.trim() },
         signal: request.signal,
       });
       if (request.signal.aborted) return;

@@ -62,6 +62,6 @@ export function createCalendarEvent(payload: CreateCalendarEventPayload) {
   return apiRequest<CalendarEvent>('/api/calendar/events', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }

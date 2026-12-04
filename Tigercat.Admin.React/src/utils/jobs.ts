@@ -22,7 +22,7 @@ export function createJob(payload: CreateJobPayload) {
   return apiRequest<Job>('/api/jobs', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 
@@ -30,7 +30,7 @@ export function updateJob(id: string, payload: UpdateJobPayload) {
   return apiRequest<Job>(`/api/jobs/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 

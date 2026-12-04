@@ -178,7 +178,7 @@ function TasksPage() {
         await apiRequest<AdminTaskBoardCard>('/api/tasks', {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
+          json: {
             title: '新建运维任务',
             description: '来自任务面板的后端持久化任务。',
             assignee: '待分配',
@@ -187,7 +187,7 @@ function TasksPage() {
             dueAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 2).toISOString(),
             estimateHours: 2,
             blocked: false,
-          }),
+          },
         });
         await loadTasks();
         setLastAction(`已在 ${columnId} 阶段新增后端任务。`);
@@ -232,7 +232,7 @@ function TasksPage() {
           {
             method: 'PUT',
             headers: getAuthHeaders(),
-            body: JSON.stringify({ status: String(event.toColumnId) }),
+            json: { status: String(event.toColumnId) },
           },
         );
         await loadTasks();
@@ -301,10 +301,10 @@ function TasksPage() {
         {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
+          json: {
             confirm: true,
             completionNote,
-          }),
+          },
         },
       );
       if (queryTaskIdRef.current === payload.data.id) setSelectedTask(payload.data);

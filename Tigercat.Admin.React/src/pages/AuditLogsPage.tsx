@@ -251,7 +251,7 @@ function AuditLogsPage() {
       await apiRequest<AuditRetentionPolicy>('/api/audit-logs/retention-policy', {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ retentionDays: nextRetentionDays }),
+        json: { retentionDays: nextRetentionDays },
       });
       await loadRetentionPolicy();
       Message.success({ content: '保留策略已保存', duration: 2400 });
@@ -270,7 +270,7 @@ function AuditLogsPage() {
         {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ dryRun }),
+          json: { dryRun },
         },
       );
       setCleanupResult(payload.data);
@@ -401,7 +401,6 @@ function AuditLogsPage() {
                   labels={{
                     xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
                     exportingText: '导出中...',
-                    triggerAriaLabel: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
                   }}
                   disabled={exporting || loading}
                   customExport={() => onExport(format)}

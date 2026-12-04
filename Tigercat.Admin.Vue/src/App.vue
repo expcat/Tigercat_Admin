@@ -204,7 +204,7 @@ const handleChangePassword = async () => {
     const payload = await apiRequest<{ message: string }>('/api/auth/change-password', {
       method: 'POST',
       headers: authHeaders.value,
-      body: JSON.stringify(changeForm.value),
+      json: changeForm.value,
     })
     Message.success({
       content: payload?.data?.message || '密码修改成功',

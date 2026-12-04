@@ -14,6 +14,6 @@ export function createComment(payload: CreateCommentPayload) {
   return apiRequest<CommentItem>('/api/comments', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }

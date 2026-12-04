@@ -102,7 +102,7 @@ async function sendCode() {
   try {
     const payload = await apiRequest<{ sentTo: string }>('/api/auth/forgot-password/code', {
       method: 'POST',
-      body: JSON.stringify({ channel: detectForgotChannel(nextTarget), target: nextTarget }),
+      json: { channel: detectForgotChannel(nextTarget), target: nextTarget },
       signal: controller.signal,
     })
     if (controller.signal.aborted) return
@@ -166,7 +166,7 @@ async function submitPassword() {
   try {
     await apiRequest('/api/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({ channel: detectForgotChannel(sentTarget.value), target: sentTarget.value, code: code.value, password: password.value }),
+      json: { channel: detectForgotChannel(sentTarget.value), target: sentTarget.value, code: code.value, password: password.value },
       signal: controller.signal,
     })
     if (!controller.signal.aborted) current.value = 2

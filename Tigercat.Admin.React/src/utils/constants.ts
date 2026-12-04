@@ -8,6 +8,12 @@ export const GUEST_AUTH_PATHS = [
   '/register-success',
 ] as const;
 
+const PUBLIC_PATHS = new Set(['/', ...GUEST_AUTH_PATHS, '/403', '/404', '/500']);
+
+export function isProtectedAppPath(pathname: string): boolean {
+  return !PUBLIC_PATHS.has(pathname);
+}
+
 export function normalizeAuthPath(value: string): string {
   let next = value.trim();
   if (!next) return '';

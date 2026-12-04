@@ -85,7 +85,7 @@ async function handleLogin(resend = false) {
   try {
     const payload = await apiRequest<LoginData>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ ...form.value, username: form.value.username?.trim() }),
+      json: { ...form.value, username: form.value.username?.trim() },
       signal: controller.signal,
     })
     if (controller.signal.aborted) return
@@ -142,7 +142,7 @@ async function handleVerify() {
   try {
     const payload = await apiRequest<Session>('/api/auth/two-factor/verify', {
       method: 'POST',
-      body: JSON.stringify({ username: otpUsername.value, code: otpCode.value, challengeId: otpChallengeId.value || undefined }),
+      json: { username: otpUsername.value, code: otpCode.value, challengeId: otpChallengeId.value || undefined },
       signal: controller.signal,
     })
     if (controller.signal.aborted) return

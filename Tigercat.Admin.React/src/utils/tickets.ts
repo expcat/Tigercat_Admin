@@ -116,7 +116,7 @@ export function createTicket(payload: CreateTicketPayload) {
   return apiRequest<Ticket>('/api/tickets', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 
@@ -124,7 +124,7 @@ export function updateTicket(id: string, payload: UpdateTicketPayload) {
   return apiRequest<Ticket>(`/api/tickets/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    json: payload,
   });
 }
 
@@ -148,6 +148,6 @@ export function sendTicketMessage(id: string, content: string) {
   return apiRequest<Ticket>(`/api/tickets/${encodeURIComponent(id)}/messages`, {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ content }),
+    json: { content },
   });
 }

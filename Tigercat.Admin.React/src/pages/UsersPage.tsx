@@ -411,19 +411,19 @@ function UsersPage() {
         await apiRequest(`/api/users/${editingId}`, {
           method: 'PUT',
           headers: getAuthHeaders(),
-          body: JSON.stringify(body),
+          json: body,
         });
         Message.success({ content: '用户更新成功', duration: 3000 });
       } else {
         await apiRequest('/api/users', {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({
+          json: {
             username: formData.username.trim(),
             password: formData.password,
             displayName: formData.displayName || null,
             roleIds: formData.roleIds,
-          }),
+          },
         });
         Message.success({ content: '用户创建成功', duration: 3000 });
       }
@@ -468,7 +468,7 @@ function UsersPage() {
       const res = await apiRequest<MessageResult>('/api/users/batch-delete', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ ids: selectedRowKeys }),
+        json: { ids: selectedRowKeys },
       });
       Message.success({
         content: res.data.message || '批量删除成功',
@@ -499,10 +499,10 @@ function UsersPage() {
       const res = await apiRequest<MessageResult>('/api/users/batch-status', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
+        json: {
           ids: batchStatusIds,
           status: batchStatusConfirm.status,
-        }),
+        },
       });
       Message.success({
         content: res.data.message || '批量状态更新成功',

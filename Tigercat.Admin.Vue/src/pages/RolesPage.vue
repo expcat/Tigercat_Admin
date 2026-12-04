@@ -249,7 +249,7 @@ async function handleSubmit() {
       await apiRequest(`/api/roles/${editingId.value}`, {
         method: 'PUT',
         headers: getAuthHeaders(),
-        body: JSON.stringify(body),
+        json: body,
       })
       Message.success({ content: '角色更新成功', duration: 3000 })
     } else {
@@ -257,11 +257,11 @@ async function handleSubmit() {
       await apiRequest('/api/roles', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
+        json: {
           name: formData.value.name.trim(),
           description: formData.value.description || null,
           permissionIds: formData.value.permissionIds,
-        }),
+        },
       })
       Message.success({ content: '角色创建成功', duration: 3000 })
     }
@@ -324,7 +324,7 @@ async function handlePermSubmit() {
     await apiRequest(`/api/roles/${permConfigRole.value.id}/permissions`, {
       method: 'PUT',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ permissionIds: permConfigIds.value }),
+      json: { permissionIds: permConfigIds.value },
     })
     Message.success({ content: '权限配置已保存', duration: 3000 })
     permModalVisible.value = false

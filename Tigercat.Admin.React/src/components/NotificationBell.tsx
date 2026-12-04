@@ -146,7 +146,7 @@ export function NotificationBell() {
       const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ groupKey: null }),
+        json: { groupKey: null },
       });
       notifyNotificationsChanged();
       notification.success({

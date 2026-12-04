@@ -12,7 +12,7 @@ export function sendChatMessage(content: string) {
   return apiRequest<ChatMessageItem[]>('/api/chat/messages', {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ content }),
+    json: { content },
   });
 }
 

@@ -21,10 +21,10 @@ export const IMPORT_ROW_COLUMNS: TableColumn[] = [
 ];
 export const IMPORT_STEPS = [{ title: '选择 CSV', description: '用户数据' }, { title: '映射字段', description: '必填列与可选列' }, { title: '预览并导入', description: '校验后实际写入' }];
 export function previewUserImport(file: ImportFile, mappings?: ImportMappings, signal?: AbortSignal) {
-  return apiRequest<ImportPreview>('/api/import-jobs/preview', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ ...file, mappings }), signal });
+  return apiRequest<ImportPreview>('/api/import-jobs/preview', { method: 'POST', headers: getAuthHeaders(), json: { ...file, mappings }, signal });
 }
 export function createImportJob(file: ImportFile, mappings: ImportMappings, signal?: AbortSignal) {
-  return apiRequest<ImportJob>('/api/import-jobs', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ ...file, mappings }), signal });
+  return apiRequest<ImportJob>('/api/import-jobs', { method: 'POST', headers: getAuthHeaders(), json: { ...file, mappings }, signal });
 }
 export function fetchImportJob(id: string, signal?: AbortSignal) {
   return apiRequest<ImportJob>(`/api/import-jobs/${encodeURIComponent(id)}`, { headers: getAuthHeaders(), signal });

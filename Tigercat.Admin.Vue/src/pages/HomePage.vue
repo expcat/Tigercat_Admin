@@ -234,7 +234,6 @@ const ANNOUNCEMENTS = [
         :labels="{
           xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
           exportingText: '导出中...',
-          triggerAriaLabel: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
         }"
         :disabled="exporting || statsLoading || trendLoading || !!statsError || !!trendError"
         :custom-export="() => onExport(format)"

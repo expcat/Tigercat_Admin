@@ -78,7 +78,7 @@ function LoginPage({ onSuccess }: LoginPageProps) {
     try {
       const payload = await apiRequest<LoginData>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ ...form, username: form.username?.trim() }),
+        json: { ...form, username: form.username?.trim() },
         signal: request.signal,
       });
       if (request.signal.aborted) return;
@@ -113,7 +113,7 @@ function LoginPage({ onSuccess }: LoginPageProps) {
     try {
       const payload = await apiRequest<Session>('/api/auth/two-factor/verify', {
         method: 'POST',
-        body: JSON.stringify({ username: otpUsername, code: otpCode, challengeId: otpChallengeId || undefined }),
+        json: { username: otpUsername, code: otpCode, challengeId: otpChallengeId || undefined },
         signal: request.signal,
       });
       if (request.signal.aborted) return;

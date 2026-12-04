@@ -225,7 +225,7 @@ const handleSaveRetention = async () => {
     await apiRequest<AuditRetentionPolicy>('/api/audit-logs/retention-policy', {
       method: 'PUT',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ retentionDays: nextRetentionDays })
+      json: { retentionDays: nextRetentionDays }
     })
     await loadRetentionPolicy()
     Message.success({ content: '保留策略已保存', duration: 2400 })
@@ -242,7 +242,7 @@ const runRetentionCleanup = async (dryRun: boolean) => {
     const payload = await apiRequest<AuditRetentionCleanupResult>('/api/audit-logs/retention/cleanup', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ dryRun })
+      json: { dryRun }
     })
     cleanupResult.value = payload.data
     cleanupConfirmOpen.value = true
@@ -371,7 +371,6 @@ function selectLog(id: unknown) {
                 :labels="{
                   xlsxText: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
                   exportingText: '导出中...',
-                  triggerAriaLabel: `导出 ${EXPORT_FORMAT_LABELS[format]}`,
                 }"
                 :disabled="exporting || loading"
                 :custom-export="() => onExport(format)"
