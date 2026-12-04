@@ -26,7 +26,7 @@ pnpm create vite my-admin --template vue-ts     # Vue
 | 类别 | React 端 | Vue 端 | 说明 |
 | ---- | -------- | ------ | ---- |
 | Tigercat UI | `@expcat/tigercat-core` + `@expcat/tigercat-react` | `@expcat/tigercat-core` + `@expcat/tigercat-vue` | **core 与框架包必须同版本** |
-| 样式 | `tailwindcss` + `@tailwindcss/postcss` + `postcss` + `autoprefixer` | 同左 | Tailwind 必须 v4 |
+| 样式 | `tailwindcss` + `@tailwindcss/postcss` + `postcss` | 同左 | Tailwind 必须 v4 |
 | 路由 | `react-router-dom ^7` | `vue-router ^5` | |
 | 框架 | `react` / `react-dom ^19` | `vue ^3.5` | |
 | 可选 | `cross-env`、`@microsoft/signalr` | 同左 | `cross-env` 仅 demo/mock 构建脚本；SignalR 仅复制 Monitor / Chat 实时面时 |
@@ -34,13 +34,13 @@ pnpm create vite my-admin --template vue-ts     # Vue
 ```bash
 # React
 pnpm add --save-exact @expcat/tigercat-core@3.0.2 @expcat/tigercat-react@3.0.2
-pnpm add react-router-dom tailwindcss postcss autoprefixer
-pnpm add -D @tailwindcss/postcss
+pnpm add react-router-dom
+pnpm add -D tailwindcss postcss @tailwindcss/postcss
 
 # Vue
 pnpm add --save-exact @expcat/tigercat-core@3.0.2 @expcat/tigercat-vue@3.0.2
-pnpm add vue-router tailwindcss postcss autoprefixer
-pnpm add -D @tailwindcss/postcss
+pnpm add vue-router
+pnpm add -D tailwindcss postcss @tailwindcss/postcss
 ```
 
 **不要安装** `@tigercat-admin/mock-api`：它是本仓库的 `workspace:*` 内部包，npm 上不存在。需要纯前端演示时按 [backend.md 方案 C](backend.md#方案-c复用-mockapi-做纯前端演示) 处理。

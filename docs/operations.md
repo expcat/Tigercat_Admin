@@ -276,23 +276,26 @@ Tracing 含 ASP.NET、HttpClient、Runtime，以及 EF Core instrumentation（`O
 
 ```bash
 docker build -f Tigercat.Admin.Api/Dockerfile -t tigercat-admin-api .
-docker build -f Tigercat.Admin.React/Dockerfile -t tigercat-admin-react .
-docker build -f Tigercat.Admin.Vue/Dockerfile -t tigercat-admin-vue .
+docker build -f docker/frontend.Dockerfile --build-arg FRONTEND=React -t tigercat-admin-react .
+docker build -f docker/frontend.Dockerfile --build-arg FRONTEND=Vue -t tigercat-admin-vue .
 ```
 
 - API 镜像监听 `8080`，健康检查为 `/api/health`。入口是 `dotnet Tigercat.Admin.Api.dll`（`mcr.microsoft.com/dotnet/aspnet:10.0` 框架依赖运行时）。不要改成 Native AOT 可执行文件；原因见 [Native AOT 评估](#native-aot)。
-- React / Vue 镜像使用 Nginx 承载静态资源，`/healthz` 返回容器健康状态，history 路由 fallback 到 `index.html`。
+- 前端镜像临时挂载根 `package.json`，由 Corepack 安装 `packageManager` 指定的精确 pnpm 版本。挂载结束后，`pnpm install --frozen-lockfile` 只安装目标前端和 MockApi 的依赖，随后复制根清单运行构建脚本。
+- React / Vue 镜像使用 Nginx 承载静态资源，`/healthz` 返回容器健康状态，history 路由 fallback 到 `index.html`。默认镜像不代理 API，`/api` 和 `/api/` 下的请求返回 404。需要代理时，将含后端代理规则的自定义 Nginx 配置挂载到 `/etc/nginx/conf.d/default.conf`。
 
 ## CI 与发布门禁
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) **仅** `workflow_dispatch` 手动触发（不再在 `push` / `pull_request` 时自动跑）。需要门禁时在 GitHub Actions 里手动 Run workflow。Node 固定 20（与 README 一致），不要为 MCP engines `>=22.13` 强升 Admin。
 
+CI 的前端和 E2E 作业、Pages 的构建作业都由 `pnpm/action-setup@v4` 读取根 `package.json` 的 `packageManager`。升级 pnpm 时只改这个字段，Docker、CI 和 Pages 的下一次构建即使用同一版本。
+
 始终跑的矩阵：
 
-- `backend`：`dotnet test Tigercat.Admin.sln`
+- `backend`：启动一次性 Redis 8.2 服务，设置 `TIGERCAT_TEST_REDIS=127.0.0.1:6379` 后运行 `dotnet test Tigercat.Admin.sln`，覆盖 6 条 Redis 集成用例。
 - `frontend`：`pnpm typecheck` 与 `pnpm build`（并构建 Pages 演示产物）
 
-E2E 仍是单 worker（Playwright `workers: 1`），在矩阵通过后跑 demo E2E、双端 E2E、链接检查和 PostgreSQL SQL 生成。**不要**把 `PublishAot` 或 native ILC publish 加进 CI。
+E2E 仍是单 worker（Playwright `workers: 1`），在矩阵通过后跑 demo E2E、双端 E2E、链接检查和 PostgreSQL SQL 生成。链接检查为 GitHub 外链设置 User-Agent，遇到 429 会重试。本地和 CI 使用同一份配置。**不要**把 `PublishAot` 或 native ILC publish 加进 CI。
 
 发布前建议执行：
 
