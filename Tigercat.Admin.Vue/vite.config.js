@@ -70,10 +70,7 @@ export default defineConfig({
             }
             return undefined;
           }
-          if (
-            id.includes('node_modules/vue') ||
-            id.includes('node_modules/vue-router')
-          ) {
+          if (id.includes('node_modules/vue')) {
             return 'vendor-framework';
           }
           return undefined;

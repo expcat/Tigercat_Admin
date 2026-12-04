@@ -25,7 +25,9 @@ var vue = builder.AddViteApp("tigercat-admin-vue", "../Tigercat.Admin.Vue")
     .WithEnvironment("VITE_API_URL", api.GetEndpoint("http"))
     .WithReference(api)
     .WaitFor(api)
-    .PublishAsDockerFile();
+    .PublishAsDockerFile(container => container
+        .WithDockerfile("..", "docker/frontend.Dockerfile")
+        .WithBuildArg("FRONTEND", "Vue"));
 
 var react = builder.AddViteApp("tigercat-admin-react", "../Tigercat.Admin.React")
     .WithPnpm()
@@ -33,6 +35,8 @@ var react = builder.AddViteApp("tigercat-admin-react", "../Tigercat.Admin.React"
     .WithEnvironment("VITE_API_URL", api.GetEndpoint("http"))
     .WithReference(api)
     .WaitFor(api)
-    .PublishAsDockerFile();
+    .PublishAsDockerFile(container => container
+        .WithDockerfile("..", "docker/frontend.Dockerfile")
+        .WithBuildArg("FRONTEND", "React"));
 
 builder.Build().Run();

@@ -70,10 +70,7 @@ export default defineConfig({
             }
             return undefined;
           }
-          if (
-            id.includes('node_modules/react') ||
-            id.includes('node_modules/react-router-dom')
-          ) {
+          if (id.includes('node_modules/react')) {
             return 'vendor-framework';
           }
           return undefined;

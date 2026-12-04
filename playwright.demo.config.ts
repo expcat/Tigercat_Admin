@@ -2,8 +2,8 @@ import { defineConfig } from '@playwright/test';
 import { shellProjects } from './e2e/playwright-projects';
 
 const host = '127.0.0.1';
-const reactPort = 55174;
-const vuePort = 55173;
+const reactPreviewPort = 55174;
+const vuePreviewPort = 55173;
 
 export default defineConfig({
   testDir: './e2e',
@@ -21,14 +21,14 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `pnpm --filter tigercat-admin-react exec cross-env VITE_TIGERCAT_DEMO=true VITE_TIGERCAT_ROUTER_MODE=hash VITE_TIGERCAT_BASE_PATH=/ vite preview --host ${host} --port ${reactPort} --strictPort`,
-      url: `http://${host}:${reactPort}/`,
+      command: `pnpm --filter tigercat-admin-react exec cross-env VITE_TIGERCAT_DEMO=true VITE_TIGERCAT_ROUTER_MODE=hash VITE_TIGERCAT_BASE_PATH=/ vite preview --host ${host} --port ${reactPreviewPort} --strictPort`,
+      url: `http://${host}:${reactPreviewPort}/`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command: `pnpm --filter tigercat-admin-vue exec cross-env VITE_TIGERCAT_DEMO=true VITE_TIGERCAT_ROUTER_MODE=hash VITE_TIGERCAT_BASE_PATH=/ vite preview --host ${host} --port ${vuePort} --strictPort`,
-      url: `http://${host}:${vuePort}/`,
+      command: `pnpm --filter tigercat-admin-vue exec cross-env VITE_TIGERCAT_DEMO=true VITE_TIGERCAT_ROUTER_MODE=hash VITE_TIGERCAT_BASE_PATH=/ vite preview --host ${host} --port ${vuePreviewPort} --strictPort`,
+      url: `http://${host}:${vuePreviewPort}/`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
@@ -36,7 +36,7 @@ export default defineConfig({
   projects: shellProjects({
     reactName: 'react-demo',
     vueName: 'vue-demo',
-    reactBaseURL: `http://${host}:${reactPort}`,
-    vueBaseURL: `http://${host}:${vuePort}`,
+    reactBaseURL: `http://${host}:${reactPreviewPort}`,
+    vueBaseURL: `http://${host}:${vuePreviewPort}`,
   }),
 });

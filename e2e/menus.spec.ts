@@ -25,11 +25,7 @@ test.describe('菜单管理轻页', () => {
     await loginAsAdmin();
   });
 
-  test('带路径的父菜单下可从侧栏打开子页面', async ({ page }) => {
-    await openManualChild(page, 'example', '/help');
-  });
-
-  test('刷新子页面后仍显示实时菜单的嵌入页', async ({ page }) => {
+  test('从带路径的父菜单打开子页面，刷新后仍显示同一嵌入页', async ({ page }) => {
     await openManualChild(page, 'example', '/help');
     await page.reload();
     await expect(page).toHaveURL('/help');
