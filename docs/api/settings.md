@@ -44,10 +44,10 @@
 | `auth.maxAttempts` | `5` | 最大登录失败次数，范围 `1-20` |
 | `auth.loginLockoutMinutes` | `5` | 登录失败锁定分钟，范围 `1-1440` |
 | `auth.passwordMinLength` | `6` | 密码最小长度，范围 `6-128` |
-| `auth.requireComplexPassword` | `false` | 是否要求密码同时包含字母和数字。取值按 `bool.TryParse` 解析，忽略大小写和首尾空白；保存为小写的 `true` 或 `false` |
+| `auth.requireComplexPassword` | `false` | 是否要求密码同时包含字母和数字。取值按 `bool.TryParse` 解析，忽略大小写、首尾空白和首尾 U+0000（仅存量，设置写入拒绝 U+0000）。保存为小写的 `true` 或 `false` |
 | `theme.mode` | `system` | `light` / `dark` / `system` |
 | `theme.primaryColor` | `#2563eb` | HEX 主色 |
-| `theme.compactMode` | `false` | 紧凑模式。能按 `bool.TryParse` 解析为布尔的值（忽略大小写和首尾空白）保存为小写的 `true` 或 `false`，其余值原样保存 |
+| `theme.compactMode` | `false` | 紧凑模式。能按 `bool.TryParse` 解析为布尔的值保存为小写的 `true` 或 `false`，其余值原样保存 |
 | `ops.auditRetentionDays` | `90` | 审计日志保留天数，取值须为 `1-3650` 的整数。按整数格式解析，首尾只接受 U+0009 至 U+000D 和空格，允许正号和前导零；按原字符串保存，读取时取整数 |
 | `security.permissionSeedVersion` | `2026.11.08.1` | 权限种子数据版本 |
 | `security.permissionSeedChecksum` | 自动生成 | 权限种子数据摘要 |

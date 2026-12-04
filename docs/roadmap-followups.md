@@ -24,12 +24,12 @@
 | Performance | 12,000 日志 / 10,000 表格内存造数；双端桌面 / 375px / 暗色首尾、48px 行高、sticky 和内部滚动通过；鼠标、键盘与原生触摸模拟提交 / 取消 / 释放已验证 | 真实服务端大数据未接入；实体触屏待人工验收；不为演示引入另一套拖拽包装 |
 | Analytics | 高层图与基元示例；预设和自定义区间按包含首尾的天数缩放示例规模，联动 KPI、趋势、热图与渠道明细 | 基元 ChartTooltip 固定关闭；Scatter 为固定示例，Heatmap 使用固定星期 / 时段生成样本后缩放；真实业务日期查询、坐标格式和进一步交互联动推迟 |
 | 审批与工单写入 | 表单字段模式按当前步骤的权限表与身份计算，动作、撤回和评论的规则见 [审批契约](api/approvals.md) | `main` 既有行为：默认游标在 `start` 时，省略 `nodeKey` 或显式选中 `start` 都能写入权限表里没有出现的路径；未知键的评论回落到默认游标，未知键的同意返回 `400`。S05 改为按所选节点取权限表：显式选中已走完的 `start` 时评论仍能写入该节点配置为可编辑的标题，游标在 `start` 时显式选中 `manager` 会跳过未配置的路径。S05 也修正了 .NET 的转交游标：显式转交 `start` 后保留仍在进行中的游标，与 MockApi 一致。工单 UPDATE 已提交而请求在 `SaveChangesAsync` 返回前被取消时，重试结果一致 |
-| 审批 Mock 与 .NET 的残余差异 | MockApi 由 `@expcat/tigercat-core` 的 reducer 推进，适配层按 .NET 顺序路过嵌套抄送并补正三处库行为，见 [上游需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign) | 常规推进时被略过的嵌套审批子树、无可选分支的条件、带分支条件的节点、`end` 节点以及 `end` 后仍有剩余待办时的处理，两端仍有差异，明细见 [审批契约](api/approvals.md)；后续若统一两端，应允许处理剩余待办并在最后一票后结束 |
+| 审批 Mock 与 .NET 的残余差异 | MockApi 按深度优先顺序推进，跳过条件与结束节点，保留剩余待办。加签补正见 [上游需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign) | 详情仍有默认字段省略和 `starterPick` 表示差异。两端都可能列出无法提交的后置退回目标，或签取消后的人员状态可能滞后，见[审批契约](api/approvals.md) |
 | 事件与监控可靠性 | Redis Stream 事件、幂等与 Monitor 推送的配置见 [运维指南](operations.md#媒体redis-与事件) | 消费者重启后保留旧消费者名，pending 可由其他实例认领。第三次业务失败后消息进入死信流，当前没有自动重新投递。 |
-| 前端工程与 Mock 的已知差异 | 请求层、标签页和 Mock 认证的现有行为见 [前端规范](frontend.md) 与 [认证契约](api/auth.md) | `utils/request.ts` 对 `Headers` 实例和元组数组的展开会丢失，非 `FormData` 正文一律加 JSON 的 `Content-Type`；`getSafeReturnTo` 硬编码的路径集合与常量重复；eslint 只覆盖 js 和 jsx；autoprefixer 声明了但没有使用，tailwind 相关包列在 dependencies；vite 的 manualChunks 有一段冗余条件。`useTagsView` 在路由尚未提交时关闭目标标签会被当成后台关闭，根因未动，e2e 用例已改为等路由提交后再关闭。Mock 用户名按 JS `toLowerCase()` 保存，`İx` 存成含组合点的 `i̇x`（.NET 的 `ToLowerInvariant` 保留 `İ`）；管理端创建与 CSV 导入按保存值校验，Mock 拒绝 `İx` 和 50 个 `İ`，.NET 接受；登录用 JS `trim()`，与写入口的 `trimDotNet` 对 U+0085 等首尾空白的处理不同 |
-| Mock 评论目标（H66） | 当前读写均按 .NET 空白规则裁剪 `targetId`，工单与项目页使用规范 ID | 旧演示会话里手工写入、首尾带 U+0085 的 ID 会因查询时去掉该字符而匹配不到。`targetType` 在 Mock 用 JS `trim()`，在 .NET 用 `NormalizeOptional`，两者对 U+0085 等字符的处理不同 |
+| 前端工程与 Mock 的已知差异 | 请求层、标签页和 Mock 认证的现有行为见 [前端规范](frontend.md) 与 [认证契约](api/auth.md) | `utils/request.ts` 对 `Headers` 实例和元组数组的展开会丢失，非 `FormData` 正文一律加 JSON 的 `Content-Type`；`getSafeReturnTo` 硬编码的路径集合与常量重复；eslint 只覆盖 js 和 jsx；autoprefixer 声明了但没有使用，tailwind 相关包列在 dependencies；vite 的 manualChunks 有一段冗余条件。`useTagsView` 在路由尚未提交时关闭目标标签会被当成后台关闭，根因未动，e2e 用例已改为等路由提交后再关闭。Mock 用户名现按 .NET 规则裁剪和转小写。旧演示会话不迁移，原先保存为 `i̇x` 或使用词尾 `ς` 的账号，按原始大写输入登录可能匹配不到 |
+| Mock 评论目标（H66） | `targetType` 和 `targetId` 读写均按 .NET 空白规则裁剪，见[评论契约](api/comments.md) | 旧演示会话不迁移。此前手工写入、首尾带 U+0085 的 ID 可能匹配不到 |
 | 注册成功页与异常页（H77） | Vue 异常页根据 vue-router 历史状态判断能否后退，React 使用路由索引 | 注册成功页左侧装饰文案不同。首条异常页经手动改 hash 离开再后退时，Vue 可能允许再次后退离站，React 拦住。首条目经站内跳转、后退，再手动改 hash 到异常页时，Vue 可能继承已失效的 `forward` 并回落到首页路由，React 仍可退回首条目 |
-| Mock 布尔设置（H82） | `parseDotNetBool` 去首尾空白并忽略大小写，接受 `true`、`false`。设置写入会拒绝含 NUL 的值 | 对首尾带 U+0000 的存量值，.NET `bool.TryParse` 会去掉该字符，Mock 保留并判为无效。正常演示写入不会产生这种值 |
+| Mock 布尔设置（H82） | `parseDotNetBool` 按 .NET 规则解析存量值，忽略大小写、首尾空白和 U+0000 | 设置写入仍拒绝含 U+0000 的值，见[设置契约](api/settings.md) |
 
 编辑器使用内置引擎；确定编辑需求后再评估 engine / highlighter。Help 的 Anchor / ScrollSpy 绑定 Shell 滚动容器；UP-10 的文章入口、搜索、分页和 FAQ 已实现并通过双端定向验证。
 

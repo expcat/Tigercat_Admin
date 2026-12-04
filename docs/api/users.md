@@ -32,7 +32,7 @@
 
 按 `displayName` 排序时，升序和降序都把 `null` 与空字符串作为同一组放在末尾。同值时按用户 ID 同方向排序，列表与导出一致。
 
-创建用户与 [CSV 导入](import.md) 共用 `ValidateNewUser` 和当前 `AuthPolicySettings`。用户名 trim 后转小写，允许 `char.IsLetterOrDigit`（含中文等 Unicode 字母和数字）、下划线、短横线与点。新用户默认 Active（`0`）；可选角色 ID 须有效，密码使用现有 ASP.NET Identity PBKDF2 存储。CSV 导入同样要求 `user:create`，已有用户名改为逐行跳过，成功写入现有用户表并发布同类事件。
+创建用户与 [CSV 导入](import.md) 共用 `ValidateNewUser` 和当前 `AuthPolicySettings`。用户名按[认证规则](auth.md)裁剪并转小写后校验，允许 `char.IsLetterOrDigit`（含中文等 Unicode 字母和数字）、下划线、短横线与点。新用户默认 Active（`0`）；可选角色 ID 须有效，密码使用现有 ASP.NET Identity PBKDF2 存储。CSV 导入同样要求 `user:create`，已有用户名改为逐行跳过，成功写入现有用户表并发布同类事件。
 
 创建与更新用户时，`roleIds` 里重复的 ID 自动去重，事件里的 `roleCount` 为去重后的数量。
 

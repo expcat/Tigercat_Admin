@@ -4,6 +4,8 @@
 
 评论是通用资源，`targetType` 目前为 `ticket` 或 `project`。工单页的 `CommentThread` 使用 `targetType=ticket`；项目详情使用 `targetType=project`。
 
+读写都按 .NET 空白规则裁剪 `targetType` 和 `targetId` 的两端，去掉 U+0085，保留 U+FEFF。`targetType` 再转小写。
+
 ## 对象
 
 `CommentResponse`（对齐 `CommentThread` 节点）：

@@ -8,9 +8,9 @@
 
 列表按当前登录用户划分四条车道：待办（当前处理人且未结束；有 `tasks[]` 时看该用户是否有 `pending`/`active` 任务，**不含** `blocked` 前加签暂停）、已办（当前用户曾操作）、抄送（`cc` 含当前用户）、我发起的（`starter` 为当前用户）。同一实例可以同时出现在多条车道。加签待办、退回后的再提交待办走同一套 `tasks[]` 写回，不是假按钮。
 
-无 `tasks` 时写回兼容 2.4.2 **节点级**（一次同意推进当前 `kind=approve` 节点），操作人须是当前节点 `actor`；临时加签节点未设单数 `actor` 时按 `actors` 校验。有 `tasks[]` 时同意写到**当前用户任务**，会签按人累计。
+无 `tasks` 时写回兼容 2.4.2 **节点级**（一次同意推进当前 `kind=approve` 节点），操作人须是当前节点 `actor`；任一节点未设单数 `actor` 时按 `actors` 校验。有 `tasks[]` 时同意写到**当前用户任务**，会签按人累计。
 
-除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。`nodeKey` 是未知键或空白键时不在这一条内，按各自的节点查找规则处理。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
+除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。空白键按省略处理，游标无效时依次查找首个进行中、待处理节点。显式未知键返回「当前没有可处理的审批步骤」。按钮要求的意见缺失时先返回动作提示。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`「当前用户无待办任务」，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
 
 同意 / 驳回 / 转交 / 加签 / 退回 / 撤回 / 评论 / `request_changes` 写回实例上的 `status`、`assignee`、`steps`、`tasks`、`history`。若实例带 `ticketId`，**同意 / 驳回**才会同步关联工单：通过且仍在审批中 → `accepted`（当前步为 `lead`/`start`）或 `progress`（后续步）；整单通过 → `resolved`；驳回 → `closed`。转交 / 评论 / 加签 / 退回 / 撤回不改工单状态；同步只允许前进（`open` < `accepted` < `progress` < `resolved`/`closed`），不会把已在 `progress` 的工单打回 `accepted`。服务端在关联工单写回成功后才发布内存中的审批副本。回写失败时接口返回 `500`「审批动作保存失败」，实例、`history` 和 `actedBy` 保持动作前的状态，可以重试同一动作。工单详情自己的操作条走工单 `PUT`，完整 Viewer + 实例写回以本接口为准。
 
@@ -47,7 +47,7 @@
 | `tasks` | array? | 按人任务。有此数组时会签进度以任务为准 |
 | `history` | array? | 动作历史 `{ at, actorId, action, comment?, nodeKey?, taskId? }` |
 | `resumeToNodeKey` | string? | `direct` 退回后，目标完成时跳回的节点；退回点被取消时清空，之后 `currentStepKey` 落到哪里见下面「退回点作废后的游标」 |
-| `returnTargets` | array? | 当前可退回节点（`start` + 路径上已通过的 `approve`，排除进行中的临时加签） |
+| `returnTargets` | array? | 按整棵树的深度优先顺序列出 `start` 和已通过的 `approve`，排除当前节点和未通过的临时节点。列表可能含当前位置之后的节点，提交退回只接受当前位置之前的候选 |
 | `formValues` | object? | 详情 SchemaForm 模型（`title` / `category` / `reason` / `amount` 等） |
 
 `steps[]` 关键字段：`key`、`title`、`status`（`pending` / `active` / `approved` / `rejected` / `canceled`）、`actor`、`actors`、`action`、`comment`、`time`、`order`、`children`、`kind`（`start` / `approve` / `cc` / `condition` / `end`）、`signMode`、`rollbackPoint`、`temporary`、`origin`（加签来源）、`approverPolicy`、`returnTarget`。
@@ -94,15 +94,15 @@
 
 | 动作 | 写回 |
 | ---- | ---- |
-| `approve` | 当前任务通过；会签累计；或签关闭兄弟；依次唤醒下一个；节点全过才往下 |
+| `approve` | 仅有姓名的待办也可由匹配的操作人同意，历史记录保留该待办的 ID。当前任务通过；会签累计；或签先同步处理人状态再取消其余任务，`actors[].status` 可能仍显示 `pending`，待办以 `tasks` 为准；依次唤醒下一个；节点全过才往下 |
 | `reject` | 当前任务拒绝，**实例 `rejected`**（会签一人拒即整单失败） |
-| `transfer` | 当前任务换人，**不推进节点** |
+| `transfer` | 当前任务换人，**不推进节点**。无任务表时更新单数处理人，并按 ID 忽略大小写替换名单中首个匹配操作人的条目 |
 | `addsign` `before` | 当前任务 `blocked`，前方插入临时审批节点。依次节点在前加签解除前，同节点其他人不可操作；会签节点在被暂停的任务解除前不会完成。前加签进行中时 `currentStepKey` 停在临时节点，其他人同意或转交原节点的任务都不移动它。临时节点通过后，原任务仍暂停或原节点未走完时回到原节点；原节点被或签通过时，由它派生的前加签（含挂在前加签节点上的多层前加签）及其待办全部取消。被取消的节点是 `direct` 退回的退回点时，`resumeToNodeKey` 一并清空，`currentStepKey` 按下面「退回点作废后的游标」落位 |
-| `addsign` `after` | 当前任务记为通过（`action=addsign`）。会签节点对持有待办的人都接受：原节点还有任务未完成时挂 `pendingAfterAddsign`，有人被前加签暂停时同样等它完成，原节点走完才插入临时节点；原节点就此走完时立即插入。或签节点上未取消的任务不少于两个（无 `tasks` 时审批人不少于两个）时返回 `400`，提示「加签对象不能为空」 |
+| `addsign` `after` | 当前任务记为通过（`action=addsign`）。会签节点对持有待办的人都接受：原节点还有任务未完成时挂 `pendingAfterAddsign`（尚无状态的 `assignees[].status` 输出 `null`），有人被前加签暂停时同样等它完成，原节点走完才插入临时节点；原节点就此走完时立即插入。或签节点上未取消的任务不少于两个（无 `tasks` 时审批人不少于两个）时返回 `400`，提示「加签对象不能为空」 |
 | `return` | cursor 跳到已通过节点 / 发起；活实例。`direct` 退回时退回点置 `pending` 并记入 `resumeToNodeKey`，目标完成后跳回退回点 |
 | `request_changes` | `return` 到 `start` + `direct` |
 | `cancel` / `withdraw` | 发起人结束本实例为 `canceled` |
-| `comment` | 追加 `history`，不推进流程。步骤意见和时间写到 `steps` 深度优先展开后第一个进行中的节点，没有进行中的节点时写到 `currentStepKey` 所在的节点（可以是嵌套节点）；请求带 `formValues` 时按上面的字段权限规则写入，实例 `updatedAt` 同步更新 |
+| `comment` | 追加 `history`（按请求节点或默认节点匹配本人的任务，匹配不到时 `taskId` 为 `null`，未知节点键也不记入历史），不推进流程。步骤意见和时间写到 `steps` 深度优先展开后第一个进行中的节点，没有进行中的节点时写到 `currentStepKey` 所在的节点（可以是嵌套节点）；请求带 `formValues` 时按上面的字段权限规则写入，实例 `updatedAt` 同步更新 |
 
 退回点作废后的游标。`direct` 退回（含 `request_changes`）记下退回点 R（发起退回的节点，写入 `resumeToNodeKey`）和退回目标 T（这次退回要重走的节点）。或签节点 X 被同意时，挂在 X 上的前加签和挂在它们上面的多层前加签全部取消。R 是其中之一时退回点作废，`resumeToNodeKey` 清空，`currentStepKey` 按下表落位。R 不在其中时退回点保留，其余行为不变。
 
@@ -120,7 +120,9 @@
 
 「下一个节点」按 `steps` 深度优先展开后的顺序查找（父节点在前，子节点紧跟其后），不限于同层：走完的节点下挂着的抄送子树依次路过，置为 `approved`；条件节点和结束节点跳过，保持原状态；遇到待处理或进行中的发起、审批节点就开启它，嵌套在抄送或条件下的也一样。走到头时，实例里还有能处理的待办就按上面的规则停在其中一个节点上；没有待办时实例结束为 `approved`，`currentStepKey` 停在本次动作里最后一个走到的节点上：本次同意的节点，之后依次路过的抄送（动作前已是 `approved` 的抄送再路过一次也算），自动通过（`auto_pass`）或因无处理人跳过（`skip_pass`）的后继审批节点；被跳过的条件节点不接管游标，动作前就已通过的审批节点只是跳过。例如 `start → lead → finance（下挂 cc-finance）→ condition`，`finance` 通过后 `cc-finance` 置为 `approved`，`condition` 跳过，实例结束为 `approved`，`currentStepKey` 为 `cc-finance`；`finance` 下没有抄送时 `currentStepKey` 为 `finance`；`finance` 后面是带 `auto_pass` 的 `automatic` 再接 `condition` 时 `currentStepKey` 为 `automatic`。`direct` 退回的目标完成后不走这套查找，直接进入退回点所指的节点，中间的抄送保持原状态，之后从退回点继续。
 
-MockApi 由 `@expcat/tigercat-core` 的 reducer 推进，适配层按同一顺序路过嵌套抄送。扫描到末尾且没有能处理的待办时，终态游标取本次同意的节点、本次自动通过或跳过的发起和审批节点、路过的抄送中最后走到的一个。仅发起和审批节点通过动作前后的状态变化判断是否为本次完成。`direct` 恢复跳转同样不路过中间的抄送。或签作废退回点、退回目标也已走完或一并取消时，适配层照常扫描剩下的抄送。常规推进找下一个节点时库只看同层后继，路过节点下挂着的审批子树不开启，.NET 会开启（库从条件选中的分支或已进入的嵌套节点里仍能开启同层的后继）。没有可选分支的条件后面还有待开启的审批时，库停在该条件节点上，.NET 跳过条件开启后面的审批。库按 `formValues` 选分支，把条件节点置为 `approved`，进入分支时忽略分支节点原来的状态。库遇到结束节点时将节点和实例都置为 `approved`。适配层仍按展开顺序处理路过的抄送，遇到可开启的节点就停止扫描，此时游标停在扫描中最后路过的抄送上，无抄送则沿用库的结束节点游标。扫描到末尾时，有能处理的待办就把游标放到其节点，否则按上述规则落位。实例维持 `approved`。这些结构下 Mock 与 .NET 不同，种子数据不含这些结构。
+MockApi 在同意或退回触发自动推进时按上述顺序把步骤交给 `@expcat/tigercat-core` 归约，再恢复树形结构。常规推进按展开顺序访问分支中的审批，条件表达式不参与选路。`end` 后仍可开启后继或处理剩余待办。重新开启已有待办时保留顺序，退回重建的任务组按展开顺序追加到末尾。
+
+详情仍有表示差异。MockApi 省略部分未设置字段，.NET 输出 `null` 或标记默认值 `false`。发起人自选的 `formValues.starterPick` 在 MockApi 中为数组，在 .NET 中为逗号分隔的字符串。两端的 `currentStepTitle` 都只查顶层，嵌套游标可能没有标题。
 
 作废之后、T 走完之前，同意、转交、加签每个动作结束时都按上表重新落位，带 `nodeKey` 操作其他节点也生效，游标仍回到 T 的等待位置。T 的处理人在 T 上前加签时，游标跟到新的等待位置；后加签让 T 走完时，游标跟到后加签节点，之后照常推进。评论不动游标，被拒绝的请求不改实例。之后再做 `direct` 退回，按新的退回点和退回目标处理。`assignee` 仍取第一个 `pending` 或 `active` 待办的人，可以和 `currentStepKey` 所在节点的人不同。
 
