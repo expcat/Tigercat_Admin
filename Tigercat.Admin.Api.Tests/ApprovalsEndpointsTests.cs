@@ -650,6 +650,149 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
+    public async Task ReturnTargets_ExcludeApprovedNodesAfterTheCursor()
+    {
+        var token = await LoginAsAdminAsync();
+        var id = await CreateTicketAsync(token, "退回候选");
+        var url = $"/api/approvals/{id}/actions";
+        var approved = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token, new { action = "approve" }));
+        approved.EnsureSuccessStatusCode();
+        var manager = (await approved.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Contains(manager.ReturnTargets!, target => target.Key == "start");
+
+        var returned = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token,
+            new { action = "return", targetNodeKey = "start", resume = "direct", comment = "请重填" }));
+        returned.EnsureSuccessStatusCode();
+        var start = (await returned.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Equal("start", start.CurrentStepKey);
+        Assert.Contains(start.Steps, step => step.Key == "lead" && step.Status == "approved");
+        Assert.Empty(start.ReturnTargets!);
+        var forward = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token,
+            new { action = "return", targetNodeKey = "lead", comment = "不能向后退回" }));
+        Assert.Equal(HttpStatusCode.BadRequest, forward.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReturnTargets_UseActiveNodeWhenCursorIsStale()
+    {
+        var token = await LoginAsAdminAsync();
+        var id = await CreateTicketAsync(token, "失效游标退回");
+        // 正常动作不会写出失效游标。只改这张新建实例的游标，读回和提交均经过 HTTP。
+        var storeType = typeof(Program).Assembly.GetType("Tigercat.Admin.Api.Endpoints.ApprovalStore")!;
+        var store = _factory.Services.GetRequiredService(storeType);
+        var instance = storeType.GetMethod("Find", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(store, [id])!;
+        instance.GetType().GetProperty("CurrentStepKey")!.SetValue(instance, "removed");
+
+        var url = $"/api/approvals/{id}";
+        var read = await _client.SendAsync(AuthRequest(HttpMethod.Get, url, token));
+        read.EnsureSuccessStatusCode();
+        var before = (await read.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        var response = await _client.SendAsync(AuthJson(HttpMethod.Post, $"{url}/actions", token,
+            new { action = "return", targetNodeKey = "start", comment = "请重填" }));
+        response.EnsureSuccessStatusCode();
+        var after = (await response.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Equal("start", after.CurrentStepKey);
+        Assert.Equal(after.CurrentStepKey, Assert.Single(before.ReturnTargets!).Key);
+    }
+
+    [Fact]
+    public async Task Orsign_ExplainsWhyAfterAddsignIsUnavailable()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "orsign");
+        var request = AuthJson(HttpMethod.Post, url, token,
+            new { action = "addsign", position = "after", addsignTo = new[] { "wang" } });
+        request.Headers.Add("X-Demo-Actor", "demo");
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("多人或签节点不支持后加签", (await response.ReadApiResponseAsync<ApprovalDetailResponse>())?.Message);
+    }
+
+    [Fact]
+    public async Task Orsign_CancelsSiblingTaskAndActor()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "orsign");
+        var request = AuthJson(HttpMethod.Post, url, token, new { action = "approve" });
+        request.Headers.Add("X-Demo-Actor", "demo");
+        var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var detail = (await response.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Equal("canceled", detail.Tasks!.Single(task => task.Assignee.Id == "li").Status);
+        var actors = detail.Steps.Single(step => step.Temporary).Actors!;
+        Assert.Equal("canceled", actors.Single(actor => actor.Id == "li").Status);
+        Assert.Equal("approved", actors.Single(actor => actor.Id == "demo").Status);
+    }
+
+    [Fact]
+    public async Task Orsign_TransferredWinnerKeepsApprovedActorStatus()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "orsign");
+        var transfer = AuthJson(HttpMethod.Post, url, token, new { action = "transfer", transferTo = "li" });
+        transfer.Headers.Add("X-Demo-Actor", "demo");
+        var transferred = await _client.SendAsync(transfer);
+        transferred.EnsureSuccessStatusCode();
+        var before = (await transferred.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        var taskId = before.History!.Last().TaskId;
+        var approve = AuthJson(HttpMethod.Post, url, token, new { action = "approve", taskId });
+        approve.Headers.Add("X-Demo-Actor", "li");
+        var approved = await _client.SendAsync(approve);
+        approved.EnsureSuccessStatusCode();
+        var after = (await approved.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        var node = after.Steps.Single(step => step.Temporary);
+        var tasks = after.Tasks!.Where(task => task.NodeKey == node.Key).ToArray();
+        Assert.Equal("approved", tasks.Single(task => task.Id == taskId).Status);
+        Assert.Equal("canceled", tasks.Single(task => task.Id != taskId).Status);
+        Assert.Equal(new[] { "approved", "approved" }, node.Actors!.Select(actor => actor.Status));
+    }
+
+    [Fact]
+    public async Task Countersign_TransferToApprovedActorKeepsBothEntriesApproved()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "countersign");
+        await ActAsAsync(url, token, "demo", new { action = "approve" });
+        var detail = await ActAsAsync(url, token, "li", new { action = "transfer", transferTo = "demo" });
+
+        var node = detail.Steps.Single(step => step.Temporary);
+        Assert.Equal(new[] { "approved", "pending" }, detail.Tasks!.Where(t => t.NodeKey == node.Key).Select(t => t.Status));
+        Assert.Equal(new[] { "demo", "demo" }, node.Actors!.Select(actor => actor.Id));
+        Assert.Equal(new[] { "approved", "approved" }, node.Actors!.Select(actor => actor.Status));
+    }
+
+    [Fact]
+    public async Task Countersign_RejectionOverridesEarlierApprovalBySameActor()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "countersign");
+        await ActAsAsync(url, token, "demo", new { action = "transfer", transferTo = "li" });
+        await ActAsAsync(url, token, "li", new { action = "approve" });
+        var detail = await ActAsAsync(url, token, "li", new { action = "reject", comment = "退回修改" });
+
+        Assert.Equal("rejected", detail.Status);
+        var node = detail.Steps.Single(step => step.Temporary);
+        Assert.Equal(new[] { "approved", "rejected" }, detail.Tasks!.Where(t => t.NodeKey == node.Key).Select(t => t.Status));
+        Assert.Equal(new[] { "rejected", "rejected" }, node.Actors!.Select(actor => actor.Status));
+    }
+
+    [Fact]
+    public async Task ApprovalTitle_FollowsNestedCursor()
+    {
+        var token = await LoginAsAdminAsync();
+        var request = AuthJson(HttpMethod.Post, "/api/approvals/AP-1003/actions", token, new { action = "approve" });
+        request.Headers.Add("X-Demo-Actor", "demo");
+        var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var detail = (await response.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+        Assert.Equal("cc-hr", detail.CurrentStepKey);
+        Assert.Equal("抄送人事", detail.CurrentStepTitle);
+        var cc = await ListAsync(token, "cc");
+        Assert.Equal(detail.CurrentStepTitle, cc.Items.Single(item => item.Id == detail.Id).CurrentStepTitle);
+    }
+
+    [Fact]
     public async Task CancelWithdrawComment_WriteHistoryWithoutFakeButtons()
     {
         var token = await LoginAsAdminAsync();
@@ -764,6 +907,28 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
         var actedBody = await acted.ReadApiResponseAsync<ApprovalDetailResponse>();
         Assert.NotNull(actedBody?.Data);
         return actedBody.Data;
+    }
+
+    private async Task<ApprovalDetailResponse> ActAsAsync(string url, string token, string actor, object body)
+    {
+        var request = AuthJson(HttpMethod.Post, url, token, body);
+        request.Headers.Add("X-Demo-Actor", actor);
+        var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return (await response.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!;
+    }
+
+    private async Task<string> CreateMultiSignAsync(string token, string signMode)
+    {
+        var created = await _client.SendAsync(AuthJson(HttpMethod.Post, "/api/approvals", token,
+            new { title = "多人审批", assignee = "admin", useTasks = true }));
+        created.EnsureSuccessStatusCode();
+        var id = (await created.ReadApiResponseAsync<ApprovalDetailResponse>())!.Data!.Id;
+        var url = $"/api/approvals/{id}/actions";
+        var added = await _client.SendAsync(AuthJson(HttpMethod.Post, url, token,
+            new { action = "addsign", position = "before", signMode, addsignTo = new[] { "demo", "li" } }));
+        added.EnsureSuccessStatusCode();
+        return url;
     }
 
     private async Task<string> CreateTicketAsync(string token, string title)

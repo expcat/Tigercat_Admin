@@ -9,6 +9,8 @@ import type {
 } from '@expcat/tigercat-core';
 import {
   findWorkflowStepByKey,
+  getWorkflowReturnCandidates,
+  isWorkflowAddsignAfterAllowed,
   isWorkflowTimelineStepStatus,
   resolveWorkflowStepActors,
   workflowButtonCommentRequired,
@@ -163,18 +165,7 @@ export type ApprovalReturnTarget = {
   status?: string;
 };
 
-export type ApprovalDetail = ApprovalListItem & {
-  reason: string;
-  amount?: string | null;
-  formFields: ApprovalFormField[];
-  steps: ApprovalStep[];
-  actedBy: string[];
-  tasks?: ApprovalTask[];
-  history?: ApprovalHistoryEntry[];
-  resumeToNodeKey?: string;
-  returnTargets?: ApprovalReturnTarget[];
-  formValues?: Record<string, unknown>;
-};
+export type ApprovalDetail = ReturnType<typeof toDetail>;
 
 export type ApprovalMutation =
   | { ok: true; status: number; detail: ApprovalDetail; ticketId?: string | null; ticketStatus?: string | null }
@@ -275,9 +266,12 @@ const cloneInstance = (item: ApprovalInstance): ApprovalInstance => ({
   formValues: item.formValues ? { ...item.formValues } : item.formValues,
 });
 
-const currentTitle = (item: ApprovalInstance) =>
-  item.steps.find((step) => step.key === item.currentStepKey)?.title ??
-  item.steps.find((step) => step.status === 'active')?.title;
+const currentStep = (item: ApprovalInstance) =>
+  findStepDeep(item.steps, step => step.key === item.currentStepKey) ??
+  findStepDeep(item.steps, step => step.status === 'active');
+
+const defaultActionNode = (item: ApprovalInstance, cursor = currentStep(item)) =>
+  cursor ?? findStepDeep(item.steps, step => resolveWorkflowStepStatus(step as WorkflowTimelineStep) === 'pending');
 
 const formFields = (item: ApprovalInstance): ApprovalFormField[] => {
   const fields: ApprovalFormField[] = [
@@ -294,17 +288,15 @@ const formFields = (item: ApprovalInstance): ApprovalFormField[] => {
 };
 
 function returnTargets(item: ApprovalInstance): ApprovalReturnTarget[] {
-  const steps = flattenSteps(item.steps);
-  const current = item.currentStepKey ?? steps.find(step => step.status === 'active')?.key;
-  if (!trimDotNet(current ?? '')) return [];
-  return steps.flatMap(step => {
-    const node = step as WorkflowTimelineStep;
+  const instance = toWorkflowInstance(item);
+  const current = defaultActionNode(item)?.key;
+  if (!current || !trimDotNet(current)) return [];
+  instance.cursor = { nodeKey: current };
+  return getWorkflowReturnCandidates(instance).map(node => {
     const kind = resolveWorkflowStepKind(node);
     const status = resolveWorkflowStepStatus(node);
-    if (step.key === current || (step.temporary && status !== 'approved')) return [];
-    if (kind !== 'start' && !(kind === 'approve' && status === 'approved')) return [];
     const names = resolveWorkflowStepActors(node).map(actor => actor.name).filter(name => name && trimDotNet(name));
-    return [{ key: step.key, title: step.title, kind, status, actorName: names.join('、') || undefined }];
+    return { key: node.key, title: node.title, kind, status, actorName: names.join('、') || undefined };
   });
 }
 
@@ -319,24 +311,68 @@ export function toListItem(item: ApprovalInstance): ApprovalListItem {
     cc: [...item.cc],
     status: item.status,
     currentStepKey: item.currentStepKey,
-    currentStepTitle: currentTitle(item),
+    currentStepTitle: currentStep(item)?.title,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };
 }
 
-export function toDetail(item: ApprovalInstance): ApprovalDetail {
+// 详情的 GET、创建和动作回包共用这个出口。默认值只补在 DTO 上，表单字典和存储状态保留原值。
+const detailActorDefaults = { id: null, name: null, status: null };
+const detailTaskDefaults = { action: null, comment: null, actedAt: null, origin: null };
+const detailStepDefaults = {
+  title: null, status: null, actor: null, actors: null, action: null, comment: null, time: null,
+  order: null, children: null, kind: null, signMode: null, rollbackPoint: false, returnTarget: false,
+  temporary: false, origin: null, approverPolicy: null, buttonPolicy: null, fieldPermissions: null,
+  advanced: null, tasks: null, pendingAfterAddsign: null,
+};
+const detailDefaults: Record<string, Record<string, unknown>> = {
+  steps: detailStepDefaults, children: detailStepDefaults,
+  actor: detailActorDefaults, actors: detailActorDefaults, assignee: detailActorDefaults, assignees: detailActorDefaults,
+  tasks: detailTaskDefaults,
+  origin: { type: 'addsign', position: null, fromNodeKey: null, fromTaskId: null },
+  pendingAfterAddsign: { assignees: [], signMode: null, comment: null, fromTaskId: null, tempNodeKey: null },
+  approverPolicy: { actors: null, multiple: null, signMode: null, key: null, level: null, upTo: null },
+  buttonPolicy: { buttons: null, addsign: null, returnResume: null },
+  buttons: { enabled: true, label: null, commentRequired: null, placement: null },
+  addsign: { positions: null },
+  advanced: { emptyApprover: null, autoDecide: null, timeout: null, returnResume: null },
+  timeout: { action: null, durationLabel: null },
+  history: { comment: null, nodeKey: null, taskId: null },
+  returnTargets: { title: null, kind: null, actorName: null, status: null },
+};
+
+type DetailDto<T> = T extends undefined ? null : T extends object ? { [K in keyof T]: DetailDto<T[K]> } : T;
+
+function detailField<T>(field: string, value: T): DetailDto<T>;
+function detailField(field: string, value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(entry => detailField(field, entry));
+  const defaults = detailDefaults[field];
+  if (!value || typeof value !== 'object') return value;
+  if (!defaults) return { ...value };
+  const dto = { ...defaults };
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== undefined) dto[key] = detailField(key, entry);
+  }
+  return dto;
+}
+
+export function toDetail(item: ApprovalInstance) {
+  const listItem = toListItem(item);
   return {
-    ...toListItem(item),
+    ...listItem,
+    ticketId: item.ticketId ?? null,
+    currentStepKey: item.currentStepKey ?? null,
+    currentStepTitle: listItem.currentStepTitle ?? null,
     reason: item.reason,
-    amount: item.amount,
+    amount: item.amount ?? null,
     formFields: formFields(item),
-    steps: item.steps.map(cloneStep),
+    steps: item.steps.map(step => detailField('steps', step)),
     actedBy: [...item.actedBy],
-    tasks: item.tasks?.map(cloneTask),
-    history: item.history?.map((entry) => ({ ...entry, taskId: entry.taskId ?? null })),
-    resumeToNodeKey: item.resumeToNodeKey,
-    returnTargets: returnTargets(item),
+    tasks: item.tasks?.map(task => detailField('tasks', task)) ?? null,
+    history: item.history?.map(entry => detailField('history', entry)) ?? null,
+    resumeToNodeKey: item.resumeToNodeKey ?? null,
+    returnTargets: returnTargets(item).map(target => detailField('returnTargets', target)),
     formValues: buildFormValues(item),
   };
 }
@@ -370,6 +406,7 @@ const fieldPerms = (amountEditable: boolean, initiate = false): Record<string, s
 
 const buildFormValues = (item: ApprovalInstance): Record<string, unknown> => ({
   ...(item.formValues ?? {}),
+  ...(Array.isArray(item.formValues?.starterPick) && { starterPick: item.formValues.starterPick.join(',') }),
   title: item.title,
   category: item.category,
   starter: item.starter,
@@ -920,27 +957,49 @@ function actorIdOf(value?: ApprovalActor | WorkflowTimelineActor | null): string
   return undefined;
 }
 
-// 与 .NET SyncActorStatuses 一致：同一人以后票为准，只有单数处理人会回落到首票。
-function syncActorStatuses(step: ApprovalStep, tasks: (ApprovalTask | WorkflowTask)[], approvedTaskId?: string) {
+const actorStatusPriority = { rejected: 4, approved: 3, canceled: 2, active: 1, pending: 1, blocked: 0 };
+
+// 先按节点和持票人汇总原始票，再把结果写入名单中该人的每一项。
+function syncActorStatuses(
+  step: ApprovalStep,
+  tasks: (ApprovalTask | WorkflowTask)[],
+  approvedTaskId?: string,
+  replaceActors?: () => void,
+) {
   const nodeTasks = tasks.filter(entry => entry.nodeKey === step.key);
   if (!nodeTasks.length) return;
   const statusOf = (entry: ApprovalTask | WorkflowTask) => {
     if (entry.id === approvedTaskId) return 'approved';
-    return isWorkflowTimelineStepStatus(entry.status) ? entry.status : 'pending';
+    return entry.status === 'blocked' || isWorkflowTimelineStepStatus(entry.status) ? entry.status : 'pending';
   };
-  const byActor = new Map<string, StepStatus>();
+  const byActor = new Map<string, StepStatus | 'blocked'>();
   for (const entry of nodeTasks) {
     const id = actorIdOf(entry.assignee);
     if (!id) continue;
     const status = statusOf(entry);
-    byActor.set(ordinalIgnoreCaseKey(id), status === 'active' ? 'pending' : status);
+    const key = ordinalIgnoreCaseKey(id);
+    const previous = byActor.get(key);
+    if (!previous || actorStatusPriority[status] > actorStatusPriority[previous]) {
+      byActor.set(key, status);
+    }
   }
-  const statusFor = (actor: ApprovalActor) => byActor.get(ordinalIgnoreCaseKey(actorIdOf(actor) ?? ''));
+  const statusFor = (actor: ApprovalActor) => {
+    const status = byActor.get(ordinalIgnoreCaseKey(actorIdOf(actor) ?? ''));
+    return status === 'active' || status === 'blocked' ? 'pending' : status;
+  };
+  replaceActors?.();
   for (const actor of step.actors ?? []) {
     const status = statusFor(actor);
     if (status) actor.status = status;
   }
-  if (step.actor) step.actor.status = statusFor(step.actor) ?? statusOf(nodeTasks[0]);
+  if (step.actor) {
+    const status = statusFor(step.actor);
+    if (status) step.actor.status = status;
+    else if (step.status !== 'rejected') {
+      const first = statusOf(nodeTasks[0]);
+      step.actor.status = first === 'blocked' ? 'pending' : first;
+    }
+  }
 }
 
 function deriveAssignee(item: ApprovalInstance): string {
@@ -950,11 +1009,7 @@ function deriveAssignee(item: ApprovalInstance): string {
       if (id) return id;
     }
   }
-  // 与 .NET 的 SyncInstanceCursor 一致：按游标递归找步骤（游标可能停在嵌套的抄送上），找不到再取扁平顺序上
-  // 第一个进行中的步骤。
-  const current =
-    findStepDeep(item.steps, (step) => step.key === item.currentStepKey) ??
-    findStepDeep(item.steps, (step) => step.status === 'active');
+  const current = currentStep(item);
   return actorIdOf(current?.actor) ?? current?.actors?.map((actor) => actorIdOf(actor)).find(Boolean) ?? item.assignee;
 }
 
@@ -1058,24 +1113,34 @@ function reduceApproval(before: WorkflowInstance, runtime: WorkflowRuntimeAction
   // 所有权已按 SameActor 校验。这里仅检查原始 ID 能否通过 Core 的精确比较。
   const adaptActors = !before.tasks && runtime.action !== 'cancel' && !actors.some(entry => entry.id === operator);
   const input = { ...before };
-  const nameOnlyTask = runtime.action === 'approve'
+  if (runtime.action === 'cancel') input.starter = { ...input.starter, id: operator };
+  const nameOnlyTask = runtime.action === 'approve' || runtime.action === 'addsign'
     ? before.tasks?.find(entry => entry.id === runtime.taskId && !trimDotNet(String(entry.assignee.id ?? '')))
     : undefined;
   if (input.tasks && nameOnlyTask) {
-    // .NET 已按姓名选中这张票。只在 Core 处理同意时补上操作人 ID。
+    // .NET 已按姓名选中这张票。归约同意或加签时补上 ID，回包保留原始处理人。
     input.tasks = input.tasks.map(entry => entry === nameOnlyTask
       ? { ...entry, assignee: { ...entry.assignee, id: operator } }
       : entry);
   }
-  if (adaptActors) {
-    // 已按 .NET 校验过操作人。库只认名单里的 id，临时换入本人，保留或签校验所需的人数。
+  const advances = runtime.action === 'approve' || runtime.action === 'return' || runtime.action === 'request_changes';
+  // 自动完成的前加签也会读取来源票。Core 归约时统一把纯空白当作缺失，随后还原原值。
+  const blankOrigins = advances ? flattenSteps(before.steps).filter(step =>
+    isBeforeAddsign(step) && step.origin?.fromTaskId && !trimDotNet(step.origin.fromTaskId)) : [];
+  // .NET 的按钮 enabled 只控制展示。参数、意见和所有权已经校验，通过归约后还原定义。
+  const buttons = node.buttonPolicy?.buttons;
+  const adaptButton = buttons?.length && !buttons.some(button => button.action === runtime.action && button.enabled !== false);
+  if (adaptActors || adaptButton || blankOrigins.length) {
     input.steps = (before.steps as ApprovalStep[]).map(cloneStep) as WorkflowTimelineStep[];
     const gate = findWorkflowStepByKey(input.steps, node.key)!;
-    gate.actors = [{ id: operator }, ...actors.slice(1)];
+    if (adaptActors) gate.actors = [{ id: operator }, ...actors.slice(1)];
+    if (adaptButton) gate.buttonPolicy = { ...node.buttonPolicy, buttons: [{ action: runtime.action, enabled: true, commentRequired: false }] };
+    for (const step of blankOrigins) {
+      findWorkflowStepByKey(input.steps, step.key)!.origin = { ...step.origin!, fromTaskId: undefined };
+    }
   }
 
   const skip = (step: WorkflowTimelineStep) => step.key !== node.key && (step.kind === 'condition' || step.kind === 'end');
-  const advances = runtime.action === 'approve' || runtime.action === 'return' || runtime.action === 'request_changes';
   const linear = advances && input.steps.some(step => step.children?.length || skip(step));
   if (linear) {
     // Core 沿同级找后继，退回时却按深度优先重置区间。把跳过的节点挂在前一节点下，
@@ -1107,7 +1172,12 @@ function reduceApproval(before: WorkflowInstance, runtime: WorkflowRuntimeAction
     });
     next.steps = restore(before.steps);
   }
-  if (adaptActors) findWorkflowStepByKey(next.steps, node.key)!.actors = node.actors;
+  if (adaptActors || adaptButton || blankOrigins.length) {
+    const updated = findWorkflowStepByKey(next.steps, node.key)!;
+    if (adaptActors) updated.actors = node.actors;
+    if (adaptButton) updated.buttonPolicy = node.buttonPolicy;
+    for (const step of blankOrigins) findWorkflowStepByKey(next.steps, step.key)!.origin = step.origin;
+  }
   return next;
 }
 
@@ -1124,14 +1194,14 @@ function parkOnReturnTarget(item: ApprovalInstance, preferredKey: string | undef
   item.currentStepKey = parkKey;
 }
 
-const isOpen = (task: ApprovalTask) => task.status === 'pending' || task.status === 'active';
+const isOpen = (task: Pick<ApprovalTask, 'status'>) => task.status === 'pending' || task.status === 'active';
 
 // 与库的待办校验一致（库没有导出）：待办未完成，依次节点上还要轮到本人、没有人被前加签暂停。
 // 停在这种节点上的人不带 nodeKey 就能处理待办。
-function hasActionableTask(item: ApprovalInstance, step: Pick<ApprovalStep, 'key' | 'signMode'>): boolean {
+function hasActionableTask(item: ApprovalInstance, step: Pick<ApprovalStep, 'key' | 'signMode'>, taskId?: string): boolean {
   const tasks = (item.tasks ?? []).filter((task) => task.nodeKey === step.key);
   return tasks.some((task) => {
-    if (!isOpen(task)) return false;
+    if ((taskId !== undefined && task.id !== taskId) || !isOpen(task)) return false;
     if (resolveWorkflowSignMode(step as WorkflowTimelineStep) !== 'sequential') return true;
     if (task.status === 'active') return true;
     const waiting = tasks.filter((entry) => isOpen(entry) || entry.status === 'blocked');
@@ -1238,7 +1308,7 @@ function resolveActionAssignees(body: ApprovalActionBody): WorkflowTimelineActor
   if (body.assignees && body.assignees.length > 0) {
     return body.assignees.map((item) => asTimelineActor(contactActorFromId(String(item.id ?? item.name ?? '')) as ApprovalActor));
   }
-  return (body.addsignTo ?? []).map((id) => asTimelineActor(actor(id)));
+  return (body.addsignTo ?? []).map(id => trimDotNet(id ?? '')).filter(Boolean).map(id => asTimelineActor(actor(id)));
 }
 
 export function createApproval(
@@ -1265,9 +1335,9 @@ export function createApproval(
   const assignee = clamp(body.assignee, 40, 'admin');
   const template = (body.template ?? 'ticket').trim().toLowerCase();
   const useTasks = body.useTasks === true || template === 'countersign';
-  const starterPick = (body.starterPick ?? []).map((item) => item.trim()).filter(Boolean);
+  const starterPick = (body.starterPick ?? []).map(item => trimDotNet(item ?? '')).filter(Boolean);
   const formValues: Record<string, unknown> = {};
-  if (starterPick.length) formValues.starterPick = starterPick;
+  if (starterPick.length) formValues.starterPick = starterPick.join(',');
   if (body.amount?.trim()) formValues.amount = body.amount.trim();
 
   let steps = pendingTicketSteps(starter, assignee, now);
@@ -1319,19 +1389,19 @@ export function applyApprovalAction(
   body: ApprovalActionBody,
   now: string,
 ): ApprovalMutation {
-  const raw = (body.action ?? '').trim().toLowerCase() as ApprovalAction;
+  const raw = trimDotNet(body?.action ?? '').toLowerCase() as ApprovalAction;
   const action = raw === 'withdraw' ? 'cancel' : raw;
   if (!ACTIONS.includes(raw)) {
     return { ok: false, status: 400, message: '无效的审批动作' };
   }
-  const item = items.find((entry) => entry.id.toLowerCase() === id.toLowerCase());
-  if (!item) return { ok: false, status: 404, message: '审批实例不存在' };
-  const actorName = trimDotNet(username) || 'unknown';
   // Trim complete whitespace runs at the edges, including .NET's NEXT LINE, before truncating.
   const comment = body.comment?.replace(/^[\s\u0085]+|(?<![\s\u0085])[\s\u0085]+$/gu, '').slice(0, 500);
   if (action === 'comment' && !comment) return { ok: false, status: 400, message: '评论内容不能为空' };
 
-  const transferTo = (body.transferTo ?? '').trim();
+  const item = items.find((entry) => entry.id.toLowerCase() === id.toLowerCase());
+  if (!item) return { ok: false, status: 404, message: '审批实例不存在' };
+  const actorName = trimDotNet(username) || 'unknown';
+  const transferTo = trimDotNet(body.transferTo ?? '');
   const assignee = body.assignee
     ? contactActorFromId(String(body.assignee.id ?? body.assignee.name ?? ''))
     : transferTo
@@ -1353,24 +1423,23 @@ export function applyApprovalAction(
   }
 
   const steps = flattenSteps(item.steps) as WorkflowTimelineStep[];
-  const active = steps.find(step => step.status === 'active');
-  const cursor = steps.find(step => step.key === item.currentStepKey) ?? active;
+  const cursor = currentStep(item);
   const explicit = steps.find(step => step.key === body.nodeKey);
   const gate = trimDotNet(body.nodeKey ?? '')
     ? explicit
-    : cursor ?? steps.find(step => resolveWorkflowStepStatus(step) === 'pending');
+    : defaultActionNode(item, cursor) as WorkflowTimelineStep | undefined;
   const needsOwner = action !== 'cancel' && action !== 'comment';
   if (!gate && needsOwner) return { ok: false, status: 400, message: '当前没有可处理的审批步骤' };
   if (gate && needsOwner && resolveWorkflowStepStatus(gate) !== 'active') {
     return { ok: false, status: 400, message: '节点不在进行中，无法操作' };
   }
   const failure = {
-    transfer: '转交对象不能为空', addsign: '加签对象不能为空', return: '没有可退回的节点',
+    transfer: '转交对象不能为空', addsign: '当前节点无法加签', return: '没有可退回的节点',
     request_changes: '没有可退回的节点', cancel: '只有发起人可以撤回',
     approve: '当前用户没有可处理的审批任务', reject: '当前用户没有可处理的审批任务',
   };
-  if (gate && needsOwner && !comment && workflowButtonCommentRequired(gate, action)) {
-    return { ok: false, status: 400, message: failure[action] };
+  if (gate && action !== 'comment' && !comment && workflowButtonCommentRequired(gate, action)) {
+    return { ok: false, status: 400, message: action === 'addsign' ? '请填写加签意见' : failure[action] };
   }
   const owns = (actor: { id?: string | number; name?: string }) =>
     sameUser(String(actor.id ?? ''), actorName) || sameUser(actor.name, actorName);
@@ -1383,6 +1452,9 @@ export function applyApprovalAction(
   if (gate && needsOwner) {
     const assigned = item.tasks ? task && isOpen(task) : gate.actor ? owns(gate.actor) : resolveWorkflowStepActors(gate).some(owns);
     if (!assigned) return { ok: false, status: 400, message: '当前用户无待办任务' };
+    if (task && !hasActionableTask(item, gate, task.id)) {
+      return { ok: false, status: 400, message: action === 'addsign' ? '尚未轮到当前用户加签' : failure[action] };
+    }
   }
 
   // 无任务表时 Core 按 ID 精确替换名单。沿用首个匹配项的原始拼写，让库更新正确的位置。
@@ -1410,9 +1482,11 @@ export function applyApprovalAction(
   // 与 .NET 相同：显式带 nodeKey 时按实际操作的节点校验表单字段，否则沿用默认游标所在的节点。
   const formStep = (explicit ?? cursor) as ApprovalStep | undefined;
   const onCursor = formStep?.key === cursor?.key;
+  if (action === 'cancel' && trimDotNet(item.starter) && !sameUser(item.starter, actorName)) {
+    return { ok: false, status: 400, message: failure.cancel };
+  }
   if (action === 'comment' || !gate) {
     if (action === 'cancel') {
-      if (!sameUser(item.starter, actorName)) return { ok: false, status: 400, message: failure.cancel };
       for (const entry of item.tasks ?? []) {
         if (isOpen(entry) || entry.status === 'blocked') entry.status = 'canceled';
       }
@@ -1421,7 +1495,7 @@ export function applyApprovalAction(
     }
     (item.history ??= []).push({ at: now, actorId: actorName, action, comment, nodeKey: gate?.key, taskId: task?.id });
     applySubmittedFormValues(item, body.formValues, formStep, onCursor);
-    const opinionStep = active ?? cursor;
+    const opinionStep = steps.find(step => step.status === 'active') ?? cursor;
     if (action === 'comment' && opinionStep) {
       opinionStep.comment = trimDotNet(opinionStep.comment ?? '') ? `${opinionStep.comment}\n${comment}` : comment;
       opinionStep.time = now;
@@ -1432,6 +1506,15 @@ export function applyApprovalAction(
     return { ok: true, status: 200, detail: toDetail(item), ticketId: item.ticketId, ticketStatus: ticketStatusFor(item, action) };
   }
   const before = toWorkflowInstance(item);
+  if (action === 'addsign') {
+    const operator = actorIdOf(task?.assignee) ?? actorName;
+    runtime.assignees = assignees.filter(entry => !sameUser(actorIdOf(entry), operator));
+    if (!runtime.assignees.length) return { ok: false, status: 400, message: '请选择本人以外的加签对象' };
+    if (runtime.position === 'after' && resolveWorkflowSignMode(gate) === 'orsign' &&
+        !isWorkflowAddsignAfterAllowed(gate, before.tasks, task?.id)) {
+      return { ok: false, status: 400, message: '多人或签节点不支持后加签' };
+    }
+  }
   const next = reduceApproval(before, runtime, gate);
   if (next === before) return { ok: false, status: 400, message: failure[action] };
 
@@ -1444,6 +1527,8 @@ export function applyApprovalAction(
   // direct 退回时记下退回目标（退回后游标所在的节点）。退回点被库消费时清空；被作废时，
   // 退回目标还在等处理就留着，由 parkOnReturnTarget 在它走完后清空。
   const isReturn = action === 'return' || action === 'request_changes';
+  let resetOrder: Map<string, number> | undefined;
+  let resumeKey = before.resumeToNodeKey;
   if (isReturn) {
     const targetKey = action === 'request_changes'
       ? steps.find(step => step.kind === 'start')?.key ?? item.steps[0].key
@@ -1455,9 +1540,17 @@ export function applyApprovalAction(
     const direct = action === 'request_changes' || (runtime.resume ?? gate.buttonPolicy?.returnResume ?? gate.advanced?.returnResume) === 'direct';
     const last = direct ? first : flat.findIndex(step => step.key === gate.key);
     const reset = flat.slice(first, last + 1).filter(step => step.kind !== 'condition');
-    const order = new Map(reset.map((step, index) => [step.key, index]));
+    resumeKey = direct ? gate.key : undefined;
+    // 原地重开的票保留原序，重建组排在其后，自动推进新建的票最后追加。
+    const previous = new Map(before.tasks?.map((task, index) => [task.id, index]));
+    resetOrder = new Map(reset.map((step, index) => [step.key, previous.size + index]));
     for (const step of reset) step.returnTarget = true;
-    item.tasks?.sort((a, b) => (order.get(a.nodeKey) ?? -1) - (order.get(b.nodeKey) ?? -1));
+    const enteredKey = item.currentStepKey;
+    const reopened = before.tasks?.some(entry => entry.nodeKey === enteredKey && (isOpen(entry) || entry.status === 'blocked'));
+    const appended = previous.size + reset.length;
+    const rank = (task: ApprovalTask) => resetOrder?.get(task.nodeKey) ??
+      (task.nodeKey === enteredKey && !reopened ? appended : previous.get(task.id) ?? appended);
+    item.tasks?.sort((a, b) => rank(a) - rank(b));
   } else if (!returnTargetKept && before.resumeToNodeKey && !item.resumeToNodeKey) {
     item.returnTargetKey = undefined;
   }
@@ -1479,24 +1572,40 @@ export function applyApprovalAction(
     operated.actor = { ...actor(actorName), status: gate.actor?.status };
   }
   if (action === 'transfer' && operated && assignee) {
+    if (task && item.tasks) {
+      // 按换人后的票先汇总，再从原名单替换交出任务的人。Core 只按 ID 全等替换。
+      const original = gate as ApprovalStep;
+      const replace = (actor: ApprovalActor) => sameUser(actor.id, task.assignee.id)
+        ? { id: actorIdOf(assignee), name: assignee.name }
+        : { ...actor };
+      syncActorStatuses(operated, item.tasks, undefined, () => {
+        operated.actor = original.actor && replace(original.actor);
+        operated.actors = original.actors?.map(replace);
+      });
+    }
     operated.action = 'transfer';
     operated.comment = comment || `转交给 ${assignee.name ?? assignee.id}`;
     operated.time = now;
   }
   if (current && isAddsign(current) && !current.title) current.title = current.origin?.position === 'before' ? '前加签' : '后加签';
   if (action === 'approve' && operated && before.tasks && task) {
-    // 取同意本票后、取消或签兄弟票或激活顺序票前的状态。
-    syncActorStatuses(operated, before.tasks, task.id);
-  } else if (action === 'addsign' && operated && item.tasks) {
+    // 或签在取消兄弟票后同步，依次节点仍取激活下一票之前的状态。
+    if (resolveWorkflowSignMode(gate) === 'orsign') syncActorStatuses(operated, item.tasks!);
+    else syncActorStatuses(operated, before.tasks, task.id);
+  } else if ((action === 'addsign' || action === 'reject') && operated && item.tasks) {
     syncActorStatuses(operated, item.tasks);
   }
   // 退回或完成后实际开启的节点也会同步。会签尚未完成时，原活动游标只保留位置。
   const advanced = action === 'approve' && operated?.status === 'approved' && current !== operated && !returnTargetKept;
   if ((isReturn || advanced) && current?.status === 'active' && item.tasks) {
     // 前加签回到等待中的来源节点时，只有指定了来源票才会解锁并同步人员。
-    const restoredWithoutTaskId = advanced && isBeforeAddsign(gate) && gate.origin?.fromNodeKey === current.key &&
-      !gate.origin.fromTaskId && before.resumeToNodeKey !== current.key &&
-      steps.some(step => step.key === current.key && ['active', 'pending'].includes(resolveWorkflowStepStatus(step)));
+    const source = steps.find(step => step.key === current.key);
+    const sourceWasWaiting = source && (resetOrder?.has(source.key) || ['active', 'pending'].includes(resolveWorkflowStepStatus(source)));
+    // 退回重置过的前加签可能再次自动通过，动作前后都显示 approved。
+    const restoredWithoutTaskId = sourceWasWaiting && resumeKey !== current.key && steps.some(step =>
+      isBeforeAddsign(step) && step.origin?.fromNodeKey === current.key && !trimDotNet(step.origin.fromTaskId ?? '') &&
+      (step.status !== 'approved' || resetOrder?.has(step.key)) &&
+      findStepDeep(item.steps, entry => entry.key === step.key)?.status === 'approved');
     if (!restoredWithoutTaskId) syncActorStatuses(current, item.tasks);
   }
   const history = item.history?.[item.history.length - 1];
@@ -1527,7 +1636,7 @@ export function resolveHostApprovers(
   starterPick?: string[],
 ) {
   const values = { ...(formValues ?? {}) };
-  if (starterPick?.length) values.starterPick = starterPick;
+  if (starterPick) values.starterPick = starterPick;
   const list = Array.isArray(source) ? source : [source];
   const typed = list.filter(isApproverSourceLike) as ApproverSource[];
   return resolveApprovers(typed, {

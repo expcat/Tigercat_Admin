@@ -486,8 +486,7 @@ internal sealed class ApprovalStore(ILogger<ApprovalStore> logger)
         };
 
     private static string? CurrentTitle(ApprovalInstance item)
-        => item.Steps.FirstOrDefault(step => step.Key == item.CurrentStepKey)?.Title
-           ?? item.Steps.FirstOrDefault(step => step.Status == "active")?.Title;
+        => (WorkflowRuntime.FindStep(item.Steps, item.CurrentStepKey) ?? WorkflowRuntime.FindActive(item.Steps))?.Title;
 
     private static ApprovalFormFieldResponse[] BuildFormFields(ApprovalInstance item)
     {

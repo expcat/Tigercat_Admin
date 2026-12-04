@@ -3,6 +3,7 @@ import type {
   ApproverResolveContext,
   WorkflowTimelineActor,
 } from '@expcat/tigercat-core';
+import { trimDotNet } from './import-users';
 
 export type MockContactUser = {
   id: string;
@@ -152,11 +153,12 @@ function uniqueActors(actors: WorkflowTimelineActor[]): WorkflowTimelineActor[] 
 
 function readStarterPickIds(formValues: Record<string, unknown> | undefined): string[] {
   if (!formValues) return [];
-  const raw = formValues.starterPick ?? formValues.starterPicks ?? formValues.pickedApprovers;
+  const raw = [formValues.starterPick, formValues.starterPicks, formValues.pickedApprovers]
+    .find(value => Array.isArray(value) || (typeof value === 'string' && trimDotNet(value)));
   if (Array.isArray(raw)) {
     return raw.map((item) => String(item ?? '').trim()).filter(Boolean);
   }
-  if (typeof raw === 'string' && raw.trim()) return [raw.trim()];
+  if (typeof raw === 'string') return raw.split(/[,;|]/).map(trimDotNet).filter(Boolean);
   return [];
 }
 

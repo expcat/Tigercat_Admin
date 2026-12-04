@@ -53,7 +53,7 @@ internal static class WorkflowRuntime
             return false;
         }
 
-        var node = CurrentNode(item, action);
+        var node = CurrentNode(item, action.NodeKey);
         if (node is null && name is not "cancel" and not "comment")
         {
             error = "当前没有可处理的审批步骤";
@@ -70,7 +70,7 @@ internal static class WorkflowRuntime
         var commentRequired = button?.CommentRequired ?? (name is "reject" or "return" or "request_changes");
         if (node is not null && commentRequired && string.IsNullOrWhiteSpace(action.Comment))
         {
-            error = ErrorFor(name);
+            error = name == "addsign" ? "请填写加签意见" : ErrorFor(name);
             return false;
         }
 
@@ -95,7 +95,7 @@ internal static class WorkflowRuntime
             // 依次节点里有人被前加签暂停，或还没轮到本人时，同节点的任何动作都不能执行。
             if (task is not null && !IsTaskActionable(node, task, item.Tasks))
             {
-                error = ErrorFor(name);
+                error = name == "addsign" ? "尚未轮到当前用户加签" : ErrorFor(name);
                 return false;
             }
         }
@@ -109,7 +109,7 @@ internal static class WorkflowRuntime
                 : ApplyApproveNode(item, node, action)),
             "reject" => node is not null && ApplyReject(item, node, usesTasks ? task : null, action),
             "transfer" => node is not null && ApplyTransfer(item, node, usesTasks ? task : null, action),
-            "addsign" => node is not null && ApplyAddsign(item, node, usesTasks ? task : null, action),
+            "addsign" => node is not null && ApplyAddsign(item, node, task, action, out error),
             "return" => node is not null && ApplyReturn(item, action, node),
             "request_changes" => ApplyRequestChanges(item, action, node),
             "cancel" => ApplyCancel(item, node, action),
@@ -119,7 +119,7 @@ internal static class WorkflowRuntime
 
         if (!ok)
         {
-            error = ErrorFor(name);
+            error ??= ErrorFor(name);
             return false;
         }
 
@@ -135,13 +135,15 @@ internal static class WorkflowRuntime
 
     public static ApprovalReturnTargetResponse[] ReturnTargets(ApprovalInstance item)
     {
-        var currentKey = item.CurrentStepKey ?? FindActive(item.Steps)?.Key;
+        var currentKey = CurrentNode(item)?.Key;
         if (string.IsNullOrWhiteSpace(currentKey))
         {
             return [];
         }
 
-        return [.. GetReturnCandidates(item, currentKey).Select(step =>
+        var flat = Flatten(item.Steps);
+        var currentIndex = flat.FindIndex(step => step.Key == currentKey);
+        return [.. flat.Where((_, index) => EligibleReturnNode(flat, index, currentIndex)).Select(step =>
         {
             var actors = ResolveActors(step);
             var names = actors
@@ -193,7 +195,7 @@ internal static class WorkflowRuntime
     private static string ErrorFor(string action) => action switch
     {
         "transfer" => "转交对象不能为空",
-        "addsign" => "加签对象不能为空",
+        "addsign" => "当前节点无法加签",
         "return" or "request_changes" => "没有可退回的节点",
         "cancel" => "只有发起人可以撤回",
         "approve" => "当前用户没有可处理的审批任务",
@@ -201,23 +203,15 @@ internal static class WorkflowRuntime
         _ => "当前动作无法执行",
     };
 
-    private static ApprovalStepResponse? CurrentNode(ApprovalInstance item, WorkflowRuntimeAction action)
+    private static ApprovalStepResponse? CurrentNode(ApprovalInstance item, string? nodeKey = null)
     {
-        if (!string.IsNullOrWhiteSpace(action.NodeKey))
+        if (!string.IsNullOrWhiteSpace(nodeKey))
         {
-            return FindStep(item.Steps, action.NodeKey);
+            return FindStep(item.Steps, nodeKey);
         }
 
-        if (!string.IsNullOrWhiteSpace(item.CurrentStepKey))
-        {
-            var byCursor = FindStep(item.Steps, item.CurrentStepKey);
-            if (byCursor is not null)
-            {
-                return byCursor;
-            }
-        }
-
-        return FindActive(item.Steps) ?? Flatten(item.Steps).FirstOrDefault(step => ResolveStatus(step) is "pending" or "active");
+        return FindStep(item.Steps, item.CurrentStepKey) ?? FindActive(item.Steps) ??
+            Flatten(item.Steps).FirstOrDefault(step => ResolveStatus(step) is "pending" or "active");
     }
 
     private static ApprovalTaskResponse? CurrentTask(
@@ -314,7 +308,7 @@ internal static class WorkflowRuntime
         }
     }
 
-    private static void SyncActorStatuses(ApprovalInstance item, string nodeKey)
+    private static void SyncActorStatuses(ApprovalInstance item, string nodeKey, Action<ApprovalStepResponse>? replaceActors = null)
     {
         var tasks = NodeTasks(item, nodeKey);
         if (tasks.Length == 0)
@@ -331,12 +325,15 @@ internal static class WorkflowRuntime
                 continue;
             }
 
-            var status = task.Status is "blocked" or "active" ? "pending" : task.Status;
-            byId[id] = ToStepStatus(status);
+            if (!byId.TryGetValue(id, out var previous) || ActorStatusPriority(task.Status) > ActorStatusPriority(previous))
+            {
+                byId[id] = task.Status;
+            }
         }
 
         PatchStep(item, nodeKey, step =>
         {
+            replaceActors?.Invoke(step);
             if (step.Actors is { Length: > 0 })
             {
                 foreach (var actor in step.Actors)
@@ -344,7 +341,7 @@ internal static class WorkflowRuntime
                     var id = ActorId(actor);
                     if (id is not null && byId.TryGetValue(id, out var status))
                     {
-                        actor.Status = status;
+                        actor.Status = ActorDisplayStatus(status);
                     }
                 }
             }
@@ -352,13 +349,30 @@ internal static class WorkflowRuntime
             if (step.Actor is not null)
             {
                 var id = ActorId(step.Actor);
-                var status = id is not null && byId.TryGetValue(id, out var mapped)
-                    ? mapped
-                    : ToStepStatus(tasks[0].Status);
-                step.Actor.Status = status;
+                if (id is not null && byId.TryGetValue(id, out var mapped))
+                {
+                    step.Actor.Status = ActorDisplayStatus(mapped);
+                }
+                else if (step.Status != "rejected")
+                {
+                    // 驳回只更新持票人，避免把首票的驳回记到无票的单数处理人名下。
+                    step.Actor.Status = ToStepStatus(tasks[0].Status);
+                }
             }
         });
     }
+
+    private static int ActorStatusPriority(string status) => status switch
+    {
+        "rejected" => 4,
+        "approved" => 3,
+        "canceled" => 2,
+        "active" or "pending" => 1,
+        _ => 0,
+    };
+
+    private static string ActorDisplayStatus(string status)
+        => status is "approved" or "rejected" or "canceled" ? status : "pending";
 
     private static string ToStepStatus(string? status)
         => status is "approved" or "rejected" or "canceled" or "active" or "pending" ? status : "pending";
@@ -765,34 +779,22 @@ internal static class WorkflowRuntime
         return true;
     }
 
-    private static bool EligibleReturnNode(ApprovalStepResponse step, string currentKey)
+    private static bool EligibleReturnNode(List<ApprovalStepResponse> steps, int index, int currentIndex)
     {
-        if (step.Key == currentKey)
+        if (index < 0 || index >= currentIndex)
         {
             return false;
         }
 
-        var kind = ResolveKind(step);
-        if (kind is "cc" or "condition")
+        var step = steps[index];
+        var approved = ResolveStatus(step) == "approved";
+        return ResolveKind(step) switch
         {
-            return false;
-        }
-
-        if (step.Temporary && ResolveStatus(step) != "approved")
-        {
-            return false;
-        }
-
-        if (kind == "start")
-        {
-            return true;
-        }
-
-        return kind == "approve" && ResolveStatus(step) == "approved";
+            "start" => !step.Temporary || approved,
+            "approve" => approved,
+            _ => false,
+        };
     }
-
-    private static ApprovalStepResponse[] GetReturnCandidates(ApprovalInstance item, string currentKey)
-        => [.. Flatten(item.Steps).Where(step => EligibleReturnNode(step, currentKey))];
 
     private static void ResetNodeForReturn(ApprovalInstance item, string nodeKey, string origin)
     {
@@ -837,12 +839,6 @@ internal static class WorkflowRuntime
             return false;
         }
 
-        var candidates = GetReturnCandidates(item, current.Key);
-        if (!candidates.Any(step => step.Key == targetKey))
-        {
-            return false;
-        }
-
         var resume = action.Resume
             ?? current.ButtonPolicy?.ReturnResume
             ?? current.Advanced?.ReturnResume
@@ -850,7 +846,7 @@ internal static class WorkflowRuntime
         var flat = Flatten(item.Steps);
         var targetIndex = flat.FindIndex(step => step.Key == targetKey);
         var currentIndex = flat.FindIndex(step => step.Key == current.Key);
-        if (targetIndex < 0 || currentIndex < 0 || targetIndex >= currentIndex)
+        if (!EligibleReturnNode(flat, targetIndex, currentIndex))
         {
             return false;
         }
@@ -918,9 +914,7 @@ internal static class WorkflowRuntime
             current.Comment = action.Comment;
             current.ActedAt = action.At;
         });
-        SyncActorStatuses(item, node.Key);
         var signMode = ResolveSignMode(node);
-        var remaining = NodeTasks(item, node.Key).Where(IsOutstanding).ToArray();
         if (signMode == "orsign")
         {
             var parkedKey = CancelStaleBeforeAddsigns(item, node.Key);
@@ -929,10 +923,12 @@ internal static class WorkflowRuntime
                 sibling.Status = "canceled";
             }
 
+            SyncActorStatuses(item, node.Key);
             CompleteNode(item, node.Key, action, 0, parkedKey);
             return true;
         }
 
+        SyncActorStatuses(item, node.Key);
         if (signMode == "sequential")
         {
             var next = NodeTasks(item, node.Key).FirstOrDefault(current => current.Status == "pending");
@@ -948,7 +944,7 @@ internal static class WorkflowRuntime
             return true;
         }
 
-        if (remaining.Length == 0)
+        if (!NodeTasks(item, node.Key).Any(IsOutstanding))
         {
             CompleteNode(item, node.Key, action, 0);
         }
@@ -1159,6 +1155,10 @@ internal static class WorkflowRuntime
             }
         });
         CancelOpenTasks(item);
+        if (task is not null)
+        {
+            SyncActorStatuses(item, node.Key);
+        }
         item.Status = "rejected";
         item.CurrentStepKey = node.Key;
         return true;
@@ -1191,8 +1191,7 @@ internal static class WorkflowRuntime
                 current.Comment = action.Comment;
                 current.ActedAt = action.At;
             });
-            SyncActorStatuses(item, node.Key);
-            PatchStep(item, node.Key, step =>
+            SyncActorStatuses(item, node.Key, step =>
             {
                 if (step.Actor is not null && SameActor(step.Actor.Id, previousId))
                 {
@@ -1205,7 +1204,7 @@ internal static class WorkflowRuntime
                     [
                         .. step.Actors.Select(actor =>
                             SameActor(actor.Id, previousId)
-                                ? new ApprovalActorResponse { Id = assignee.Id, Name = assignee.Name, Status = actor.Status }
+                                ? CloneActor(assignee)!
                                 : actor),
                     ];
                 }
@@ -1251,12 +1250,15 @@ internal static class WorkflowRuntime
         ApprovalInstance item,
         ApprovalStepResponse node,
         ApprovalTaskResponse? task,
-        WorkflowRuntimeAction action)
+        WorkflowRuntimeAction action,
+        out string? error)
     {
+        error = null;
         var operatorId = ActorId(task?.Assignee) ?? action.ActorId;
         var assignees = FilterAddsignAssignees(action.Assignees, operatorId);
         if (assignees.Length == 0)
         {
+            error = "请选择本人以外的加签对象";
             return false;
         }
 
@@ -1267,6 +1269,7 @@ internal static class WorkflowRuntime
         {
             if (ResolveSignMode(node) == "orsign" && !IsAddsignAfterAllowed(node, item.Tasks, task?.Id))
             {
+                error = "多人或签节点不支持后加签";
                 return false;
             }
 

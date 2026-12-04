@@ -1697,12 +1697,14 @@ function sessionUsername(request: Request | null, init: RequestInit): string {
 }
 
 function approvalActor(request: Request | null, init: RequestInit): string {
+  const username = sessionUsername(request, init);
+  if (!username) return '';
   const demo = headerValue(request, init, 'X-Demo-Actor').trim();
   if (demo) {
     const user = findContactUser(demo);
     if (user) return user.username;
   }
-  return sessionUsername(request, init);
+  return username;
 }
 
 function issueSession(username: string) {
