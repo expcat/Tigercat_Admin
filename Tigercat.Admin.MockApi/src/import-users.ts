@@ -10,17 +10,32 @@ export type ImportJobItem = {
 type ImportState = { users: { username: string }[]; roles: { id: number }[]; settings: { key: string; value: string }[] };
 
 // 与 .NET 的 string.Trim()、IsNullOrWhiteSpace 使用同一空白集合（Unicode White_Space，不含 U+FEFF）。
-const DOT_NET_WHITE_SPACE = '[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]';
-const DOT_NET_TRIM = new RegExp('^' + DOT_NET_WHITE_SPACE + '+|' + DOT_NET_WHITE_SPACE + '+$', 'g');
+const DOT_NET_TRIM = /^\p{White_Space}+|\p{White_Space}+$/gu;
 
 export function trimDotNet(value: string): string {
   return value.replace(DOT_NET_TRIM, '');
 }
 
-// 与 .NET 的 bool.TryParse 一致：去掉首尾空白后忽略大小写，只接受 true 和 false，其余返回 null。
+// ToLowerInvariant 逐字符转换，保留 İ，也不会把词尾的 Σ 转为 ς。
+export function normalizeUsername(value: string): string {
+  return Array.from(trimDotNet(value), char => char === 'İ' ? char : char.toLowerCase()).join('');
+}
+
+// CSV 查重和审批人员匹配共用 .NET OrdinalIgnoreCase 比较键。
+export function ordinalIgnoreCaseKey(value: string): string {
+  return Array.from(value, char => {
+    if (char === 'ı' || char === 'ſ') return char;
+    const upper = char.toUpperCase();
+    return upper.length === 1 ? upper : char.toLowerCase();
+  }).join('');
+}
+
+const DOT_NET_BOOL_TRIM = /^[\p{White_Space}\u0000]+|[\p{White_Space}\u0000]+$/gu;
+
+// bool.TryParse 同时去掉首尾的空白和 NUL。
 // auth.requireComplexPassword 写入时的校验和读取共用这一个函数，保存的值才能按同一语义读回。
 export function parseDotNetBool(value: string): boolean | null {
-  const trimmed = trimDotNet(value).toLowerCase();
+  const trimmed = value.replace(DOT_NET_BOOL_TRIM, '').toLowerCase();
   return trimmed === 'true' ? true : trimmed === 'false' ? false : null;
 }
 
@@ -45,14 +60,12 @@ export function validateImportUser(username: string, password: string, displayNa
   return null;
 }
 
-// 与 .NET 的 UsersEndpoints.ValidateUsername 一致：按 .NET 的 Trim 去首尾空白后判断长度和字符集，用户导入、注册和管理端创建用户共用。
-// JS 的 toLowerCase 会把 İ (U+0130) 拆成 i 和组合点 U+0307，长度和字符类别都会变，.NET 的 ToLowerInvariant 不会。
-// 调用方传进来的值决定保存结果：管理端创建用户和 CSV 导入传小写化后的保存值；注册传原值，与 .NET 的判断一致。
-export function validateImportUsername(username: string): string | null {
-  const normalized = trimDotNet(username);
-  if (normalized.length < 2 || normalized.length > 50) return '用户名长度需在 2-50 之间';
+// 注册、管理端创建和 CSV 导入都传入 normalizeUsername 得到的保存值。
+export function validateImportUsername(value: string): string | null {
+  const username = trimDotNet(value);
+  if (username.length < 2 || username.length > 50) return '用户名长度需在 2-50 之间';
   // .NET char.IsLetterOrDigit works on UTF-16 characters, so astral code points are not accepted.
-  if (!/^[\p{L}\p{Nd}_.-]+$/u.test(normalized) || Array.from(normalized).some(c => c.length > 1)) return '用户名只能包含字母、数字、下划线、短横线和点';
+  if (!/^[\p{L}\p{Nd}_.-]+$/u.test(username) || Array.from(username).some(c => c.length > 1)) return '用户名只能包含字母、数字、下划线、短横线和点';
   return null;
 }
 
@@ -126,19 +139,20 @@ export async function prepareUserImport(body: Record<string, unknown>, state: Im
   const indexes = [mappings.username, mappings.password, mappings.displayName, mappings.roleIds].filter(i => i != null);
   if (indexes.some(i => !Number.isInteger(i) || i < 0 || i >= headers.length) || new Set(indexes).size !== indexes.length) throw new Error('映射列无效或重复');
   if (hashPasswords && (mappings.username == null || mappings.password == null)) throw new Error('请映射用户名和密码必填列');
-  const seen = new Set(state.users.map(u => u.username.toLowerCase()));
+  const seen = new Set(state.users.map(u => ordinalIgnoreCaseKey(u.username)));
   const rows: PreparedImportRow[] = [];
   for (const record of records.slice(1)) {
     const value = (index: number | null) => index == null ? '' : record.cells[index] ?? '';
-    const password = value(mappings.password), username = trimDotNet(value(mappings.username)).toLowerCase();
+    const password = value(mappings.password), username = normalizeUsername(value(mappings.username));
     const displayName = mappings.displayName == null ? null : value(mappings.displayName);
     const roleIds = value(mappings.roleIds).trim();
     let error = record.cells.length !== headers.length ? '列数与表头不一致' : mappings.username == null || mappings.password == null ? '请映射用户名和密码必填列' : validateImportUser(username, password, displayName, state);
     const roles = roleIds ? roleIds.split(';').map(p => /^[+-]?\d+$/.test(p.trim()) ? Number(p) : 0) : [];
     if (!error && (roles.some(id => id <= 0 || !state.roles.some(r => r.id === id)) || new Set(roles).size !== roles.length)) error = '角色 ID 无效或重复；多个角色用分号分隔';
-    const status = error ? 'failed' : seen.has(username) ? 'skipped' : 'ready';
+    const key = ordinalIgnoreCaseKey(username);
+    const status = error ? 'failed' : seen.has(key) ? 'skipped' : 'ready';
     const message = error ?? (status === 'skipped' ? '用户名已存在，跳过' : '校验通过');
-    if (status === 'ready') seen.add(username);
+    if (status === 'ready') seen.add(key);
     rows.push({ rowNumber: record.line, username, displayName, roleIds, roles, status, message, userId: null,
       passwordHash: hashPasswords && status === 'ready' ? await hashImportPassword(password) : null });
   }

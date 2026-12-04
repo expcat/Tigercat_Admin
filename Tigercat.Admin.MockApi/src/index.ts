@@ -1,4 +1,4 @@
-import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, validateImportUsername, trimDotNet, parseDotNetBool, type ImportJobItem } from './import-users';
+import { prepareUserImport, publicImportRow, publicImportJob, hashImportPassword, matchesImportPassword, isImportPasswordHash, validateImportPassword, validateImportUser, validateImportUsername, normalizeUsername, trimDotNet, parseDotNetBool, type ImportJobItem } from './import-users';
 import type { ImageAnnotation } from '@expcat/tigercat-core';
 import {
   cloneMenuSchemaPayload,
@@ -1713,13 +1713,12 @@ function issueSession(username: string) {
   };
 }
 
-function resolveForgotUsername(channel: string, target: string): string {
-  const value = target.trim();
+function resolveForgotUsername(channel: string, value: string): string {
   if (channel === 'email' || value.includes('@')) {
     const at = value.indexOf('@');
-    if (at > 0) return value.slice(0, at).trim().toLowerCase();
+    if (at > 0) return normalizeUsername(value.slice(0, at));
   }
-  return value.toLowerCase();
+  return normalizeUsername(value);
 }
 
 function writeState(storageKey: string, state: DemoState) {
@@ -2090,7 +2089,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/auth/login' && method === 'POST') {
-    const username = String(body.username ?? '').trim().toLowerCase();
+    const username = normalizeUsername(String(body.username ?? ''));
     const password = String(body.password ?? '');
     const user = state.users.find((item) => item.username === username);
     const expected = state.passwords[username];
@@ -2115,7 +2114,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/auth/two-factor/verify' && method === 'POST') {
-    const username = String(body.username ?? '').trim().toLowerCase();
+    const username = normalizeUsername(String(body.username ?? ''));
     const code = String(body.code ?? '').trim();
     const challengeId = body.challengeId ? String(body.challengeId) : '';
     const pending = state.pendingTwoFactor[username];
@@ -2143,20 +2142,21 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/auth/forgot-password/code' && method === 'POST') {
-    const target = String(body.target ?? '').trim();
+    const target = trimDotNet(String(body.target ?? ''));
     if (!target) return makeError('请输入邮箱或手机号', 400);
     const channel = String(body.channel ?? '').toLowerCase() === 'email' || target.includes('@') ? 'email' : 'phone';
-    state.pendingForgot[`${channel}:${target.toLowerCase()}`] = DEMO_OTP_CODE;
+    state.pendingForgot[`${channel}:${normalizeUsername(target)}`] = DEMO_OTP_CODE;
     writeState(storageKey, state);
     return makeJson({ sentTo: target });
   }
 
   if (path === '/api/auth/forgot-password' && method === 'POST') {
-    const target = String(body.target ?? '').trim();
+    const target = trimDotNet(String(body.target ?? ''));
     const code = String(body.code ?? '');
     const password = String(body.password ?? '');
     const channel = String(body.channel ?? '').toLowerCase() === 'email' || target.includes('@') ? 'email' : 'phone';
-    const pending = state.pendingForgot[`${channel}:${target.toLowerCase()}`];
+    const key = `${channel}:${normalizeUsername(target)}`;
+    const pending = state.pendingForgot[key];
     if (!target) return makeError('请输入邮箱或手机号', 400);
     if (!pending || code !== DEMO_OTP_CODE) return makeError('验证码错误', 400);
     // 与 .NET 一样按当前的密码策略（最小长度、空白、复杂度）校验。
@@ -2168,24 +2168,23 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
       const user = state.users.find((item) => item.username === username);
       if (user) user.updatedAt = new Date().toISOString();
     }
-    delete state.pendingForgot[`${channel}:${target.toLowerCase()}`];
+    delete state.pendingForgot[key];
     writeState(storageKey, state);
     return makeJson({ message: '密码重置成功' });
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
-    const username = trimDotNet(String(body.username ?? '')).toLowerCase();
+    const username = normalizeUsername(String(body.username ?? ''));
     const password = String(body.password ?? '');
     if (!username || !trimDotNet(password)) return makeError('用户名或密码不能为空', 400);
-    // 与 .NET 一致：用小写化之前的原值校验用户名规则，再校验密码，最后检查重名。
-    const usernameError = validateImportUsername(String(body.username ?? ''));
+    const usernameError = validateImportUsername(username);
     if (usernameError) return makeError(usernameError, 400);
     const passwordError = validateImportPassword(password, state);
     if (passwordError) return makeError(passwordError, 400);
-    if (state.users.some((user) => user.username.toLowerCase() === username)) return makeError('用户已存在', 409);
+    if (state.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
     const passwordHash = await hashImportPassword(password);
     const latest = readState(storageKey);
-    if (latest.users.some((user) => user.username.toLowerCase() === username)) return makeError('用户已存在', 409);
+    if (latest.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
     latest.users.push({
       id: latest.nextUserId++,
       username,
@@ -2298,10 +2297,10 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/users' && method === 'POST') {
-    const username = trimDotNet(String(body.username ?? '')).toLowerCase();
+    const username = normalizeUsername(String(body.username ?? ''));
     const password = String(body.password ?? '');
     const displayName = body.displayName == null ? null : String(body.displayName);
-    // 校验的就是下面要保存的小写化用户名，保存值才始终满足用户名契约；CSV 导入相同。注册按原值校验，见 validateImportUsername。
+    // 校验的就是下面要保存的小写化用户名，保存值才始终满足用户名契约；CSV 导入相同。
     const validationError = validateImportUser(username, password, displayName, state);
     if (validationError) return makeError(validationError, 400);
     if (state.users.some((user) => user.username === username)) return makeError('用户已存在', 409);
@@ -3441,7 +3440,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
 
   if (path === '/api/comments' && method === 'GET') {
     if (!sessionUsername(request, init)) return makeError('未授权', 401);
-    const targetType = url.searchParams.get('targetType')?.trim().toLowerCase();
+    const targetType = normalizeOptional(url.searchParams.get('targetType'))?.toLowerCase();
     // 与 POST 和 .NET 的 GET 一样用 NormalizeOptional，写入和读取按同一规则去空白，按同一 ID 写入后能读回。
     const targetId = normalizeOptional(url.searchParams.get('targetId'));
     if (!targetType || !COMMENT_TARGETS.includes(targetType as CommentTargetType)) {
@@ -3455,7 +3454,7 @@ async function handleRequest(input: RequestInfo | URL, init: RequestInit, storag
   }
 
   if (path === '/api/comments' && method === 'POST') {
-    const targetType = String(body.targetType ?? '').trim().toLowerCase();
+    const targetType = normalizeOptional(String(body.targetType ?? ''))?.toLowerCase();
     // 与 .NET 的 NormalizeOptional 一致：目标 ID 和正文按 .NET 的空白集合去首尾空白后再判空、计长。
     const targetId = normalizeOptional(String(body.targetId ?? ''));
     const content = normalizeOptional(String(body.body ?? ''));
