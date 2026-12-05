@@ -10,7 +10,7 @@
 
 无 `tasks` 时写回兼容 2.4.2 **节点级**（一次同意推进当前 `kind=approve` 节点），操作人须是当前节点 `actor`；任一节点未设单数 `actor` 时按 `actors` 校验。有 `tasks[]` 时同意写到**当前用户任务**，会签按人累计。
 
-除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，同意和加签都接受仅有姓名且与当前用户匹配的待办，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。空白键按省略处理，游标无效时依次查找首个进行中、待处理节点。显式未知键返回「当前没有可处理的审批步骤」。按钮要求的意见缺失时先返回动作提示。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`「当前用户无待办任务」，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
+除撤回和评论外，写动作都要求当前用户是对应节点的待办处理人：有 `tasks[]` 时须持有 `pending` / `active` 任务，同意、驳回、转交和加签都接受仅有姓名且与当前用户匹配的待办，无 `tasks` 时按上述节点处理人规则校验。`nodeKey`（未传时取 `currentStepKey`）指向已存在但不在进行中的节点（`status` 不是 `active`）时返回 `400`，提示「节点不在进行中，无法操作」；请求缺必填项时仍返回各自的提示。空白键按省略处理，游标无效时依次查找首个进行中、待处理节点。显式未知键返回「当前没有可处理的审批步骤」。按钮要求的意见缺失时先返回动作提示。指定他人 `taskId`、任务不属于当前用户、没有待办任务均返回 `400`「当前用户无待办任务」，不会推进实例或关联工单。依次节点里有人被前加签暂停，或还没轮到本人时，本人对该节点的同意、驳回、转交、加签、退回和 `request_changes` 都返回 `400`，实例不变。撤回仍只校验发起人，评论不推进流程。
 
 对符合请求类型的动作，认证和业务校验依次进行，首次失败即返回，实例保持原状。
 
@@ -63,7 +63,7 @@
 `steps[]` 关键字段：`key`、`title`、`status`（`pending` / `active` / `approved` / `rejected` / `canceled`）、`actor`、`actors`、`action`、`comment`、`time`、`order`、`children`、`kind`（`start` / `approve` / `cc` / `condition` / `end`）、`signMode`、`rollbackPoint`、`temporary`、`origin`（加签来源）、`approverPolicy`、`returnTarget`。
 
 - `actor`：单数处理人，向后兼容。
-- `actors`：可选会签 / 或签 / 依次名单，每项 `{ id?, name?, status? }`。有 `actors.length` 时前端展示名单，否则回落到 `actor`。同步人员状态时，取该人在该节点全部票中优先级最高的状态，与票序无关。优先级从高到低为 `rejected`、`approved`、`canceled`、`active` 或 `pending`、`blocked`。前三种按原值显示，未完成票统一显示为 `pending`。单数处理人和名单中的同一人使用同一结果，各张票保留实际状态。
+- `actors`：可选会签 / 或签 / 依次名单，每项 `{ id?, name?, status? }`。有 `actors.length` 时前端展示名单，否则回落到 `actor`。同步人员状态时，取该人在该节点全部票中优先级最高的状态，与票序无关。优先级从高到低为 `rejected`、`approved`、`canceled`、`active` 或 `pending`、`blocked`。前三种按原值显示，未完成票统一显示为 `pending`。单数处理人和名单中的同一人使用同一结果，各张票保留实际状态。或签胜出连带取消派生前加签时，派生节点的名单也按此规则同步为 `canceled`。
 - `tasks[]`：每人 `{ id, nodeKey, assignee, status, action?, comment?, actedAt?, origin? }`。`status` 含 `pending` / `active` / `approved` / `rejected` / `canceled` / `blocked`（前加签暂停）。
 - `children`：并行 / 抄送 / 条件子树。**不要**把会签人做成 children（Viewer 会画成横向分支）。
 - 临时加签节点：`temporary: true`，`origin.position` 为 `before` | `after`，插在实例树，不改已发布 definition。
@@ -107,7 +107,7 @@
 | `approve` | 仅有姓名的待办也可由匹配的操作人同意，历史记录保留该待办的 ID。当前任务通过；会签累计；或签通过时其余未完成的同节点待办置为 `canceled`，名单按上述人员状态优先级同步；依次唤醒下一个；节点全过才往下 |
 | `reject` | 当前任务拒绝，实例变为 `rejected`。取消其余未完成票后同步当前节点名单。同一人先同意再驳回，名单中该人的每一项均显示 `rejected` |
 | `transfer` | 当前任务换人，游标保留在原等待位置。先按转交后的持票人汇总，再替换名单并写入各人的结果。例如 li 转交给已同意的 demo，两张票分别为 `approved`、`pending`，两个 demo 均显示 `approved`。无任务表时更新单数处理人，并按 ID 忽略大小写替换名单中首个匹配操作人的条目 |
-| `addsign` `before` | 当前任务 `blocked`，前方插入临时审批节点。依次节点在前加签解除前，同节点其他人不可操作；会签节点在被暂停的任务解除前不会完成。前加签进行中时 `currentStepKey` 停在临时节点，其他人同意或转交原节点的任务都不移动它。临时节点手动或自动通过后，有来源票时回到仍被暂停的来源票并解锁。若 `origin.fromTaskId` 缺失或全为空白，原节点仍在等待时只回到原节点，保留其待办和人员状态。`direct` 或 `resequence` 退回使临时节点重新自动通过时也遵循此规则。原节点被或签通过时，由它派生的前加签（含挂在前加签节点上的多层前加签）及其待办全部取消。被取消的节点是 `direct` 退回的退回点时，`resumeToNodeKey` 一并清空，`currentStepKey` 按下面「退回点作废后的游标」落位 |
+| `addsign` `before` | 当前任务 `blocked`，前方插入临时审批节点。依次节点在前加签解除前，同节点其他人不可操作；会签节点在被暂停的任务解除前不会完成。前加签进行中时 `currentStepKey` 停在临时节点，其他人同意或转交原节点的任务都不移动它。临时节点手动或自动通过后，有来源票时回到仍被暂停的来源票并解锁。若 `origin.fromTaskId` 缺失或全为空白，原节点仍在等待时只回到原节点，保留其待办和人员状态。`direct` 或 `resequence` 退回使临时节点重新自动通过时也遵循此规则。原节点被或签通过时，由它派生的前加签（含挂在前加签节点上的多层前加签）及其待办全部取消，派生节点的人员状态同步为 `canceled`。被取消的节点是 `direct` 退回的退回点时，`resumeToNodeKey` 一并清空，`currentStepKey` 按下面「退回点作废后的游标」落位 |
 | `addsign` `after` | 当前任务记为通过（`action=addsign`）。会签节点对持有待办的人都接受：原节点还有任务未完成时挂 `pendingAfterAddsign`（尚无状态的 `assignees[].status` 输出 `null`），有人被前加签暂停时同样等它完成，原节点走完才插入临时节点；原节点就此走完时立即插入。或签节点上未取消的任务不少于两个（无 `tasks` 时审批人不少于两个）时返回 `400`「多人或签节点不支持后加签」 |
 | `return` | cursor 跳到已通过节点 / 发起；活实例。`direct` 退回时退回点置 `pending` 并记入 `resumeToNodeKey`，目标完成后跳回退回点 |
 | `request_changes` | `return` 到 `start` + `direct` |

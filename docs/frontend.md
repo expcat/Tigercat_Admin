@@ -435,6 +435,8 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 
 审批详情按 `currentStepKey` 查找节点（含嵌套节点），找不到时取活动节点。表单权限、按钮策略和签核方式都取自该节点。有任务列表时，只有持有该节点待办的用户可审批。待办按处理人 ID 或姓名匹配。可注册用户名的比较规则与 MockApi 一致，去除 .NET 定义的首尾空白后按 `OrdinalIgnoreCase` 比较非空标识。3.0.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；加签位置取节点配置（缺省为前、后）与签核限制的交集，交集为空时隐藏加签。或签仅允许前加签，带任务的会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
 
+操作入口还会判断依次签是否轮到本人。本人的 `active` 票可以直接操作；本人的票仍为 `pending` 时，只有同节点没有 `active` / `blocked` 票且它是首个 `pending` 票才开放操作。无任务列表时按当前节点的 `actor` 或 `actors` 判断，不依赖实例 `assignee`。
+
 MockApi 在 `src/approvals.ts` 按[审批契约](api/approvals.md)校验操作人。常规推进时按深度优先顺序调用 Core 的 `reduceWorkflowAction`，再恢复树形结构，完成加签、退回和待办顺序补正后派生处理人。加签补正见[上游需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign)。
 
 ### Designer
