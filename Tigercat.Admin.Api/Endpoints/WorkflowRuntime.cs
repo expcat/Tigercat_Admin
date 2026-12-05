@@ -995,6 +995,8 @@ internal static class WorkflowRuntime
                     task.Status = "canceled";
                 }
             }
+
+            SyncActorStatuses(item, step.Key);
         }
 
         if (resumeCanceled is null)

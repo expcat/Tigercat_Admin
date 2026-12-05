@@ -1114,11 +1114,11 @@ function reduceApproval(before: WorkflowInstance, runtime: WorkflowRuntimeAction
   const adaptActors = !before.tasks && runtime.action !== 'cancel' && !actors.some(entry => entry.id === operator);
   const input = { ...before };
   if (runtime.action === 'cancel') input.starter = { ...input.starter, id: operator };
-  const nameOnlyTask = runtime.action === 'approve' || runtime.action === 'addsign'
+  const nameOnlyTask = ['approve', 'reject', 'transfer', 'addsign'].includes(runtime.action)
     ? before.tasks?.find(entry => entry.id === runtime.taskId && !trimDotNet(String(entry.assignee.id ?? '')))
     : undefined;
   if (input.tasks && nameOnlyTask) {
-    // .NET 已按姓名选中这张票。归约同意或加签时补上 ID，回包保留原始处理人。
+    // .NET 已按姓名选中这张票。归约时补上 ID；转交保留新处理人，其他动作恢复原处理人。
     input.tasks = input.tasks.map(entry => entry === nameOnlyTask
       ? { ...entry, assignee: { ...entry.assignee, id: operator } }
       : entry);
@@ -1156,7 +1156,7 @@ function reduceApproval(before: WorkflowInstance, runtime: WorkflowRuntimeAction
   }
   const next = reduceWorkflowAction(input, runtime);
   if (next === input) return before;
-  if (nameOnlyTask) {
+  if (nameOnlyTask && runtime.action !== 'transfer') {
     const updated = next.tasks?.find(entry => entry.id === nameOnlyTask.id);
     if (updated) updated.assignee = nameOnlyTask.assignee;
   }
@@ -1248,13 +1248,15 @@ function cancelStaleBeforeAddsigns(
   const cancelDerived = () => {
     const visit = (steps: ApprovalStep[]) => {
       for (const step of steps) {
-        if (isAddsignDerivedFrom(item, step, fromNodeKey, isBeforeAddsign) && (step.status === 'active' || step.status === 'pending')) {
+        if (isAddsignDerivedFrom(item, step, fromNodeKey, isBeforeAddsign) &&
+            (step.status === 'active' || step.status === 'pending' || step.status === 'canceled')) {
           step.status = 'canceled';
           for (const task of item.tasks ?? []) {
             if (task.nodeKey === step.key && (task.status === 'pending' || task.status === 'active' || task.status === 'blocked')) {
               task.status = 'canceled';
             }
           }
+          if (item.tasks) syncActorStatuses(step, item.tasks);
         }
         if (step.children) visit(step.children);
       }
@@ -1298,6 +1300,7 @@ function cancelStaleBeforeAddsigns(
         ? { ...task, status: 'canceled' }
         : task;
     });
+    syncActorStatuses(resumeNode as ApprovalStep, item.tasks);
   }
   item.resumeToNodeKey = undefined;
   item.currentStepKey = parkKey;

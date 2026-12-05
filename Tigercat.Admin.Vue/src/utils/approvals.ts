@@ -196,15 +196,27 @@ export function currentApprovalStep(detail: ApprovalDetail | null): ApprovalStep
 export function actorHasOpenTask(detail: ApprovalDetail | null, actorId: string) {
   const step = currentApprovalStep(detail);
   if (!detail?.tasks) {
-    return sameActor(detail?.assignee, actorId) || (step?.kind === 'start' && approvalIsStarter(detail, actorId));
+    const assigned = step?.actor
+      ? sameActor(step.actor.id, actorId) || sameActor(step.actor.name, actorId)
+      : (step?.actors ?? []).some(actor => sameActor(actor.id, actorId) || sameActor(actor.name, actorId));
+    return assigned || (step?.kind === 'start' && approvalIsStarter(detail, actorId));
   }
   if (!step) return false;
-  return detail.tasks.some(
-    (task) =>
-      task.nodeKey === step.key &&
-      (task.status === 'pending' || task.status === 'active') &&
-      (sameActor(task.assignee.id, actorId) || sameActor(task.assignee.name, actorId)),
-  );
+  const tasks = detail.tasks;
+  return tasks.some(task => {
+    if (
+      task.nodeKey !== step.key ||
+      (task.status !== 'pending' && task.status !== 'active') ||
+      (!sameActor(task.assignee.id, actorId) && !sameActor(task.assignee.name, actorId))
+    ) return false;
+    if (step.signMode === 'orsign' || step.signMode === 'countersign' || task.status === 'active') return true;
+    const waiting = tasks.filter(entry =>
+      entry.nodeKey === step.key && ['pending', 'active', 'blocked'].includes(entry.status));
+    if (waiting.some(entry => entry.status === 'blocked')) return false;
+    const open = waiting.filter(entry => entry.status === 'pending' || entry.status === 'active');
+    const active = open.find(entry => entry.status === 'active') ?? open[0];
+    return active?.id === task.id;
+  });
 }
 
 export function approvalIsStarter(detail: ApprovalDetail | null, actorId: string) {
