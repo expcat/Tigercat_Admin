@@ -175,6 +175,9 @@ function processTreeIsRunning(pid: number): boolean {
   } catch (error) {
     const { code, message } = error as NodeJS.ErrnoException;
     if (code === 'ESRCH') return false;
+    // Darwin can transiently report EPERM while an unreaped member remains
+    // after SIGTERM. The group has not been confirmed gone, so keep polling.
+    if (code === 'EPERM') return true;
     const pgid = process.platform === 'win32' ? 'n/a' : pid;
     throw new Error(`processTreeIsRunning signal=0 pid=${pid} pgid=${pgid} code=${code}: ${message}`, { cause: error });
   }
