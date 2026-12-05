@@ -324,6 +324,19 @@ test.describe('日历 / 导入 / 任务剩余弹层', () => {
     await expectFocused(trigger);
   });
 
+  test('/calendar 首次与再次打开新建事件均聚焦标题', async ({ page }, testInfo) => {
+    await loginAsAdmin(page, testInfo);
+    await page.goto(appPath(testInfo, '/calendar'));
+    const trigger = page.getByRole('button', { name: '新建事件' });
+    const title = page.getByRole('textbox', { name: '日程标题' });
+    for (let opening = 0; opening < 2; opening++) {
+      await trigger.click();
+      await expect(title).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+    }
+  });
+
   test('/calendar 无效时间草稿拒绝提交并聚焦无效控件', async ({ page }, testInfo) => {
     await loginAsAdmin(page, testInfo);
     await page.goto(appPath(testInfo, '/calendar'));

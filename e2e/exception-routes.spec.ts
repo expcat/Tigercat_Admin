@@ -21,6 +21,12 @@ async function login(page: Page, account: 'admin' | 'demo') {
   await expect(page).toHaveURL(/#\/dashboard$/);
 }
 
+async function openFirstExceptionPage(page: Page) {
+  await page.route('https://prior.invalid/', route => route.fulfill({ contentType: 'text/html', body: '前一站点' }));
+  await page.goto('https://prior.invalid/');
+  await page.goto('/#/403');
+}
+
 test.describe('异常页与路由健壮性', () => {
   test('未知路径重定向到 404，倒计时结束后自动返回首页', async ({ page }) => {
     await login(page, 'admin');
@@ -78,6 +84,37 @@ test.describe('异常页与路由健壮性', () => {
     await home.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#\/dashboard$/);
+  });
+
+  test('首条异常页手动改 hash 后退，再点返回上一页仍留在站内', async ({ page }) => {
+    await openFirstExceptionPage(page);
+    const empty = page.getByText('没有可返回的历史记录');
+    const back = page.getByRole('button', { name: '返回上一页' });
+    await expect(empty).toBeVisible();
+
+    await page.evaluate(() => { location.hash = '/login'; });
+    await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
+    await page.goBack();
+    await expect(empty).toBeVisible();
+    await back.click();
+    await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
+  });
+
+  test('首条异常页经站内跳转和后退，再改 hash 仍可退回首条', async ({ page }) => {
+    await openFirstExceptionPage(page);
+    const empty = page.getByText('没有可返回的历史记录');
+    const back = page.getByRole('button', { name: '返回上一页' });
+    await expect(empty).toBeVisible();
+    await back.click();
+    await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
+    await page.goBack();
+    await expect(empty).toBeVisible();
+    await page.evaluate(() => { location.hash = '/500'; });
+    await expect(page.getByRole('heading', { name: '服务异常' })).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    await back.click();
+    await expect(page).toHaveURL(/#\/403$/);
+    await expect(empty).toBeVisible();
   });
 
   test('403 与 500 异常页可独立访问', async ({ page }) => {
