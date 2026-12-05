@@ -204,6 +204,55 @@ test.describe('审批中心 mock 流转', () => {
     }
   });
 
+  test('依次签和缺省或未知签核方式只有轮到本人时才显示同意', async ({ page }) => {
+    const detailRoute = '**/api/approvals/AP-1001';
+    for (const signMode of ['sequential', undefined, 'unknown']) {
+      let secondActive = false;
+      await page.route(detailRoute, async route => {
+        const response = await route.fetch();
+        const payload = await response.json();
+        Object.assign(payload.data, {
+          currentStepKey: 'sequence',
+          steps: [{ key: 'sequence', kind: 'approve', status: 'active', ...(signMode ? { signMode } : {}) }],
+          tasks: [
+            { id: 'first', nodeKey: 'sequence', status: secondActive ? 'approved' : 'active', assignee: { id: 'demo' } },
+            { id: 'second', nodeKey: 'sequence', status: secondActive ? 'active' : 'pending', assignee: { id: 'admin' } },
+          ],
+        });
+        await route.fulfill({ response, json: payload });
+      });
+      await page.goto('/approvals/AP-1001');
+      await expect(page.getByText('当前身份无待办任务')).toBeVisible();
+      await expect(page.getByRole('button', { name: '同意', exact: true })).toHaveCount(0);
+
+      secondActive = true;
+      await page.reload();
+      await page.getByRole('button', { name: '同意', exact: true }).click();
+      await expect(page.getByText('确认同意？')).toBeVisible();
+      await page.unroute(detailRoute);
+    }
+  });
+
+  test('无任务表时按当前节点处理人名单显示同意', async ({ page }) => {
+    await page.route('**/api/approvals/AP-1001', async route => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      Object.assign(payload.data, {
+        currentStepKey: 'roster',
+        assignee: 'demo',
+        steps: [{
+          key: 'roster', kind: 'approve', status: 'active', signMode: 'orsign',
+          actors: [{ id: 'demo' }, { id: 'admin' }],
+        }],
+      });
+      delete payload.data.tasks;
+      await route.fulfill({ response, json: payload });
+    });
+    await page.goto('/approvals/AP-1001');
+    await page.getByRole('button', { name: '同意', exact: true }).click();
+    await expect(page.getByText('确认同意？')).toBeVisible();
+  });
+
   test('加签更换人选后只提交当前一人', async ({ page }) => {
     await page.goto('/approvals');
     await page.getByRole('button', { name: '发起审批' }).click();

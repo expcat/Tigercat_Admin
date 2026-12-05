@@ -726,6 +726,31 @@ public abstract class ApprovalsEndpointsTests<TFixture> : IClassFixture<TFixture
     }
 
     [Fact]
+    public async Task Orsign_CancelsDerivedBeforeAddsignActor()
+    {
+        var token = await LoginAsAdminAsync();
+        var url = await CreateMultiSignAsync(token, "orsign");
+        var transferred = await ActAsAsync(url, token, "demo", new { action = "transfer", transferTo = "li" });
+        var orsign = transferred.Steps.Single(step => step.Temporary);
+        var sourceTaskId = transferred.History!.Last().TaskId;
+        var winningTaskId = transferred.Tasks!.Single(task => task.NodeKey == orsign.Key && task.Id != sourceTaskId).Id;
+        var added = await ActAsAsync(url, token, "li", new
+        {
+            action = "addsign",
+            taskId = sourceTaskId,
+            addsignTo = new[] { "wang" },
+        });
+        var derived = added.Steps.Single(step => step.Temporary && step.Key != orsign.Key);
+
+        var detail = await ActAsAsync(url, token, "li", new { action = "approve", nodeKey = orsign.Key, taskId = winningTaskId });
+
+        Assert.Equal("canceled", detail.Tasks!.Single(task => task.NodeKey == derived.Key).Status);
+        var canceled = detail.Steps.Single(step => step.Key == derived.Key);
+        Assert.Equal("canceled", canceled.Status);
+        Assert.Equal("canceled", canceled.Actors!.Single(actor => actor.Id == "wang").Status);
+    }
+
+    [Fact]
     public async Task Orsign_TransferredWinnerKeepsApprovedActorStatus()
     {
         var token = await LoginAsAdminAsync();
