@@ -93,7 +93,7 @@
 | `comment` | `comment` 动作必填。其他动作取实际节点（显式 `nodeKey` 优先，否则取游标）对应按钮的 `commentRequired`。显式 `false` 允许省略，未配置时驳回、退回、退回修改默认必填。意见先去除首尾空白（含 U+0085 和 U+FEFF），再取前 500 个 UTF-16 码元。必填意见缺失或全为空白时返回 `400`，实例保持原状态 |
 | `transferTo` / `assignee` | 转交目标 |
 | `addsignTo` / `assignees` | 加签对象。未提供对象返回「加签对象不能为空」，过滤当前操作人后名单为空返回「请选择本人以外的加签对象」 |
-| `position` | 加签 `before` \| `after`（默认 `before`）。API 接受后加签的条件见下表 `addsign` `after`。审批详情页的按钮另有限制：或签节点只给前加签；带 `tasks` 的会签节点上只剩本人一个未处理任务（`pending` 或 `active`）时才给后加签（`approvalAddsignPositions`） |
+| `position` | 加签 `before` \| `after`（默认 `before`）。API 接受后加签的条件见下表 `addsign` `after`。审批详情页按游标节点配置和签核方式限制可选位置，见[前端规范](../frontend.md#详情-ia)。或签节点只给前加签；带 `tasks` 的会签节点上只剩本人一个未处理任务（`pending` 或 `active`）时才给后加签（`approvalAddsignPositions`） |
 | `signMode` | 加签人数 ≥ 2 时的 `countersign` / `orsign` / `sequential` |
 | `targetNodeKey` | 退回目标；`return` 必填 |
 | `resume` | `resequence`（默认，从目标重走）/ `direct`（目标完成后直达退回点） |

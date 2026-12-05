@@ -27,7 +27,6 @@
 | 事件与监控可靠性 | Redis Stream 事件、幂等与 Monitor 推送的配置见 [运维指南](operations.md#媒体redis-与事件) | 消费者重启后保留旧消费者名，pending 可由其他实例认领。第三次业务失败后消息进入死信流，当前没有自动重新投递。 |
 | 前端工程与 Mock 的已知差异 | 请求层、标签页和 Mock 认证的现有行为见 [前端规范](frontend.md) 与 [认证契约](api/auth.md) | ESLint 目前只检查 React 工程的 JS / JSX。双端 TS、React TSX 和 Vue 单文件组件由现有类型检查覆盖，ESLint 源码检查尚缺兼容解析器。`useTagsView` 在路由尚未提交时关闭目标标签会被当成后台关闭，根因未动，e2e 用例已改为等路由提交后再关闭。Mock 用户名现按 .NET 规则裁剪和转小写。旧演示会话不迁移，原先保存为 `i̇x` 或使用词尾 `ς` 的账号，按原始大写输入登录可能匹配不到 |
 | Mock 评论目标（H66） | `targetType` 和 `targetId` 读写均按 .NET 空白规则裁剪，见[评论契约](api/comments.md) | 旧演示会话不迁移。此前手工写入、首尾带 U+0085 的 ID 可能匹配不到 |
-| 注册成功页与异常页（H77） | Vue 异常页根据 vue-router 历史状态判断能否后退，React 使用路由索引 | 注册成功页左侧装饰文案不同。首条异常页经手动改 hash 离开再后退时，Vue 可能允许再次后退离站，React 拦住。首条目经站内跳转、后退，再手动改 hash 到异常页时，Vue 可能继承已失效的 `forward` 并回落到首页路由，React 仍可退回首条目 |
 | Mock 布尔设置（H82） | `parseDotNetBool` 按 .NET 规则解析存量值，忽略大小写、首尾空白和 U+0000 | 设置写入仍拒绝含 U+0000 的值，见[设置契约](api/settings.md) |
 
 编辑器使用内置引擎；确定编辑需求后再评估 engine / highlighter。Help 的 Anchor / ScrollSpy 绑定 Shell 滚动容器；UP-10 的文章入口、搜索、分页和 FAQ 已实现并通过双端定向验证。

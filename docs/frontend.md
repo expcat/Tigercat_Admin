@@ -127,9 +127,9 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - 页面操作说明使用 `PageActionPanel`，提示或说明用 `MutedPanel`，图表无数据用 `ChartEmptyState`。`PageActionPanel` 默认在 `lg` 让说明与操作同排；多组动作或整行筛选使用 `stacked`，由实际操作区分组并负责窄屏换行。
 - 弹层内容长时使用 `p2-modal-scroll`，确认类操作优先用 Tigercat `Modal`、`Popconfirm`、`Message`。
 - 日期 / 时间 / 树选择层一次 Escape 后隐藏并恢复原触发输入或同一输入控件中的按钮；嵌套 Drawer 保留父层。验收同时看可见状态、aria-expanded 与 activeElement，不接受焦点落到 BODY。
-- 日历页首次打开「新建事件」时，Tigercat React 3.0.2 的 Drawer 会在对话框挂载前查找 `initialFocus`。React 保留 `requestAnimationFrame` 聚焦日程标题，Vue 直接使用 `initial-focus`。`e2e/overlay-focus.spec.ts` 的 `/calendar` 用例验证 Esc 关闭和焦点恢复。见[上游需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus)。
+- 日历页首次打开「新建事件」时，Tigercat React 3.0.2 的 Drawer 会在对话框挂载前查找 `initialFocus`。React 仅在抽屉打开后的 `requestAnimationFrame` 中聚焦日程标题，Vue 直接使用 `initial-focus`。`e2e/overlay-focus.spec.ts` 的 `/calendar` 用例验证首次与再次打开时标题获焦、Esc 关闭和焦点恢复。见[上游需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus)。
 - Switch 必须由 FormItem 标签关联，或提供与可见标题一致的 aria-label；任务列表名称包含任务名。不要把旁边的独立 Text 当作已经关联的标签。
-- 仪表盘趋势图低于 640px 使用 xTicks=3，桌面保留原密度；刻度减少只影响显示，不裁掉数据或导出内容。
+- 仪表盘统计加载失败时，「重试统计」位于错误提示与公告之间。趋势卡正文先放标题和范围选择器，低于 640px 时上下排列，其余宽度同排。用户状态饼图高 192px，宽度使用组件默认值。趋势图低于 640px 使用 xTicks=3，桌面保留原密度；刻度减少只影响显示，不裁掉数据或导出内容。
 - 表格工具栏、批量操作、列开关和导出字段必须保证移动端可换行、不遮挡、不溢出。
 - 工单详情标题组在低于 `lg` 时占整行并允许换行，状态标签与标题相邻；操作区另起一行，保留既有吸底操作栏。
 - 数据导入在低于 640px 时使用 `FormWizard orientation="vertical"`，其余尺寸使用横向步骤；沿用组件 API，视口监听随卸载清理。
@@ -355,7 +355,7 @@ AuditLogs 的列表 effect / watch 只依赖权限、查询、页码与目标事
 - 个人资料、统计、设备 / 历史明确数据来源。手机号、签名、登录提醒、异地保护和偏好仅为页面演示，不声称已持久化或已启用通知 / 防护；全站主题仍使用 Shell 配置。免打扰时段用两个单值 `TimePicker` 保存开始 / 结束，支持 `22:00–07:00` 跨午夜；界面字号 `Slider` 使用明确的可访问名称。
 - 锁屏只保留 InputOTP 与数字键盘的 roving tabindex 实际 Tab 停靠点，隐藏无操作的确认键；矮视口下遮罩可纵向滚动，不裁掉 PIN 或数字键盘。
 - 403 / 404 / 500 复用页面时更新状态、历史判断和倒计时；手动返回取消自动跳转，回首页使用 replace。`/500` 仍是独立演示入口。
-- 异常页按路由历史里的标记判断能否后退，判定无法后退时回首页 / 登录。React 端在 React Router 的 `idx` 大于 0 时允许后退，仅在 `idx` 为 `null` 或缺失时才检查 `history.length > 2`。Vue 端在 vue-router 的 `back` 非空时允许后退。`back` 为空时，若 `forward` 非空或 `position` 等于 `history.length - 1`，就按首条目处理，其余才检查 `history.length > 2`。`router.push` 离开当前条目前会写入 `forward`，手动改 hash 时新条目也可能继承该值。双端的长度门槛都是近似判断，因为 `history.length` 也包含前进条目。Vue 未匹配路径先同步菜单，再以原 query / hash 重新匹配。内部 `router.push` 保留上一页，已经写入浏览器历史的 hash 跳转才替换当前项。访客重定向同样避免把未知 hash 留成返回登录的循环。
+- 异常页按路由历史里的标记判断能否后退，判定无法后退时回首页 / 登录。React 端在 React Router 的 `idx` 大于 0 时允许后退，仅在 `idx` 为 `null` 或缺失时才检查 `history.length > 2`。Vue 端在 vue-router 的 `back` 非空时允许后退。浏览器通过片段跳转新建条目时，`popstate` 事件携带空状态。应用先写入 `manualHashEntry` 标记，vue-router 补写路由状态时保留它。仅带标记且缺少 `back` 的条目使用同一长度门槛，回到首条目时仍走站内兜底。双端的长度门槛都是近似判断，因为 `history.length` 也包含前进条目。Vue 未匹配路径先同步菜单，再以原 query / hash 重新匹配。内部 `router.push` 保留上一页，已经写入浏览器历史的 hash 跳转才替换当前项。访客重定向同样避免把未知 hash 留成返回登录的循环。
 - Iframe 通过 load / error 事件及 15s 计时提供恢复提示；load 仅表示 frame 响应，不能证明跨域内容可读。浏览器无法可靠区分跨域 CSP / X-Frame-Options 拦截，重载与新窗口入口始终可用。
 
 ## 页面生成验收
@@ -433,7 +433,7 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 
 详情表单统一 `labelPosition="top"` / `label-position="top"`；手机 DetailShell 设 `min-h-[32rem]`，`md` 起回到 `min-h-0`，避免被页头和身份切换区挤空。未知审批 id 的页内空态不显示派生的「审批中」标签。
 
-审批详情的操作条按实例游标查找节点（含嵌套节点），使用该节点的按钮策略。3.0.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；或签仅允许前加签，会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
+审批详情按 `currentStepKey` 查找节点（含嵌套节点），找不到时取活动节点。表单权限、按钮策略和签核方式都取自该节点。有任务列表时，只有持有该节点待办的用户可审批。待办按处理人 ID 或姓名匹配。可注册用户名的比较规则与 MockApi 一致，去除 .NET 定义的首尾空白后按 `OrdinalIgnoreCase` 比较非空标识。3.0.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；加签位置取节点配置（缺省为前、后）与签核限制的交集，交集为空时隐藏加签。或签仅允许前加签，带任务的会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
 
 MockApi 在 `src/approvals.ts` 按[审批契约](api/approvals.md)校验操作人。常规推进时按深度优先顺序调用 Core 的 `reduceWorkflowAction`，再恢复树形结构，完成加签、退回和待办顺序补正后派生处理人。加签补正见[上游需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign)。
 
