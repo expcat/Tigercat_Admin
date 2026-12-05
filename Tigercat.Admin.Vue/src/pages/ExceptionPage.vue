@@ -41,18 +41,11 @@ watch(() => props.status, (status) => {
   countdownTarget.value = Date.now() + 5000
   autoJumpEnabled.value = status === 404
 })
-function canGoBack() {
-  const state = window.history.state as { back?: unknown; forward?: unknown; position?: number } | null
-  if (state?.back != null) return true
-  // vue-router 在 push 时为新条目写入 back。replace 和浏览器发起的 hash 跳转会沿用这些历史字段。
-  // push 离开当前条目前会写入 forward。back 为空时，按首条目处理带 forward 的条目，
-  // 避免在浏览器后退回首条目后再次后退离开应用。
-  // 手动改 hash 新建的条目也可能继承这个值。
-  if (state?.forward != null) return false
-  // position 等于 history.length - 1 时也按首条目处理。
-  // 其余情况用长度门槛近似判断，history.length 也包含前进条目。
-  return state?.position !== window.history.length - 1 && window.history.length > 2
-}
+const canGoBack = ref(false)
+watch(() => router.currentRoute.value.fullPath, () => {
+  const state = window.history.state
+  canGoBack.value = state?.back != null || (state?.manualHashEntry === true && window.history.length > 2)
+}, { immediate: true })
 
 function goHome() {
   autoJumpEnabled.value = false
@@ -61,7 +54,7 @@ function goHome() {
 
 function goBack() {
   autoJumpEnabled.value = false
-  if (canGoBack()) {
+  if (canGoBack.value) {
     router.back()
   } else {
     router.push('/dashboard')
@@ -89,7 +82,7 @@ function goBack() {
             @finish="goHome"
           />
           <Empty
-            v-if="!canGoBack()"
+            v-if="!canGoBack"
             class="mt-4"
             description="没有可返回的历史记录"
             :show-image="false"

@@ -173,24 +173,35 @@ export function approvalAuthHeaders(actor = getApprovalDemoActor()): HeadersInit
   };
 }
 
+// 与 MockApi 的 trimDotNet 和 ordinalIgnoreCaseKey 保持一致。
+function actorKey(value: string) {
+  return Array.from(value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''), char => {
+    if (char === 'ı' || char === 'ſ') return char;
+    const upper = char.toUpperCase();
+    return upper.length === 1 ? upper : char.toLowerCase();
+  }).join('');
+}
+
 function sameActor(left?: string | null, right?: string | null) {
-  return Boolean(left && right && left.trim().toLowerCase() === right.trim().toLowerCase());
+  const key = actorKey(left ?? '');
+  return Boolean(key && key === actorKey(right ?? ''));
 }
 
 export function currentApprovalStep(detail: ApprovalDetail | null): ApprovalStep | undefined {
   if (!detail) return undefined;
   const steps = toWorkflowSteps(detail);
-  const current = getCurrentWorkflowStep(steps);
-  if (current) return current as ApprovalStep;
-  return detail.steps.find((step) => step.key === detail.currentStepKey) ?? detail.steps.find((step) => step.status === 'active');
+  return (findWorkflowStepByKey(steps, detail.currentStepKey) ?? getCurrentWorkflowStep(steps)) as ApprovalStep | undefined;
 }
 
 export function actorHasOpenTask(detail: ApprovalDetail | null, actorId: string) {
-  if (!detail?.tasks?.length) {
-    return sameActor(detail?.assignee, actorId);
+  const step = currentApprovalStep(detail);
+  if (!detail?.tasks) {
+    return sameActor(detail?.assignee, actorId) || (step?.kind === 'start' && approvalIsStarter(detail, actorId));
   }
+  if (!step) return false;
   return detail.tasks.some(
     (task) =>
+      task.nodeKey === step.key &&
       (task.status === 'pending' || task.status === 'active') &&
       (sameActor(task.assignee.id, actorId) || sameActor(task.assignee.name, actorId)),
   );
@@ -202,10 +213,6 @@ export function approvalIsStarter(detail: ApprovalDetail | null, actorId: string
 
 export function approvalViewerRole(detail: ApprovalDetail | null, actorId: string): WorkflowActionBarViewerRole {
   if (!detail) return 'approver';
-  const step = currentApprovalStep(detail);
-  if (step?.kind === 'start' && approvalIsStarter(detail, actorId) && !isApprovalTerminal(detail.status)) {
-    return 'approver';
-  }
   if (actorHasOpenTask(detail, actorId)) return 'approver';
   if (approvalIsStarter(detail, actorId)) return 'starter';
   if (detail.cc.some((name) => sameActor(name, actorId))) return 'cc';
@@ -213,11 +220,8 @@ export function approvalViewerRole(detail: ApprovalDetail | null, actorId: strin
 }
 
 export function approvalFieldMode(detail: ApprovalDetail | null, actorId: string): WorkflowFieldPermissionMode {
-  if (!detail || isApprovalTerminal(detail.status)) return 'readonly';
-  const step = currentApprovalStep(detail);
-  if (step?.kind === 'start' && approvalIsStarter(detail, actorId)) return 'initiate';
-  if (actorHasOpenTask(detail, actorId)) return 'approve';
-  return 'readonly';
+  if (!detail || isApprovalTerminal(detail.status) || !actorHasOpenTask(detail, actorId)) return 'readonly';
+  return currentApprovalStep(detail)?.kind === 'start' && approvalIsStarter(detail, actorId) ? 'initiate' : 'approve';
 }
 
 export function approvalFormModel(detail: ApprovalDetail | null): FormValues {
@@ -233,11 +237,11 @@ export function approvalFormModel(detail: ApprovalDetail | null): FormValues {
   };
 }
 
-export function approvalButtonPolicy(detail: ApprovalDetail | null): WorkflowNodeButtonPolicy {
-  const step = findWorkflowStepByKey(toWorkflowSteps(detail), detail?.currentStepKey) ?? currentApprovalStep(detail);
-  const policy = step?.buttonPolicy as WorkflowNodeButtonPolicy | undefined;
-  if (policy?.buttons && policy.buttons.length > 0) return policy;
-  return createFullWorkflowButtonPolicy();
+export function approvalButtonPolicy(detail: ApprovalDetail | null, positions: WorkflowAddsignPosition[]): WorkflowNodeButtonPolicy {
+  const policy = currentApprovalStep(detail)?.buttonPolicy as WorkflowNodeButtonPolicy | undefined;
+  const buttonPolicy = policy?.buttons?.length ? policy : createFullWorkflowButtonPolicy();
+  if (positions.length) return buttonPolicy;
+  return { ...buttonPolicy, buttons: buttonPolicy.buttons.filter(button => button.action !== 'addsign') };
 }
 
 export function approvalReturnTargets(detail: ApprovalDetail | null): WorkflowReturnTarget[] {
@@ -246,15 +250,20 @@ export function approvalReturnTargets(detail: ApprovalDetail | null): WorkflowRe
 
 export function approvalAddsignPositions(detail: ApprovalDetail | null, actorId: string): WorkflowAddsignPosition[] {
   const step = currentApprovalStep(detail);
-  if (step?.signMode === 'orsign') return ['before'];
+  const configured = step?.buttonPolicy?.addsign?.positions;
+  const positions: WorkflowAddsignPosition[] = configured?.length
+    ? configured.filter((p): p is WorkflowAddsignPosition => p === 'before' || p === 'after')
+    : ['before', 'after'];
+  if (step?.signMode === 'orsign') return positions.filter(p => p === 'before');
   if (step?.signMode === 'countersign' && detail?.tasks?.length) {
     const openTasks = detail.tasks.filter(
       (task) => task.nodeKey === step.key && (task.status === 'pending' || task.status === 'active'),
     );
-    const actorIsLast = openTasks.length === 1 && sameActor(openTasks[0]?.assignee.id, actorId);
-    if (!actorIsLast) return ['before'];
+    const last = openTasks[0]?.assignee;
+    const actorIsLast = openTasks.length === 1 && (sameActor(last?.id, actorId) || sameActor(last?.name, actorId));
+    if (!actorIsLast) return positions.filter(p => p === 'before');
   }
-  return ['before', 'after'];
+  return positions;
 }
 
 export function contactActorOf(user: ApprovalContactUser): WorkflowTimelineActor {

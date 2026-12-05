@@ -30,6 +30,14 @@ const basePath = import.meta.env.VITE_TIGERCAT_BASE_PATH || '/';
 const routerBase = import.meta.env.VITE_TIGERCAT_ROUTER_BASE ?? basePath;
 const bundledSchemaChildren = buildVueSchemaChildren();
 
+// 原生片段跳转的新条目没有 state。在 vue-router 处理 popstate 前标记，
+// 它补写路由字段时会保留此标记，首条目和前进条目也能各自判断。
+window.addEventListener('popstate', (event) => {
+  if (event.state == null) {
+    window.history.replaceState({ manualHashEntry: true }, '');
+  }
+});
+
 const router = createRouter({
   history:
     routerMode === 'hash'

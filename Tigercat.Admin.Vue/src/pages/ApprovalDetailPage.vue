@@ -106,8 +106,8 @@ const formSchema = computed(() =>
 const actionsDisabled = computed(() => acting.value || isApprovalTerminal(detail.value?.status))
 const viewerRole = computed(() => approvalViewerRole(detail.value, actorId.value))
 const isStarter = computed(() => approvalIsStarter(detail.value, actorId.value))
-const buttonPolicy = computed(() => approvalButtonPolicy(detail.value))
 const addsignPositions = computed(() => approvalAddsignPositions(detail.value, actorId.value))
+const buttonPolicy = computed(() => approvalButtonPolicy(detail.value, addsignPositions.value))
 const returnTargets = computed(() => approvalReturnTargets(detail.value))
 const currentSignMode = computed(() =>
   currentStep.value?.signMode === 'countersign' || currentStep.value?.signMode === 'orsign'
@@ -117,7 +117,7 @@ const currentSignMode = computed(() =>
 const pickerContacts = computed(() =>
   contacts.value.filter((user) => user.id !== actorId.value && user.username !== actorId.value),
 )
-const canAct = computed(() => actorHasOpenTask(detail.value, actorId.value) || (currentStep.value?.kind === 'start' && isStarter.value))
+const canAct = computed(() => actorHasOpenTask(detail.value, actorId.value))
 
 async function loadContacts() {
   contactsError.value = ''

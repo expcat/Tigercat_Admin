@@ -155,15 +155,15 @@ function ApprovalDetailPage() {
   const actionsDisabled = acting || isApprovalTerminal(detail?.status);
   const viewerRole = approvalViewerRole(detail, actorId);
   const isStarter = approvalIsStarter(detail, actorId);
-  const buttonPolicy = approvalButtonPolicy(detail);
   const addsignPositions = approvalAddsignPositions(detail, actorId);
+  const buttonPolicy = approvalButtonPolicy(detail, addsignPositions);
   const returnTargets = approvalReturnTargets(detail);
   const currentSignMode =
     currentStep?.signMode === 'countersign' || currentStep?.signMode === 'orsign'
       ? currentStep.signMode
       : 'sequential';
   const pickerContacts = contacts.filter((user) => user.id !== actorId && user.username !== actorId);
-  const canAct = actorHasOpenTask(detail, actorId) || (currentStep?.kind === 'start' && isStarter);
+  const canAct = actorHasOpenTask(detail, actorId);
 
   const runAction = async (body: ApprovalActionPayload): Promise<boolean> => {
     if (!detail || actingRef.current || loading || isApprovalTerminal(detail.status)) return false;

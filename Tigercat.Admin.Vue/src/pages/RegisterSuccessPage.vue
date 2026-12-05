@@ -33,8 +33,8 @@ function goToLogin() {
           <span class="font-bold text-xl tracking-wider">Tigercat Admin</span>
         </div>
         <div class="space-y-6 my-auto pt-6">
-          <h2 class="text-2xl font-bold leading-tight">账号已创建成功</h2>
-          <p class="text-pink-100 text-sm">即将返回登录页，使用新账号继续访问系统。</p>
+          <h2 class="text-2xl font-bold leading-tight">账号已创建</h2>
+          <p class="text-pink-100 text-sm">接下来使用新账号登录，即可进入管理后台。</p>
         </div>
       </div>
       <div class="relative z-10 text-xs text-pink-200/80">

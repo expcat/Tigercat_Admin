@@ -415,7 +415,6 @@ function CalendarPage() {
         maskClosable={!submitting}
         keyboard={!submitting}
         closable={!submitting}
-        initialFocus="#calendar-title"
         onClose={() => { if (!submitPending.current) setDrawerOpen(false); }}
         onAfterClose={() => drawerTriggerRef.current?.focus()}>
         <form ref={formRef} className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submitEvent(); }}>

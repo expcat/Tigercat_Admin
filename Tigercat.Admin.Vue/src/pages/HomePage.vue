@@ -204,6 +204,8 @@ const ANNOUNCEMENTS = [
       closable
     />
 
+    <Button v-if="statsError || trendError" variant="outline" @click="reload++">重试统计</Button>
+
     <Marquee
       direction="start"
       :duration="28000"
@@ -240,7 +242,6 @@ const ANNOUNCEMENTS = [
       />
     </div>
 
-    <Button v-if="statsError || trendError" variant="outline" @click="reload++">重试统计</Button>
     <!-- 统计卡片 -->
     <MetricGrid :columns="4">
       <MetricCard
@@ -260,20 +261,18 @@ const ANNOUNCEMENTS = [
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <!-- 用户创建趋势（折线图） -->
       <Card class="lg:col-span-2">
-        <template #header>
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Text size="base" weight="bold">用户创建趋势</Text>
-            <div class="w-full sm:w-36">
-              <Select
-                v-model="trendDays"
-                :options="trendDaysOptions"
-                size="sm"
-                :clearable="false"
-                aria-label="用户创建趋势时间范围"
-              />
-            </div>
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Text size="base" weight="bold">用户创建趋势</Text>
+          <div class="w-full sm:w-36">
+            <Select
+              v-model="trendDays"
+              :options="trendDaysOptions"
+              size="sm"
+              :clearable="false"
+              aria-label="用户创建趋势时间范围"
+            />
           </div>
-        </template>
+        </div>
         <div v-if="trendLoading" class="flex items-center justify-center h-48">
           <Loading />
         </div>
@@ -313,7 +312,6 @@ const ANNOUNCEMENTS = [
           :key="chartThemeRevision"
           :data="distributionChartData"
           :height="192"
-          responsive
           :colors="[chartPrimary, chartError]"
           :show-labels="true"
           label-position="inside"
