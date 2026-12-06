@@ -21,6 +21,7 @@ import {
 } from '../utils/export';
 
 const REPORT_DAYS = [1, 7, 30, 90].map((value) => ({ value, label: `近 ${value} 天` }));
+const NARROW_FILTER_QUERY = '(max-width: 639px)';
 
 function ReportsPage() {
   const [trendDays, setTrendDays] = useState(7);
@@ -31,8 +32,16 @@ function ReportsPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [exporting, setExporting] = useState(false);
   const [reload, setReload] = useState(0);
+  const [isNarrowFilter, setIsNarrowFilter] = useState(() => window.matchMedia(NARROW_FILTER_QUERY).matches);
   const printRef = useRef<PrintLayoutInstance>(null);
   const exportColumns = useMemo(() => toExportColumns(OVERVIEW_EXPORT_FIELDS), []);
+
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_FILTER_QUERY);
+    const syncNarrowFilter = () => setIsNarrowFilter(query.matches);
+    query.addEventListener('change', syncNarrowFilter);
+    return () => query.removeEventListener('change', syncNarrowFilter);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,7 +101,7 @@ function ReportsPage() {
         stacked
         actions={<div className="flex w-full flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-3">
-            <Segmented value={trendDays} options={REPORT_DAYS} disabled={exporting} onChange={(value) => setTrendDays(Number(value))} />
+            <Segmented value={trendDays} options={REPORT_DAYS} size={isNarrowFilter ? 'sm' : 'md'} disabled={exporting} onChange={(value) => setTrendDays(Number(value))} />
             <Button variant="outline" disabled={loading || exporting} onClick={() => setReload((value) => value + 1)}>刷新报表</Button>
           </div>
           <div className="flex flex-wrap items-center gap-3">

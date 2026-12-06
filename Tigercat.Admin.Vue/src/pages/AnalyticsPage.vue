@@ -48,6 +48,7 @@ import type {
   DatePickerInputDate,
 } from '@expcat/tigercat-core'
 import PageHeader from '../components/PageHeader.vue'
+import MetricGrid from '../components/MetricGrid.vue'
 
 function readHeatmapColors() {
   const styles = window.getComputedStyle(document.documentElement)
@@ -329,17 +330,24 @@ function handlePageChange(value: number) {
     </Card>
 
     <!-- KPI -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <MetricGrid :columns="4">
       <Card v-for="kpi in kpis" :key="kpi.label">
         <Skeleton v-if="loading" :rows="2" />
         <template v-else>
-          <Statistic :title="kpi.label" :value="kpi.value" :suffix="kpi.suffix" group-separator />
+          <!-- 窄屏两列时数值降一档字号，更长的数值仍按组件默认规则换行 -->
+          <Statistic
+            class="max-sm:[&>div:last-child]:text-xl"
+            :title="kpi.label"
+            :value="kpi.value"
+            :suffix="kpi.suffix"
+            group-separator
+          />
           <div class="mt-3">
             <Progress :percentage="kpi.percentage" />
           </div>
         </template>
       </Card>
-    </div>
+    </MetricGrid>
 
     <!-- 图表网格 -->
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">

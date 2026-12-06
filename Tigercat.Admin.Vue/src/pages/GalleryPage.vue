@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { Alert } from '@expcat/tigercat-vue/Alert'
 import { Pagination } from '@expcat/tigercat-vue/Pagination'
@@ -35,6 +35,7 @@ const ALBUM_OPTIONS = [
   { label: '已保存', value: 'media' },
   { label: '空相册', value: 'empty' },
 ]
+const NARROW_FILTER_QUERY = '(max-width: 639px)'
 
 const galleryAsset = (name: string) => `${import.meta.env.BASE_URL}gallery/${name}.png`
 
@@ -73,6 +74,10 @@ const mediaPage = ref(1)
 const mediaTotal = ref(0)
 let mediaController: AbortController | null = null
 let annotationController: AbortController | null = null
+const filterSizeQuery = window.matchMedia(NARROW_FILTER_QUERY)
+const isNarrowFilter = ref(filterSizeQuery.matches)
+const syncNarrowFilter = () => { isNarrowFilter.value = filterSizeQuery.matches }
+onMounted(() => filterSizeQuery.addEventListener('change', syncNarrowFilter))
 
 async function refresh() {
   if (!canView.value) return
@@ -91,7 +96,7 @@ async function refresh() {
   } finally { if (!controller.signal.aborted) loading.value = false }
 }
 watch([canView, mediaPage], () => void refresh(), { immediate: true })
-onBeforeUnmount(() => { mediaController?.abort(); annotationController?.abort() })
+onBeforeUnmount(() => { mediaController?.abort(); annotationController?.abort(); filterSizeQuery.removeEventListener('change', syncNarrowFilter) })
 
 const filtered = computed<GalleryImage[]>(() => {
   if (album.value === 'empty') return []
@@ -238,7 +243,7 @@ async function applyCrop() {
 
     <Card>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented v-model="album" :options="ALBUM_OPTIONS" />
+        <Segmented v-model="album" :options="ALBUM_OPTIONS" :size="isNarrowFilter ? 'sm' : 'md'" />
         <div class="flex items-center gap-2">
           <Button variant="outline" @click="refresh">
             <Icon name="activity" :size="16" class="mr-1" />

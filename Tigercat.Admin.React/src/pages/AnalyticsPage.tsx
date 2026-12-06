@@ -47,6 +47,7 @@ import type {
   DatePickerInputDate,
 } from '@expcat/tigercat-core';
 import { PageHeader } from '../components/PageHeader';
+import { MetricGrid } from '../components/PageFragments';
 import { TrendingUpIcon } from '../components/Icons';
 
 const rangeOptions: SegmentedOption[] = [
@@ -351,14 +352,21 @@ function AnalyticsPage() {
       </Card>
 
       {/* KPI */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <MetricGrid columns={4}>
         {kpis.map((kpi) => (
           <Card key={kpi.label}>
             {loading ? (
               <Skeleton rows={2} />
             ) : (
               <>
-                <Statistic title={kpi.label} value={kpi.value} suffix={kpi.suffix} groupSeparator />
+                {/* 窄屏两列时数值降一档字号，更长的数值仍按组件默认规则换行 */}
+                <Statistic
+                  className="max-sm:[&>div:last-child]:text-xl"
+                  title={kpi.label}
+                  value={kpi.value}
+                  suffix={kpi.suffix}
+                  groupSeparator
+                />
                 <div className="mt-3">
                   <Progress percentage={kpi.percentage} />
                 </div>
@@ -366,7 +374,7 @@ function AnalyticsPage() {
             )}
           </Card>
         ))}
-      </div>
+      </MetricGrid>
 
       {/* 图表网格 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

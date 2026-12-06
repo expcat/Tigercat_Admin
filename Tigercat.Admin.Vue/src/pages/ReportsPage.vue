@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Alert } from '@expcat/tigercat-vue/Alert'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { Card } from '@expcat/tigercat-vue/Card'
@@ -22,6 +22,7 @@ import {
 } from '../utils/export'
 
 const REPORT_DAYS = [1, 7, 30, 90].map((value) => ({ value, label: `近 ${value} 天` }))
+const NARROW_FILTER_QUERY = '(max-width: 639px)'
 const trendDays = ref(7)
 const overview = ref<StatsOverview | null>(null)
 const trend = ref<StatsTrend | null>(null)
@@ -32,6 +33,12 @@ const exporting = ref(false)
 const reload = ref(0)
 const printRef = ref<PrintLayoutInstance | null>(null)
 const exportColumns = toExportColumns(OVERVIEW_EXPORT_FIELDS)
+
+const filterSizeQuery = window.matchMedia(NARROW_FILTER_QUERY)
+const isNarrowFilter = ref(filterSizeQuery.matches)
+const syncNarrowFilter = () => { isNarrowFilter.value = filterSizeQuery.matches }
+onMounted(() => filterSizeQuery.addEventListener('change', syncNarrowFilter))
+onBeforeUnmount(() => filterSizeQuery.removeEventListener('change', syncNarrowFilter))
 
 watch([trendDays, reload], async (_, __, onCleanup) => {
   const controller = new AbortController()
@@ -91,7 +98,7 @@ async function onExport(format: ExportFormat) {
       <template #actions>
         <div class="flex w-full flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <div class="flex flex-wrap items-center gap-3">
-            <Segmented :model-value="trendDays" :options="REPORT_DAYS" :disabled="exporting" @update:model-value="trendDays = Number($event)" />
+            <Segmented :model-value="trendDays" :options="REPORT_DAYS" :size="isNarrowFilter ? 'sm' : 'md'" :disabled="exporting" @update:model-value="trendDays = Number($event)" />
             <Button variant="outline" :disabled="loading || exporting" @click="reload++">刷新报表</Button>
           </div>
           <div class="flex flex-wrap items-center gap-3">

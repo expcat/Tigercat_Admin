@@ -50,6 +50,7 @@ const IMAGES: GalleryImage[] = [
 
 const MASONRY_COLUMNS = { xs: 1, sm: 2, lg: 3 };
 const ASPECT_RATIOS = ['16/9', '4/3', '1/1'] as const;
+const NARROW_FILTER_QUERY = '(max-width: 639px)';
 
 const srcOf = (img: GalleryImage) => img.media?.url ?? img.src ?? '';
 
@@ -73,6 +74,7 @@ function GalleryPage() {
   const [mediaPage, setMediaPage] = useState(1);
   const [mediaTotal, setMediaTotal] = useState(0);
   const [reload, setReload] = useState(0);
+  const [isNarrowFilter, setIsNarrowFilter] = useState(() => window.matchMedia(NARROW_FILTER_QUERY).matches);
   const annotationController = useRef<AbortController | null>(null);
   const refresh = () => setReload((value) => value + 1);
   useEffect(() => {
@@ -90,6 +92,12 @@ function GalleryPage() {
     return () => controller.abort();
   }, [canView, mediaPage, reload]);
   useEffect(() => () => annotationController.current?.abort(), []);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_FILTER_QUERY);
+    const syncNarrowFilter = () => setIsNarrowFilter(query.matches);
+    query.addEventListener('change', syncNarrowFilter);
+    return () => query.removeEventListener('change', syncNarrowFilter);
+  }, []);
 
   const filtered = useMemo<GalleryImage[]>(() => {
     if (album === 'empty') return [];
@@ -232,7 +240,7 @@ function GalleryPage() {
 
       <Card>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Segmented value={album} options={ALBUM_OPTIONS} onChange={(v) => setAlbum(v as AlbumKey)} />
+          <Segmented value={album} options={ALBUM_OPTIONS} size={isNarrowFilter ? 'sm' : 'md'} onChange={(v) => setAlbum(v as AlbumKey)} />
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={refresh}>
               <span className="mr-1 inline-flex align-middle">

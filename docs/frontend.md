@@ -123,6 +123,8 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - `Tag` 只使用 `variant` 表达状态，不使用 `color`；历史颜色名映射为 `green -> success`、`red/rose -> danger`、`orange -> warning`、`blue -> primary`、`gray -> default`、`purple -> info`。
 - `Button` 不使用 `color`：主色用 `variant`（`primary` / `secondary` / `outline` / `ghost` / `link`，默认 `primary`），危险/删除操作改用布尔属性 `danger`（与 `variant` 叠加，如 `variant="ghost" danger`）。
 - 指标区使用 `MetricGrid` + `MetricCard`。四列组在移动端显示两列、`lg` 起四列；三列组在移动端单列、`sm` 起三列。装饰图标在移动端隐藏，数值按 `value ?? badge` 独立显示，未读数字不会随图标消失。
+- 卡片内含 `Progress` 等自定义内容的指标也可以只用 `MetricGrid columns={4}`（Vue `:columns="4"`）排布卡片。整行筛选的 `Segmented` 在 `sm` 以下用 `size="sm"`，`sm` 起恢复默认尺寸：页面用 `window.matchMedia('(max-width: 639px)')` 初始化并在组件卸载时移除 `change` 监听。Gallery 相册切换与 Reports 时间范围按此规则在 375px 下完整显示标签。
+- `sm` 以下两列排布的指标卡，数值行字号降一档。Analytics 的 KPI 在 `Statistic` 根节点透传 `max-sm:[&>div:last-child]:text-xl`（React 用 `className`，Vue 用 `class`），640px 以下数值行为 20px，`sm` 起没有任何覆盖，恢复组件默认字号。换行行为保持组件默认，更长的数值在卡片内换行。不要只加 `whitespace-nowrap` 硬撑默认字号，也不要为此改 `MetricGrid`、`Statistic` 的默认类名。
 - 页面操作说明使用 `PageActionPanel`，提示或说明用 `MutedPanel`，图表无数据用 `ChartEmptyState`。`PageActionPanel` 默认在 `lg` 让说明与操作同排；多组动作或整行筛选使用 `stacked`，由实际操作区分组并负责窄屏换行。
 - 弹层内容长时使用 `p2-modal-scroll`，确认类操作优先用 Tigercat `Modal`、`Popconfirm`、`Message`。
 - 日期 / 时间 / 树选择层一次 Escape 后隐藏并恢复原触发输入或同一输入控件中的按钮；嵌套 Drawer 保留父层。验收同时看可见状态、aria-expanded 与 activeElement，不接受焦点落到 BODY。
@@ -246,7 +248,7 @@ Vue 的 SVG 内部基元 `ChartAxis` / `ChartGrid` / `ChartSeries` 是同步导�
 
 带认证头的 Blob 导出收到 401 时，与 JSON 请求一样发出 `tigercat:session-expired`，由 App Shell 清理会话并转登录页；不要只显示导出错误而保留失效会话。
 
-Analytics 的渠道饼图中心显示 `100%` 与「渠道占比」，不把随区间缩放的演示权重标为访问量。HeatmapChart 3.0.3 的默认 RGB 插值只接受十六进制颜色，页面需读取当前根节点 `--tiger-bg-hover` / `--tiger-primary` 的解析值，并随主题 class / style 变化刷新。
+Analytics 的 KPI 区用 `MetricGrid` 四列模式包现有的 `Card` + `Statistic` + `Progress`，375px 下两列。KPI 的 `Statistic` 在 `sm` 以下把数值行降到 `text-xl`，375px 下「近 90 天」的「1,458,000元」保持单行，规则见「视觉与布局规则」。渠道饼图中心显示 `100%` 与「渠道占比」，不把随区间缩放的演示权重标为访问量。HeatmapChart 3.0.3 的默认 RGB 插值只接受十六进制颜色，页面需读取当前根节点 `--tiger-bg-hover` / `--tiger-primary` 的解析值，并随主题 class / style 变化刷新。
 
 ### 页面中的布局与图表约定
 
