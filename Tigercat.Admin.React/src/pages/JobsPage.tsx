@@ -16,7 +16,7 @@ import { InputNumber } from '@expcat/tigercat-react/InputNumber';
 import { InputGroup, InputGroupAddon } from '@expcat/tigercat-react/InputGroup';
 import { NumberKeyboard } from '@expcat/tigercat-react/NumberKeyboard';
 import { Gantt } from '../utils/lazyTigercat';
-import { parseOptionalInt, validateCronExpression, type CronPreset } from '@expcat/tigercat-core';
+import { validateCronExpression, type CronPreset } from '@expcat/tigercat-core';
 import { PageHeader } from '../components/PageHeader';
 import { MetricCard, MetricGrid, MutedPanel } from '../components/PageFragments';
 import { usePermission } from '../utils/permission';
@@ -172,15 +172,11 @@ function JobsPage() {
 
   const submitJob = async () => {
     if (writePending.current) return;
-    // rc.2 的非整数子字段草稿不会触发 onValidate，提交前仍需检查可见草稿。
-    const invalidCronDraft = Array.from(formRef.current?.querySelectorAll<HTMLInputElement>('[data-job-field="cron"] input[inputmode="numeric"]') ?? [])
-      .find((input) => parseOptionalInt(input.value) === null);
-    const error = validateJobForm(form, cronValid && !invalidCronDraft);
+    const error = validateJobForm(form, cronValid);
     if (error) {
       setFormError(error.message);
-      const field = error.field === 'cron' && invalidCronDraft ? invalidCronDraft
-        : formRef.current?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] input`)
-          ?? formRef.current?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] button`);
+      const field = formRef.current?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] input:not([type="hidden"])`)
+        ?? formRef.current?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] button`);
       field?.focus();
       return;
     }
@@ -399,7 +395,7 @@ function JobsPage() {
             <Text weight="medium" className="mb-1 block">
               调度表达式
             </Text>
-            <CronEditor key={formVersion} id="job-cron" ariaLabel="调度表达式" value={form.cron} onChange={(value) => setForm((s) => ({ ...s, cron: value ?? '' }))} onValidate={(validation) => setCronValid(validation.valid)} presets={CRON_PRESETS} disabled={submitting} />
+            <CronEditor key={formVersion} id="job-cron" ariaLabel="调度表达式" defaultValue={form.cron} onChange={(value) => setForm((s) => ({ ...s, cron: value ?? '' }))} onValidate={(validation) => setCronValid(validation.valid)} presets={CRON_PRESETS} disabled={submitting} />
           </div>
           <div data-job-field="concurrency">
             <Text weight="medium" className="mb-1 block">

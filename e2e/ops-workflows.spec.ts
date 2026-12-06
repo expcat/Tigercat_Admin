@@ -140,17 +140,27 @@ test.describe('运维工作流后端化页面', () => {
 
   test('Jobs 配置新建、编辑和启停可刷新恢复', async ({ page }) => {
     const name = `UP09-${uniqueSuffix()}`;
+    let posts = 0;
+    await page.route(/\/api\/jobs(?:\/[^/?]+)?(?:\?.*)?$/, async route => {
+      if (route.request().method() === 'POST') posts += 1;
+      await route.continue();
+    });
     await page.goto('/jobs');
     await expect(page.getByText('任务配置展示', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '新建任务', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: '新建任务' });
+    const create = drawer.getByRole('button', { name: '创建任务', exact: true });
+    const expression = drawer.getByRole('textbox', { name: 'Cron 表达式', exact: true });
     await drawer.getByRole('textbox', { name: '任务名称', exact: true }).fill(name);
-    // 语法合法但没有下次时间，仍可作为展示配置保存。
-    await drawer.getByRole('textbox', { name: 'Cron 表达式', exact: true }).fill('0 0 31 2 *');
-    await drawer.getByRole('button', { name: '创建任务', exact: true }).click();
+    await expression.fill('0 0 31 2 *');
+    await create.click();
+    await expect(drawer.getByText('日期在所选月份中不存在', { exact: true })).toBeVisible();
+    expect(posts).toBe(0);
+    await expression.fill('0 2 * * *');
+    await create.click();
     await expect(drawer).toBeHidden();
     const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: `查看任务：${name}`, exact: true }) });
-    await expect(row.getByText('0 0 31 2 *', { exact: true })).toBeVisible();
+    await expect(row.getByText('0 2 * * *', { exact: true })).toBeVisible();
     await row.getByRole('button', { name: '编辑', exact: true }).click();
     const edit = page.getByRole('dialog', { name: '编辑任务' });
     await edit.getByRole('textbox', { name: '超时时间', exact: true }).fill('展示值');
@@ -199,10 +209,14 @@ test.describe('运维工作流后端化页面', () => {
     expect(posts).toBe(0);
     await drawer.getByRole('textbox', { name: 'Cron 表达式', exact: true }).fill('0 2 * * *');
     const minute = drawer.getByRole('textbox', { name: '分钟值', exact: true });
+    const minuteError = drawer.getByText('分钟必须使用整数', { exact: true });
     await minute.fill('bad');
     await create.click();
-    await expect(minute).toBeFocused();
+    await expect(minuteError).toBeVisible();
+    await expect(drawer.getByRole('textbox', { name: 'Cron 表达式', exact: true })).toBeFocused();
     expect(posts).toBe(0);
+    await minute.fill('0');
+    await expect(minuteError).toHaveCount(0);
     await drawer.getByRole('button', { name: '取消', exact: true }).click();
     await page.getByRole('button', { name: '新建任务', exact: true }).click();
     await expect(minute).toHaveValue('0');

@@ -17,7 +17,7 @@ import { InputNumber } from '@expcat/tigercat-vue/InputNumber'
 import { InputGroup, InputGroupAddon } from '@expcat/tigercat-vue/InputGroup'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { Gantt } from '../utils/lazyTigercat'
-import { parseOptionalInt, validateCronExpression, type GanttTask, type CronPreset } from '@expcat/tigercat-core'
+import { validateCronExpression, type GanttTask, type CronPreset } from '@expcat/tigercat-core'
 import PageHeader from '../components/PageHeader.vue'
 import MetricGrid from '../components/MetricGrid.vue'
 import MetricCard from '../components/MetricCard.vue'
@@ -167,15 +167,11 @@ function openEdit(job: Job) {
 
 async function submitJob() {
   if (writePending) return
-  // rc.2 的非整数子字段草稿不会触发 validate，提交前仍需检查可见草稿。
-  const invalidCronDraft = Array.from(formRef.value?.querySelectorAll<HTMLInputElement>('[data-job-field="cron"] input[inputmode="numeric"]') ?? [])
-    .find(input => parseOptionalInt(input.value) === null)
-  const error = validateJobForm(form.value, cronValid.value && !invalidCronDraft)
+  const error = validateJobForm(form.value, cronValid.value)
   if (error) {
     formError.value = error.message
-    const field = error.field === 'cron' && invalidCronDraft ? invalidCronDraft
-      : formRef.value?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] input`)
-        ?? formRef.value?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] button`)
+    const field = formRef.value?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] input:not([type="hidden"])`)
+      ?? formRef.value?.querySelector<HTMLElement>(`[data-job-field="${error.field}"] button`)
     field?.focus()
     return
   }
@@ -388,7 +384,7 @@ onBeforeUnmount(() => listController?.abort())
         </div>
         <div data-job-field="cron">
           <Text weight="medium" class="mb-1 block">调度表达式</Text>
-          <CronEditor :key="formVersion" id="job-cron" aria-label="调度表达式" v-model="form.cron" :presets="CRON_PRESETS" :disabled="submitting" @validate="(validation) => (cronValid = validation.valid)" />
+          <CronEditor :key="formVersion" id="job-cron" aria-label="调度表达式" :default-value="form.cron" :presets="CRON_PRESETS" :disabled="submitting" @update:model-value="(value) => (form.cron = value ?? '')" @validate="(validation) => (cronValid = validation.valid)" />
         </div>
         <div data-job-field="concurrency">
           <Text weight="medium" class="mb-1 block">并发数</Text>
