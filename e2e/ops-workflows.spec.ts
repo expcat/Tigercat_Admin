@@ -14,6 +14,88 @@ type UploadedMedia = {
   url: string;
 };
 
+type TestNotification = {
+  id: string;
+  title: string;
+  description: string;
+  read: boolean;
+};
+
+async function createTestNotification(page: Page, label: string): Promise<TestNotification> {
+  return page.evaluate(
+    async ({ key, label }) => {
+      const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
+        | { token?: string }
+        | null;
+      if (!session?.token) throw new Error('Missing admin session');
+
+      const response = await fetch('/api/notifications', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          groupKey: 'ops',
+          title: `铃铛通知 ${label}`,
+          description: `铃铛通知正文 ${label}`,
+          toastType: 'info',
+          linkUrl: null,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.message || `Create notification failed: ${response.status}`);
+      }
+      return payload.data;
+    },
+    { key: SESSION_KEY, label },
+  );
+}
+
+async function setTestNotificationRead(page: Page, id: string, read: boolean): Promise<void> {
+  await page.evaluate(
+    async ({ key, id, read }) => {
+      const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
+        | { token?: string }
+        | null;
+      if (!session?.token) throw new Error('Missing admin session');
+
+      const response = await fetch(`/api/notifications/${id}/read`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ read }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.message || `Update notification failed: ${response.status}`);
+      }
+    },
+    { key: SESSION_KEY, id, read },
+  );
+}
+
+async function listTestNotifications(page: Page): Promise<TestNotification[]> {
+  return page.evaluate(async (key) => {
+    const session = JSON.parse(window.localStorage.getItem(key) || 'null') as
+      | { token?: string }
+      | null;
+    if (!session?.token) throw new Error('Missing admin session');
+
+    const response = await fetch('/api/notifications?page=1&pageSize=100', {
+      headers: { Authorization: `Bearer ${session.token}` },
+    });
+    const payload = await response.json();
+    if (!response.ok || payload?.success === false) {
+      throw new Error(payload?.message || `List notifications failed: ${response.status}`);
+    }
+    return payload.data.items;
+  }, SESSION_KEY);
+}
+
 async function createTestTask(page: Page, label: string) {
   return page.evaluate(
     async ({ key, label }) => {
@@ -387,6 +469,101 @@ test.describe('运维工作流后端化页面', () => {
 
     expect(requestCount).toBe(2);
     await expect(page.getByText(staleTitle, { exact: true })).toHaveCount(0);
+  });
+
+  test('铃铛未读与已读 toast 支持查看和整条点击', async ({ page }) => {
+    const item = await createTestNotification(page, `toast-${uniqueSuffix()}`);
+    let notificationLoads = 0;
+    await page.route(/\/api\/notifications\?page=1&pageSize=100$/, async route => {
+      notificationLoads += 1;
+      await route.continue();
+    });
+    await page.goto('/dashboard');
+
+    const bell = page.locator('[data-tour="notification-bell"]');
+    const panel = page.locator('[data-tiger-notification-bell-panel]');
+    await expect.poll(() => notificationLoads).toBeGreaterThan(0);
+    const loadsBeforeOpen = notificationLoads;
+    await bell.click();
+    await expect.poll(() => notificationLoads).toBeGreaterThan(loadsBeforeOpen);
+    await expect(panel.getByText(item.title, { exact: true })).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(bell).toBeFocused();
+
+    await bell.click();
+    await panel.getByText(item.title, { exact: true }).click();
+    const unreadToast = page.locator('[data-tiger-notification]').filter({
+      has: page.getByText(item.title, { exact: true }),
+    });
+    await expect(unreadToast).toBeVisible();
+    await expect(unreadToast.getByRole('button', { name: '查看', exact: true })).toHaveCount(1);
+    await unreadToast.getByRole('button', { name: '查看', exact: true }).click();
+    await expect(page).toHaveURL(/\/notifications$/);
+    await expect(unreadToast).toHaveCount(0);
+
+    await setTestNotificationRead(page, item.id, true);
+    await page.goto('/dashboard');
+    await bell.click();
+    await expect(panel.getByText(item.title, { exact: true })).toBeVisible();
+    await panel.getByText(item.title, { exact: true }).click();
+    const readToast = page.locator('[data-tiger-notification]').filter({
+      has: page.getByText(item.title, { exact: true }),
+    });
+    await expect(readToast).toBeVisible();
+    await readToast.getByText(item.description, { exact: true }).click();
+    await expect(page).toHaveURL(/\/notifications$/);
+    await expect(readToast).toHaveCount(0);
+
+    await page.goto('/dashboard');
+    await bell.click();
+    await panel.getByRole('button', { name: '查看全部通知', exact: true }).click();
+    await expect(page).toHaveURL(/\/notifications$/);
+  });
+
+  test('铃铛单项与批量已读均持久化并在无未读时禁用', async ({ page }) => {
+    const originalItems = await listTestNotifications(page);
+    const item = await createTestNotification(page, `read-${uniqueSuffix()}`);
+
+    try {
+      await page.goto('/dashboard');
+      const bell = page.locator('[data-tour="notification-bell"]');
+      const panel = page.locator('[data-tiger-notification-bell-panel]');
+      await bell.click();
+      const itemRow = panel
+        .getByRole('button', { name: new RegExp(item.title) })
+        .locator('..');
+      await itemRow.getByRole('button', { name: '标记已读', exact: true }).click();
+      await expect(itemRow.getByRole('button', { name: '标记未读', exact: true })).toBeVisible();
+      await expect.poll(async () => {
+        const currentItems = await listTestNotifications(page);
+        return currentItems.find(candidate => candidate.id === item.id)?.read;
+      }).toBe(true);
+
+      const markAllRead = panel.getByRole('button', { name: '全部已读', exact: true });
+      await expect(markAllRead).toBeEnabled();
+      await markAllRead.click();
+      await expect(markAllRead).toBeDisabled();
+      await expect(bell.getByText(/^\d+$/)).toHaveCount(0);
+      await expect.poll(async () => {
+        const currentItems = await listTestNotifications(page);
+        return currentItems.every(candidate => candidate.read);
+      }).toBe(true);
+
+      await page.reload();
+      await bell.click();
+      await expect(markAllRead).toBeDisabled();
+      await expect(panel.getByRole('button', { name: '标记未读', exact: true }).first()).toBeVisible();
+    } finally {
+      const currentItems = await listTestNotifications(page);
+      for (const original of originalItems) {
+        const current = currentItems.find(candidate => candidate.id === original.id);
+        if (current && current.read !== original.read) {
+          await setTestNotificationRead(page, original.id, original.read);
+        }
+      }
+    }
   });
 
   test('通知点击可跳转到关联运维页面', async ({ page }) => {

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { NotificationConfig, NotificationItem } from '@expcat/tigercat-core';
 import { notification } from '@expcat/tigercat-react/notification';
 import { Badge } from '@expcat/tigercat-react/Badge';
-import { Button } from '@expcat/tigercat-react/Button';
-import { Text } from '@expcat/tigercat-react/Text';
-import { Popover } from '@expcat/tigercat-react/Popover';
+import { NotificationBell as TigerNotificationBell } from '@expcat/tigercat-react/NotificationBell';
 import { BellIcon } from './Icons';
 import { apiRequest, getAuthHeaders } from '../utils';
 import {
@@ -12,20 +11,12 @@ import {
   fetchNotifications,
   notifyNotificationsChanged,
   NOTIFICATIONS_CHANGED_EVENT,
+  setNotificationReadState,
 } from '../utils/notifications';
 import type { AdminNotificationItem } from '../utils/types';
 import { usePermission } from '../utils/permission';
 
 const DEMO_MODE = import.meta.env.VITE_TIGERCAT_DEMO === 'true';
-
-const formatTime = (value: string) =>
-  new Date(value).toLocaleString('zh-CN', {
-    hour12: false,
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -36,13 +27,14 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [errorMessage, setErrorMessage] = useState('');
-  const [savingRead, setSavingRead] = useState(false);
   const loadController = useRef<AbortController | null>(null);
-  const savingReadRef = useRef(false);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const readLocked = useRef(false);
 
   const unreadCount = useMemo(() => countUnreadNotifications(items), [items]);
-  const recentItems = useMemo(() => items.slice(0, 5), [items]);
+  const recentItems = useMemo<NotificationItem[]>(
+    () => items.slice(0, 5).map((item) => ({ ...item })),
+    [items],
+  );
 
   const loadNotifications = useCallback(async () => {
     loadController.current?.abort();
@@ -87,33 +79,31 @@ export function NotificationBell() {
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) {
-      void loadNotifications();
-      requestAnimationFrame(() => {
-        panelRef.current
-          ?.querySelector<HTMLButtonElement>('button:not([disabled])')
-          ?.focus();
-      });
-    }
+    if (next) void loadNotifications();
   };
 
-  const handleItemClick = (item: AdminNotificationItem) => {
-    setOpen(false);
+  const handleItemClick = (item: NotificationItem) => {
+    const currentItem = items.find((candidate) => candidate.id === String(item.id));
+    if (!currentItem) return;
     const goNotifications = () => navigate('/notifications');
-    const config = {
-      title: item.title,
-      description: item.description,
+    const config: NotificationConfig = {
+      title: currentItem.title,
+      description: currentItem.description,
       actions: [
         {
           key: 'view',
           label: '查看',
-          type: 'primary' as const,
+          type: 'primary',
           closeOnClick: true,
           onClick: goNotifications,
         },
       ],
+      onCardClick: ({ close }) => {
+        goNotifications();
+        close();
+      },
     };
-    switch (item.toastType) {
+    switch (currentItem.toastType) {
       case 'success':
         notification.success(config);
         break;
@@ -129,6 +119,35 @@ export function NotificationBell() {
     }
   };
 
+  const handleItemReadChange = async (item: NotificationItem, read: boolean) => {
+    if (!canEdit) {
+      notification.warning({
+        title: '权限不足',
+        description: '当前账号没有修改通知已读状态的权限。',
+      });
+      return;
+    }
+    const currentItem = items.find((candidate) => candidate.id === String(item.id));
+    if (!currentItem || readLocked.current) return;
+    readLocked.current = true;
+    try {
+      await apiRequest<AdminNotificationItem>(`/api/notifications/${currentItem.id}/read`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        json: { read },
+      });
+      setItems((prev) => setNotificationReadState(prev, currentItem.id, read));
+      notifyNotificationsChanged();
+    } catch (error) {
+      notification.error({
+        title: '通知状态保存失败',
+        description: error instanceof Error ? error.message : '请稍后重试。',
+      });
+    } finally {
+      readLocked.current = false;
+    }
+  };
+
   const handleMarkAllRead = async () => {
     if (!canEdit) {
       notification.warning({
@@ -137,11 +156,8 @@ export function NotificationBell() {
       });
       return;
     }
-    if (!unreadCount || savingReadRef.current) {
-      return;
-    }
-    savingReadRef.current = true;
-    setSavingRead(true);
+    if (!unreadCount || readLocked.current) return;
+    readLocked.current = true;
     try {
       const result = await apiRequest<{ message: string }>('/api/notifications/mark-read', {
         method: 'POST',
@@ -159,120 +175,62 @@ export function NotificationBell() {
         description: error instanceof Error ? error.message : '请稍后重试。',
       });
     } finally {
-      savingReadRef.current = false;
-      setSavingRead(false);
+      readLocked.current = false;
     }
   };
 
   const handleViewAll = () => {
-    setOpen(false);
     navigate('/notifications');
   };
 
-  const panel = (
-    <div ref={panelRef} className="flex max-h-[26rem] flex-col">
-      <div className="flex items-center justify-between border-b border-(--tiger-border,#e5e7eb) px-4 py-3">
-        <div>
-          <Text weight="bold">通知</Text>
-          {DEMO_MODE && (
-            <Text size="xs" color="secondary" className="mt-1 block">
-              演示模式每 15 秒刷新通知
-            </Text>
-          )}
+  const footerContent = errorMessage || DEMO_MODE ? (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {errorMessage && (
+        <div role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {errorMessage}
         </div>
-        <Button
-          variant="link"
-          className="!px-0"
-          disabled={!unreadCount}
-          loading={savingRead}
-          onClick={handleMarkAllRead}
-        >
-          全部已读
-        </Button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto">
-        {errorMessage && (
-          <div role="alert" className="border-b border-(--tiger-border,#e5e7eb) px-4 py-3">
-            <Text size="sm" color="danger">{errorMessage}</Text>
-          </div>
-        )}
-        {loading && recentItems.length === 0 ? (
-          <div className="px-4 py-6 text-center">
-            <Text color="secondary">正在加载通知...</Text>
-          </div>
-        ) : recentItems.length === 0 && !errorMessage ? (
-          <div className="px-4 py-6 text-center">
-            <Text color="secondary">暂无通知</Text>
-          </div>
-        ) : recentItems.length > 0 ? (
-          <ul className="divide-y divide-(--tiger-border,#e5e7eb)">
-            {recentItems.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9)"
-                  onClick={() => handleItemClick(item)}
-                >
-                  <span className="flex items-center gap-2">
-                    {!item.read && <span className="sr-only">未读通知：</span>}
-                    {!item.read && (
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full bg-(--tiger-primary,#3b82f6)"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <Text size="sm" weight="medium" className="min-w-0 truncate">
-                      {item.title}
-                    </Text>
-                  </span>
-                  <Text size="sm" color="secondary" className="line-clamp-2">
-                    {item.description}
-                  </Text>
-                  <Text size="xs" color="secondary">
-                    {formatTime(item.time)}
-                  </Text>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-
-      <div className="border-t border-(--tiger-border,#e5e7eb) px-4 py-2">
-        <Button variant="ghost" className="w-full" onClick={handleViewAll}>
-          查看全部通知
-        </Button>
-      </div>
+      )}
+      {DEMO_MODE && (
+        <div className="text-xs text-(--tiger-text-secondary,#64748b)">
+          演示模式每 15 秒刷新通知
+        </div>
+      )}
     </div>
-  );
+  ) : null;
 
   return (
-    <Popover
+    <TigerNotificationBell
+      items={recentItems}
       open={open}
+      loading={loading}
+      loadingText="正在加载通知..."
+      emptyText="暂无通知"
+      markAllReadText="全部已读"
+      viewAllText="查看全部通知"
       onOpenChange={handleOpenChange}
-      trigger="click"
-      placement="bottom-end"
-      ariaLabel="通知"
-      width={360}
-      content={panel}
-    >
-      <button
-        type="button"
-        data-tour="notification-bell"
-        aria-label="通知"
-        className={`flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9) ${open ? 'bg-(--tiger-bg-hover,#f1f5f9)' : ''}`}
-      >
-        <Badge
-          content={unreadCount}
-          max={99}
-          showZero={false}
-          standalone={false}
-          variant="danger"
+      onItemClick={handleItemClick}
+      onItemReadChange={handleItemReadChange}
+      onMarkAllRead={handleMarkAllRead}
+      onViewAll={handleViewAll}
+      footer={footerContent}
+      trigger={({ open: triggerOpen }) => (
+        <button
+          type="button"
+          data-tour="notification-bell"
+          aria-label="通知"
+          className={`flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9) ${triggerOpen ? 'bg-(--tiger-bg-hover,#f1f5f9)' : ''}`}
         >
-          <BellIcon size={20} />
-        </Badge>
-      </button>
-    </Popover>
+          <Badge
+            content={unreadCount}
+            max={99}
+            showZero={false}
+            standalone={false}
+            variant="danger"
+          >
+            <BellIcon size={20} />
+          </Badge>
+        </button>
+      )}
+    />
   );
 }

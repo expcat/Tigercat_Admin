@@ -139,12 +139,13 @@ test.describe('全局 Shell 挂件', () => {
     await login(page);
 
     await page.locator('[data-tour="notification-bell"]').click();
-    const viewAll = page.getByRole('button', { name: '查看全部通知' });
+    const panel = page.locator('[data-tiger-notification-bell-panel]');
+    const viewAll = panel.getByRole('button', { name: '查看全部通知' });
     await expect(viewAll).toBeVisible();
 
-    const recentItems = viewAll.locator('..').locator('..').locator('ul > li > button');
-    await expect(recentItems.first()).toBeVisible();
-    await recentItems.first().click();
+    const recentItem = panel.getByRole('button', { name: /导出任务已完成/ });
+    await expect(recentItem).toBeVisible();
+    await recentItem.click();
     const viewAction = page.getByRole('button', { name: '查看', exact: true });
     await expect(viewAction).toHaveCount(1);
     await viewAction.click();
