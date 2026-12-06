@@ -194,11 +194,18 @@ test.describe('阶段 1 — 个人中心与数据分析', () => {
     // Skeleton 结束后，图表与明细渲染成功（任一卡片崩溃都会导致整页空白）。
     await expect(page.getByText('直接访问').first()).toBeVisible();
     await expect(page.getByText('渠道明细', { exact: true })).toBeVisible();
-    await expect(page.getByRole('group', { name: '月度转化趋势', exact: true }).locator('polyline')).toBeVisible();
 
-    // Segmented 切换时间范围后仍停留在分析页且内容可见。
+    // 展示型图表按主题分页签收纳，只挂载当前页签：默认「流量」组没有自定义图表，切到「其他」后出现，饼图随之卸载。
+    const monthlyConversion = page.getByRole('group', { name: '月度转化趋势', exact: true });
+    await expect(monthlyConversion).toHaveCount(0);
+    await page.getByRole('tablist', { name: '图表分组' }).getByRole('tab', { name: '其他', exact: true }).click();
+    await expect(monthlyConversion.locator('polyline')).toBeVisible();
+    await expect(page.getByText('推荐', { exact: true })).toHaveCount(0);
+
+    // Segmented 切换时间范围后仍停留在分析页，保留当前分组且内容可见。
     await page.getByText('近 7 天').click();
     await expect(page).toHaveURL(/#\/analytics$/);
+    await expect(monthlyConversion.locator('polyline')).toBeVisible();
     await expect(page.getByText('直接访问').first()).toBeVisible();
 
     expect(consoleErrors.filter((item) => item.includes('/api/'))).toEqual([]);

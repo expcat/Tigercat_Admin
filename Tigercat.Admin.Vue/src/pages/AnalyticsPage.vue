@@ -12,6 +12,8 @@ import { Pagination } from '@expcat/tigercat-vue/Pagination'
 import { Table } from '@expcat/tigercat-vue/Table'
 import { Skeleton } from '@expcat/tigercat-vue/Skeleton'
 import { DatePicker } from '@expcat/tigercat-vue/DatePicker'
+import { Tabs } from '@expcat/tigercat-vue/Tabs'
+import { TabPane } from '@expcat/tigercat-vue/TabPane'
 import {
   AreaChart,
   PieChart,
@@ -235,6 +237,7 @@ const orgData: OrgChartNode = {
 const CANVAS_W = 560
 const CANVAS_H = 240
 const CANVAS_PAD = 32
+const CHART_GRID_CLASS = 'grid grid-cols-1 gap-6 lg:grid-cols-2'
 const canvasWidth = ref(CANVAS_W)
 const innerW = computed(() => Math.max(0, canvasWidth.value - CANVAS_PAD * 2))
 const innerH = CANVAS_H - CANVAS_PAD * 2
@@ -349,116 +352,136 @@ function handlePageChange(value: number) {
       </Card>
     </MetricGrid>
 
-    <!-- 图表网格 -->
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <Card>
-        <template #header><Text weight="bold">访问趋势</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <AreaChart v-else :data="areaData" :height="240" responsive />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">流量构成</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <PieChart
-          v-else
-          :data="donutData"
-          :height="240"
-          responsive
-          :inner-radius-ratio="0.6"
-          center-value="100%"
-          center-label="渠道占比"
-          :show-legend="true"
-        />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">转化漏斗</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <FunnelChart v-else :data="funnelData" :height="240" responsive />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">目标达成率</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <GaugeChart v-else :value="gaugeValue" :min="0" :max="100" :height="240" />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">能力雷达</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <RadarChart v-else :data="radarData" :height="240" />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">访问分布</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <ScatterChart v-else :data="scatterData" :height="240" />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">活跃热力</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <HeatmapChart
-          v-else
-          :data="heatmapData"
-          :x-labels="heatmapX"
-          :y-labels="heatmapY"
-          :height="240"
-          :min-color="heatmapColors.minColor"
-          :max-color="heatmapColors.maxColor"
-        />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">区域份额</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <TreeMapChart v-else :data="treeMapData" :height="240" />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">渠道层级构成</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <SunburstChart v-else :data="sunburstData" :height="240" />
-      </Card>
-
-      <Card>
-        <template #header><Text weight="bold">组织 / 渠道分布</Text></template>
-        <Skeleton v-if="loading" :rows="4" />
-        <div v-else class="overflow-auto max-h-[360px]">
-          <OrgChart :data="orgData" :width="640" :height="320" />
-        </div>
-      </Card>
-    </div>
-
-    <!-- 自定义图表（图表基元组合） -->
+    <!-- 核心趋势：KPI 之后直接展示 -->
     <Card>
-        <template #header><Text weight="bold">自定义图表（图表基元组合）</Text></template>
+      <template #header><Text weight="bold">访问趋势</Text></template>
       <Skeleton v-if="loading" :rows="4" />
-      <template v-else>
-        <div class="h-60">
-          <ChartCanvas
-            :width="CANVAS_W"
-            :height="CANVAS_H"
-            :padding="CANVAS_PAD"
-            title="月度转化趋势"
-            @resolved-size-change="canvasWidth = $event.width"
-          >
-            <ChartGrid :x-scale="xScale" :y-scale="yScale" />
-            <ChartAxis orientation="bottom" :scale="xScale" :y="innerH" />
-            <ChartAxis orientation="left" :scale="yScale" />
-            <ChartSeries :data="seriesPoints" name="月度转化" type="line" color="var(--tiger-primary)">
-              <polyline :points="seriesPoints.map(({ x, y }) => `${x},${y}`).join(' ')" :stroke-width="2" />
-              <circle v-for="point in seriesPoints" :key="point.label" :cx="point.x" :cy="point.y" :r="3" fill="var(--tiger-primary)">
-                <title>{{ point.label }}：{{ point.value }}</title>
-              </circle>
-            </ChartSeries>
-            <ChartTooltip content="月度转化趋势" :open="false" />
-          </ChartCanvas>
-        </div>
-        <ChartLegend :items="legendItems" class="mt-2" />
-      </template>
+      <AreaChart v-else :data="areaData" :height="240" responsive />
     </Card>
+
+    <!-- 展示型图表按主题分组收纳，只挂载当前页签内的图表 -->
+    <Tabs default-active-key="traffic" destroy-inactive-tab-pane aria-label="图表分组">
+      <TabPane tab-key="traffic" label="流量">
+        <div :class="CHART_GRID_CLASS">
+          <Card>
+            <template #header><Text weight="bold">流量构成</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <PieChart
+              v-else
+              :data="donutData"
+              :height="240"
+              responsive
+              :inner-radius-ratio="0.6"
+              center-value="100%"
+              center-label="渠道占比"
+              :show-legend="true"
+            />
+          </Card>
+
+          <Card>
+            <template #header><Text weight="bold">渠道层级构成</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <SunburstChart v-else :data="sunburstData" :height="240" />
+          </Card>
+        </div>
+      </TabPane>
+
+      <TabPane tab-key="conversion" label="转化">
+        <div :class="CHART_GRID_CLASS">
+          <Card>
+            <template #header><Text weight="bold">转化漏斗</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <FunnelChart v-else :data="funnelData" :height="240" responsive />
+          </Card>
+
+          <Card>
+            <template #header><Text weight="bold">目标达成率</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <GaugeChart v-else :value="gaugeValue" :min="0" :max="100" :height="240" />
+          </Card>
+        </div>
+      </TabPane>
+
+      <TabPane tab-key="distribution" label="分布">
+        <div :class="CHART_GRID_CLASS">
+          <Card>
+            <template #header><Text weight="bold">访问分布</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <ScatterChart v-else :data="scatterData" :height="240" />
+          </Card>
+
+          <Card>
+            <template #header><Text weight="bold">活跃热力</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <HeatmapChart
+              v-else
+              :data="heatmapData"
+              :x-labels="heatmapX"
+              :y-labels="heatmapY"
+              :height="240"
+              :min-color="heatmapColors.minColor"
+              :max-color="heatmapColors.maxColor"
+            />
+          </Card>
+
+          <Card class="lg:col-span-2">
+            <template #header><Text weight="bold">区域份额</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <TreeMapChart v-else :data="treeMapData" :height="240" />
+          </Card>
+        </div>
+      </TabPane>
+
+      <TabPane tab-key="others" label="其他">
+        <div :class="CHART_GRID_CLASS">
+          <Card>
+            <template #header><Text weight="bold">能力雷达</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <RadarChart v-else :data="radarData" :height="240" />
+          </Card>
+
+          <Card>
+            <template #header><Text weight="bold">自定义图表（图表基元组合）</Text></template>
+            <Skeleton v-if="loading" :rows="4" />
+            <template v-else>
+              <div class="h-60">
+                <ChartCanvas
+                  :width="CANVAS_W"
+                  :height="CANVAS_H"
+                  :padding="CANVAS_PAD"
+                  title="月度转化趋势"
+                  @resolved-size-change="canvasWidth = $event.width"
+                >
+                  <ChartGrid :x-scale="xScale" :y-scale="yScale" />
+                  <ChartAxis orientation="bottom" :scale="xScale" :y="innerH" />
+                  <ChartAxis orientation="left" :scale="yScale" />
+                  <ChartSeries :data="seriesPoints" name="月度转化" type="line" color="var(--tiger-primary)">
+                    <polyline :points="seriesPoints.map(({ x, y }) => `${x},${y}`).join(' ')" :stroke-width="2" />
+                    <circle v-for="point in seriesPoints" :key="point.label" :cx="point.x" :cy="point.y" :r="3" fill="var(--tiger-primary)">
+                      <title>{{ point.label }}：{{ point.value }}</title>
+                    </circle>
+                  </ChartSeries>
+                  <ChartTooltip content="月度转化趋势" :open="false" />
+                </ChartCanvas>
+              </div>
+              <ChartLegend :items="legendItems" class="mt-2" />
+            </template>
+          </Card>
+
+          <Card class="lg:col-span-2">
+            <template #header><Text weight="bold">组织 / 渠道分布</Text></template>
+            <!-- OrgChart 固有宽度为 784（4 × 160 + 3 × 32 + 2 × 24），容器窄于它时在容器内横滚并显示提示 -->
+            <Skeleton v-if="loading" :rows="4" />
+            <div v-else class="@container">
+              <Text class="mb-2 hidden @max-[784px]:block" size="sm" color="secondary">左右滑动查看完整组织图</Text>
+              <div class="overflow-x-auto">
+                <OrgChart :data="orgData" :width="640" :height="320" />
+              </div>
+            </div>
+          </Card>
+        </div>
+      </TabPane>
+    </Tabs>
 
     <!-- 明细表 -->
     <Card>

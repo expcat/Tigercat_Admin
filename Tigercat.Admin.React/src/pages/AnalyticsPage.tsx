@@ -11,6 +11,8 @@ import { Pagination } from '@expcat/tigercat-react/Pagination';
 import { Table } from '@expcat/tigercat-react/Table';
 import { Skeleton } from '@expcat/tigercat-react/Skeleton';
 import { DatePicker } from '@expcat/tigercat-react/DatePicker';
+import { Tabs } from '@expcat/tigercat-react/Tabs';
+import { TabPane } from '@expcat/tigercat-react/TabPane';
 import {
   AreaChart,
   PieChart,
@@ -132,6 +134,7 @@ const innerH = CANVAS_H - CANVAS_PAD * 2;
 const customLabels = ['1月', '2月', '3月', '4月', '5月', '6月'];
 
 const PAGE_SIZE = 5;
+const CHART_GRID_CLASS = 'grid grid-cols-1 gap-6 lg:grid-cols-2';
 
 function readHeatmapColors() {
   const styles = window.getComputedStyle(document.documentElement);
@@ -376,101 +379,123 @@ function AnalyticsPage() {
         ))}
       </MetricGrid>
 
-      {/* 图表网格 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card header={<Text weight="bold">访问趋势</Text>}>
-          {loading ? <Skeleton rows={4} /> : <AreaChart data={areaData} height={240} responsive />}
-        </Card>
-
-        <Card header={<Text weight="bold">流量构成</Text>}>
-          {loading ? (
-            <Skeleton rows={4} />
-          ) : (
-            <PieChart data={donutData} height={240} responsive innerRadiusRatio={0.6} centerValue="100%" centerLabel="渠道占比" showLegend />
-          )}
-        </Card>
-
-        <Card header={<Text weight="bold">转化漏斗</Text>}>
-          {loading ? <Skeleton rows={4} /> : <FunnelChart data={funnelData} height={240} responsive />}
-        </Card>
-
-        <Card header={<Text weight="bold">目标达成率</Text>}>
-          {loading ? <Skeleton rows={4} /> : <GaugeChart value={gaugeValue} min={0} max={100} height={240} />}
-        </Card>
-
-        <Card header={<Text weight="bold">能力雷达</Text>}>
-          {loading ? <Skeleton rows={4} /> : <RadarChart data={radarData} height={240} />}
-        </Card>
-
-        <Card header={<Text weight="bold">访问分布</Text>}>
-          {loading ? <Skeleton rows={4} /> : <ScatterChart data={scatterData} height={240} />}
-        </Card>
-
-        <Card header={<Text weight="bold">活跃热力</Text>}>
-          {loading ? (
-            <Skeleton rows={4} />
-          ) : (
-            <HeatmapChart
-              data={heatmapData}
-              xLabels={heatmapX}
-              yLabels={heatmapY}
-              height={240}
-              minColor={heatmapColors.minColor}
-              maxColor={heatmapColors.maxColor}
-            />
-          )}
-        </Card>
-
-        <Card header={<Text weight="bold">区域份额</Text>}>
-          {loading ? <Skeleton rows={4} /> : <TreeMapChart data={treeMapData} height={240} />}
-        </Card>
-
-        <Card header={<Text weight="bold">渠道层级构成</Text>}>
-          {loading ? <Skeleton rows={4} /> : <SunburstChart data={sunburstData} height={240} />}
-        </Card>
-
-        <Card header={<Text weight="bold">组织 / 渠道分布</Text>}>
-          {loading ? (
-            <Skeleton rows={4} />
-          ) : (
-            <div className="overflow-auto max-h-[360px]">
-              <OrgChart data={orgData} width={640} height={320} />
-            </div>
-          )}
-        </Card>
-      </div>
-
-      {/* 自定义图表（图表基元组合） */}
-      <Card header={<Text weight="bold">自定义图表（图表基元组合）</Text>}>
-        {loading ? (
-          <Skeleton rows={4} />
-        ) : (
-          <>
-            <div className="h-60">
-              <ChartCanvas
-                width={CANVAS_W}
-                height={CANVAS_H}
-                padding={CANVAS_PAD}
-                title="月度转化趋势"
-                onResolvedSizeChange={({ width }) => setCanvasWidth(width)}>
-                <ChartGrid xScale={xScale} yScale={yScale} />
-                <ChartAxis orientation="bottom" scale={xScale} y={innerH} />
-                <ChartAxis orientation="left" scale={yScale} />
-                <ChartSeries data={seriesPoints} name="月度转化" type="line" color="var(--tiger-primary)">
-                  <polyline points={seriesPoints.map(({ x, y }) => `${x},${y}`).join(' ')} strokeWidth={2} />
-                  {seriesPoints.map((point) => (
-                    <circle key={point.label} cx={point.x} cy={point.y} r={3} fill="var(--tiger-primary)">
-                      <title>{point.label}：{point.value}</title>
-                    </circle>
-                  ))}
-                </ChartSeries>
-                <ChartTooltip content="月度转化趋势" open={false} />
-              </ChartCanvas>
-            </div>
-            <ChartLegend items={legendItems} className="mt-2" />
-          </>
-        )}
+      {/* 核心趋势：KPI 之后直接展示 */}
+      <Card header={<Text weight="bold">访问趋势</Text>}>
+        {loading ? <Skeleton rows={4} /> : <AreaChart data={areaData} height={240} responsive />}
       </Card>
+
+      {/* 展示型图表按主题分组收纳，只挂载当前页签内的图表 */}
+      <Tabs defaultActiveKey="traffic" destroyInactiveTabPane aria-label="图表分组">
+        <TabPane tabKey="traffic" label="流量">
+          <div className={CHART_GRID_CLASS}>
+            <Card header={<Text weight="bold">流量构成</Text>}>
+              {loading ? (
+                <Skeleton rows={4} />
+              ) : (
+                <PieChart data={donutData} height={240} responsive innerRadiusRatio={0.6} centerValue="100%" centerLabel="渠道占比" showLegend />
+              )}
+            </Card>
+
+            <Card header={<Text weight="bold">渠道层级构成</Text>}>
+              {loading ? <Skeleton rows={4} /> : <SunburstChart data={sunburstData} height={240} />}
+            </Card>
+          </div>
+        </TabPane>
+
+        <TabPane tabKey="conversion" label="转化">
+          <div className={CHART_GRID_CLASS}>
+            <Card header={<Text weight="bold">转化漏斗</Text>}>
+              {loading ? <Skeleton rows={4} /> : <FunnelChart data={funnelData} height={240} responsive />}
+            </Card>
+
+            <Card header={<Text weight="bold">目标达成率</Text>}>
+              {loading ? <Skeleton rows={4} /> : <GaugeChart value={gaugeValue} min={0} max={100} height={240} />}
+            </Card>
+          </div>
+        </TabPane>
+
+        <TabPane tabKey="distribution" label="分布">
+          <div className={CHART_GRID_CLASS}>
+            <Card header={<Text weight="bold">访问分布</Text>}>
+              {loading ? <Skeleton rows={4} /> : <ScatterChart data={scatterData} height={240} />}
+            </Card>
+
+            <Card header={<Text weight="bold">活跃热力</Text>}>
+              {loading ? (
+                <Skeleton rows={4} />
+              ) : (
+                <HeatmapChart
+                  data={heatmapData}
+                  xLabels={heatmapX}
+                  yLabels={heatmapY}
+                  height={240}
+                  minColor={heatmapColors.minColor}
+                  maxColor={heatmapColors.maxColor}
+                />
+              )}
+            </Card>
+
+            <Card className="lg:col-span-2" header={<Text weight="bold">区域份额</Text>}>
+              {loading ? <Skeleton rows={4} /> : <TreeMapChart data={treeMapData} height={240} />}
+            </Card>
+          </div>
+        </TabPane>
+
+        <TabPane tabKey="others" label="其他">
+          <div className={CHART_GRID_CLASS}>
+            <Card header={<Text weight="bold">能力雷达</Text>}>
+              {loading ? <Skeleton rows={4} /> : <RadarChart data={radarData} height={240} />}
+            </Card>
+
+            <Card header={<Text weight="bold">自定义图表（图表基元组合）</Text>}>
+              {loading ? (
+                <Skeleton rows={4} />
+              ) : (
+                <>
+                  <div className="h-60">
+                    <ChartCanvas
+                      width={CANVAS_W}
+                      height={CANVAS_H}
+                      padding={CANVAS_PAD}
+                      title="月度转化趋势"
+                      onResolvedSizeChange={({ width }) => setCanvasWidth(width)}>
+                      <ChartGrid xScale={xScale} yScale={yScale} />
+                      <ChartAxis orientation="bottom" scale={xScale} y={innerH} />
+                      <ChartAxis orientation="left" scale={yScale} />
+                      <ChartSeries data={seriesPoints} name="月度转化" type="line" color="var(--tiger-primary)">
+                        <polyline points={seriesPoints.map(({ x, y }) => `${x},${y}`).join(' ')} strokeWidth={2} />
+                        {seriesPoints.map((point) => (
+                          <circle key={point.label} cx={point.x} cy={point.y} r={3} fill="var(--tiger-primary)">
+                            <title>{point.label}：{point.value}</title>
+                          </circle>
+                        ))}
+                      </ChartSeries>
+                      <ChartTooltip content="月度转化趋势" open={false} />
+                    </ChartCanvas>
+                  </div>
+                  <ChartLegend items={legendItems} className="mt-2" />
+                </>
+              )}
+            </Card>
+
+            <Card className="lg:col-span-2" header={<Text weight="bold">组织 / 渠道分布</Text>}>
+              {loading ? (
+                <Skeleton rows={4} />
+              ) : (
+                // OrgChart 固有宽度为 784（4 × 160 + 3 × 32 + 2 × 24），容器窄于它时在容器内横滚并显示提示
+                <div className="@container">
+                  <Text className="mb-2 hidden @max-[784px]:block" size="sm" color="secondary">
+                    左右滑动查看完整组织图
+                  </Text>
+                  <div className="overflow-x-auto">
+                    <OrgChart data={orgData} width={640} height={320} />
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
+        </TabPane>
+      </Tabs>
 
       {/* 明细表 */}
       <Card header={<Text weight="bold">渠道明细</Text>}>
