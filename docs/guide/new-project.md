@@ -60,11 +60,10 @@ pnpm add -D tailwindcss postcss @tailwindcss/postcss
 
 ### CSS 入口
 
-复制蓝本 [Tigercat.Admin.React/src/index.css](../../Tigercat.Admin.React/src/index.css)（Vue 端为 [src/style.css](../../Tigercat.Admin.Vue/src/style.css)）。`@import`、`@custom-variant dark`、`@plugin` 与两条 `@source` 是 Tigercat 接入的最小必需配置：
+复制蓝本 [Tigercat.Admin.React/src/index.css](../../Tigercat.Admin.React/src/index.css)（Vue 端为 [src/style.css](../../Tigercat.Admin.Vue/src/style.css)）。`@import`、`@plugin` 与两条 `@source` 是 Tigercat 接入的最小必需配置：
 
 ```css
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 @plugin "./tigercat-modern-plugin.js";
 
 @source "../node_modules/@expcat/tigercat-react/dist/**/*.{js,mjs}";
@@ -73,7 +72,7 @@ pnpm add -D tailwindcss postcss @tailwindcss/postcss
 
 `tigercat-modern-plugin.js` 与 CSS 同目录，默认导出 `createTigercatPlugin({ preset: modernTheme })`（`createTigercatPlugin` 来自 `@expcat/tigercat-core/tailwind`，`modernTheme` 来自 `@expcat/tigercat-core`）。3.0 没有 `tailwind/modern` 子路径。根 `ConfigProvider` 同时写 `theme="modern"`。
 
-- `@custom-variant dark` 让 `dark:` 工具类按根节点 `.dark` 生效，与 `index.html` 内联脚本和 `utils/theme.ts` 的 `applyTheme` 切换的类一致。Tailwind v4 不读取 `tailwind.config.js`，`darkMode: 'class'` 不起作用，省略这一行时 `dark:` 会跟随系统偏好。
+- `@plugin` 加载的 Tigercat 3.0.3 插件已声明按类生效的 dark 变体，`dark:` 工具类按根节点 `.dark` 生效，与 `index.html` 内联脚本和 `utils/theme.ts` 的 `applyTheme` 切换的类一致。Tailwind v4 不读取 `tailwind.config.js`，`darkMode: 'class'` 不起作用，无需再手写 dark 变体声明。
 - Vue 端把第一个 `@source` 的 `tigercat-react` 换成 `tigercat-vue`。
 - `.dark` 暗色 token 块和 `p2-*` 页面辅助类随文件一并复制（视觉规则见 [frontend.md「视觉与布局规则」](../frontend.md#视觉与布局规则)）。
 - 机制说明见 [frontend.md「技术基线」](../frontend.md#技术基线)。

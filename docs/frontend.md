@@ -35,13 +35,12 @@ Tailwind CSS v4 样式入口必须保留 Tigercat modern 预设插件和组件 s
 
 ```css
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 @plugin "./tigercat-modern-plugin.js";
 @source "../node_modules/@expcat/tigercat-react/dist/**/*.{js,mjs}";
 @source "../node_modules/@expcat/tigercat-core/dist/**/*.{js,mjs}";
 ```
 
-`@custom-variant dark` 让 `dark:` 工具类按根节点 `.dark` 生效，与 `index.html` 内联脚本和 `utils/theme.ts` 的 `applyTheme` 切换的类一致。Tailwind v4 不读取 `tailwind.config.js`，不声明时 `dark:` 默认编译进 `prefers-color-scheme` 媒体查询，应用显式选择 light / dark 时会与 `.dark` token 块不一致；上游缺口见 [需求 2.6](tigercat-upstream-requirements.md#theme-dark-variant)。
+`@plugin` 加载的 Tigercat 3.0.3 插件已声明按类生效的 dark 变体，`dark:` 工具类跟随根节点 `.dark`，与 `.dark` token 块、`index.html` 内联脚本和 `utils/theme.ts` 的 `applyTheme` 切换保持一致。Tailwind v4 不读取 `tailwind.config.js`，Admin 不再手写变体声明。
 
 ```js
 import { createTigercatPlugin } from '@expcat/tigercat-core/tailwind'
@@ -127,7 +126,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - 页面操作说明使用 `PageActionPanel`，提示或说明用 `MutedPanel`，图表无数据用 `ChartEmptyState`。`PageActionPanel` 默认在 `lg` 让说明与操作同排；多组动作或整行筛选使用 `stacked`，由实际操作区分组并负责窄屏换行。
 - 弹层内容长时使用 `p2-modal-scroll`，确认类操作优先用 Tigercat `Modal`、`Popconfirm`、`Message`。
 - 日期 / 时间 / 树选择层一次 Escape 后隐藏并恢复原触发输入或同一输入控件中的按钮；嵌套 Drawer 保留父层。验收同时看可见状态、aria-expanded 与 activeElement，不接受焦点落到 BODY。
-- 日历页首次打开「新建事件」时，Tigercat React 3.0.2 的 Drawer 会在对话框挂载前查找 `initialFocus`。React 仅在抽屉打开后的 `requestAnimationFrame` 中聚焦日程标题，Vue 直接使用 `initial-focus`。`e2e/overlay-focus.spec.ts` 的 `/calendar` 用例验证首次与再次打开时标题获焦、Esc 关闭和焦点恢复。见[上游需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus)。
+- 日历页「新建事件」Drawer 双端分别通过 `initialFocus` / `initial-focus` 聚焦日程标题。Tigercat React 3.0.3 在对话框 DOM 挂载后解析选择器，首次与再次打开均生效，React 不再使用 `requestAnimationFrame` 手动聚焦。`e2e/overlay-focus.spec.ts` 的 `/calendar` 用例验证首次与再次打开时标题获焦、Esc 关闭和焦点恢复。
 - Switch 必须由 FormItem 标签关联，或提供与可见标题一致的 aria-label；任务列表名称包含任务名。不要把旁边的独立 Text 当作已经关联的标签。
 - 仪表盘统计加载失败时，「重试统计」位于错误提示与公告之间。趋势卡正文先放标题和范围选择器，低于 640px 时上下排列，其余宽度同排。用户状态饼图高 192px，宽度使用组件默认值。趋势图低于 640px 使用 xTicks=3，桌面保留原密度；刻度减少只影响显示，不裁掉数据或导出内容。
 - 表格工具栏、批量操作、列开关和导出字段必须保证移动端可换行、不遮挡、不溢出。
@@ -136,7 +135,7 @@ React 通过 `ProtectedRoute` / `GuestRoute` / `PermissionRoute` 和 `react-rout
 - `ActivityFeed` 在低于 `sm` 时将时间排在标题下方；标题与标签允许换行。监控、审计和日历直接消费上游共享布局。
 - Performance 移动日志按既有 48px 虚拟行高排两行：级别和时间在上，消息在下；不靠行内容撑高虚拟列表。
 - `WorkflowDesigner` 摘要标题和类型标签允许换行，长标题不挤压标签；画布宽度不足时仍在自身容器内横向滚动。
-- 暗色模式通过根节点 `.dark` 和 Tigercat token 生效，`dark:` 工具类同样按这个类生效（见「技术基线」的 `@custom-variant dark`），不在页面内写孤立深色配色。
+- 暗色模式通过根节点 `.dark` 和 Tigercat token 生效，`dark:` 工具类同样按这个类生效（见「技术基线」的插件 dark 变体），不在页面内写孤立深色配色。
 - 多标签条固定 48px 高，在当前标签、打开列表或容器宽度变化后，将 `[data-active="true"]` 用 `scrollIntoView({ block: 'nearest', inline: 'nearest' })` 滚入可见区域；ResizeObserver 随组件卸载清理。Tabs 溢出菜单文案读取 `locale.tabs.moreTabs`，由 `appLocale` 中的官方 `zhCN` 提供「更多」；单个实例可用 `labels.moreTabs` 覆盖。
 - 个人中心头像角标明确 `standalone={false}` / `:standalone="false"`，让 Avatar 作为 Badge 子内容显示。项目卡片本身承接点击与键盘导航，页脚仅显示「查看详情 →」，避免在可操作卡片内部嵌套 Button；Upload 已有按钮触发器时，其子内容也只放文本/图标。
 

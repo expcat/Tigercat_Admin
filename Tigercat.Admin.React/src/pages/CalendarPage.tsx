@@ -122,12 +122,6 @@ function CalendarPage() {
   }, []);
 
   useEffect(() => {
-    if (!drawerOpen) return;
-    const frame = window.requestAnimationFrame(() => document.getElementById('calendar-title')?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [drawerOpen]);
-
-  useEffect(() => {
     if (loading || loadError || !parseCalendarDate(queryDate) || selectedKey !== queryDate || !queryEventId) return;
     const target = events.find(event => event.id === queryEventId && event.date === queryDate);
     if (!target) return;
@@ -415,6 +409,7 @@ function CalendarPage() {
         maskClosable={!submitting}
         keyboard={!submitting}
         closable={!submitting}
+        initialFocus="#calendar-title"
         onClose={() => { if (!submitPending.current) setDrawerOpen(false); }}
         onAfterClose={() => drawerTriggerRef.current?.focus()}>
         <form ref={formRef} className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submitEvent(); }}>
