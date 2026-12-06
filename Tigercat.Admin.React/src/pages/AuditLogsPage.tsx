@@ -14,6 +14,8 @@ import { Tag } from '@expcat/tigercat-react/Tag';
 import { Text } from '@expcat/tigercat-react/Text';
 import { ActivityFeed } from '@expcat/tigercat-react/ActivityFeed';
 import { Timeline } from '@expcat/tigercat-react/Timeline';
+import { Tabs } from '@expcat/tigercat-react/Tabs';
+import { TabPane } from '@expcat/tigercat-react/TabPane';
 import { DataExport } from '@expcat/tigercat-react/DataExport';
 import { CheckboxGroup } from '@expcat/tigercat-react/CheckboxGroup';
 import { Checkbox } from '@expcat/tigercat-react/Checkbox';
@@ -57,6 +59,8 @@ import type {
 } from '../utils/types';
 
 const CONTAINS_CHINESE_CHAR_REGEX = /[\u4e00-\u9fa5]/;
+
+type AuditView = 'activity' | 'timeline';
 
 const CATEGORY_OPTIONS = [
   { label: '全部分类', value: '' },
@@ -135,6 +139,7 @@ function AuditLogsPage() {
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
   const [keyword, setKeyword] = useState(savedQuery.keyword ?? '');
   const [category, setCategory] = useState(savedQuery.category ?? '');
+  const [activeView, setActiveView] = useState<AuditView>('activity');
   const [retentionDays, setRetentionDays] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -303,6 +308,10 @@ function AuditLogsPage() {
     });
   };
 
+  const handleViewChange = (key: string | number) => {
+    setActiveView(key === 'timeline' ? 'timeline' : 'activity');
+  };
+
   const activityItems = useMemo<ActivityItem[]>(
     () =>
       logs.map((log) => ({
@@ -340,8 +349,9 @@ function AuditLogsPage() {
         subtitle="查看认证与用户管理事件的最近活动轨迹"
         icon={<ActivityIcon size={24} className="text-white" />}
         tags={[
-          { label: 'ActivityFeed', variant: 'primary' },
-          { label: 'Timeline', variant: 'info' },
+          activeView === 'timeline'
+            ? { label: 'Timeline', variant: 'info' }
+            : { label: 'ActivityFeed', variant: 'primary' },
         ]}
       />
 
@@ -424,28 +434,36 @@ function AuditLogsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-        <Card title="活动分组视图">
-          <ActivityFeed
-            items={activityItems}
-            loading={loading}
-            emptyText="暂无审计事件"
-            groupBy={(item) => formatDateGroup(String(item.time ?? ''))}
-          />
-        </Card>
+      {/* 同一批事件只保留一个视图，只挂载当前页签 */}
+      <Card>
+        <Tabs
+          activeKey={activeView}
+          onChange={handleViewChange}
+          destroyInactiveTabPane
+          aria-label="审计事件视图"
+        >
+          <TabPane tabKey="activity" label="活动分组视图" className="pt-4">
+            <ActivityFeed
+              items={activityItems}
+              loading={loading}
+              emptyText="暂无审计事件"
+              groupBy={(item) => formatDateGroup(String(item.time ?? ''))}
+            />
+          </TabPane>
 
-        <Card title="事件时间线">
-          {loading ? (
-            <div className="flex min-h-40 items-center justify-center">
-              <Loading size="md" />
-            </div>
-          ) : timelineItems.length === 0 ? (
-            <ChartEmptyState description="暂无可展示的时间线数据。" heightClassName="min-h-40" />
-          ) : (
-            <Timeline items={timelineItems} />
-          )}
-        </Card>
-      </div>
+          <TabPane tabKey="timeline" label="事件时间线" className="pt-4">
+            {loading ? (
+              <div className="flex min-h-40 items-center justify-center">
+                <Loading size="md" />
+              </div>
+            ) : timelineItems.length === 0 ? (
+              <ChartEmptyState description="暂无可展示的时间线数据。" heightClassName="min-h-40" />
+            ) : (
+              <Timeline items={timelineItems} />
+            )}
+          </TabPane>
+        </Tabs>
+      </Card>
 
       <Pagination current={page} pageSize={30} total={total} onChange={(value) => setPage(value)} />
       <Text size="sm" color="secondary">筛选与导出均作用于最近 1000 条可检索事件；导出包含全部匹配结果。</Text>

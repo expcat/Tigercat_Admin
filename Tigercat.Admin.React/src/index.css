@@ -215,6 +215,15 @@ html.compact .p2-tags-view {
 html.compact .p2-main-header {
   min-height: 3.5rem;
 }
+
+/* Tigercat Tabs 的 tablist 带 overflow 裁切，页签向外画的焦点环会被裁掉，改为画在页签内的描边。
+   data-tiger-tabs-id 是 Tabs 页签自带的属性，其他 role="tab" 元素（TagsView、TimePicker 范围头部等）不受影响。 */
+[role="tab"][data-tiger-tabs-id]:focus-visible {
+  outline: 2px solid var(--tiger-focus-ring);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
 @theme {
   --animate-shake: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
   --animate-fade-in-up: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;

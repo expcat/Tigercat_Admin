@@ -15,6 +15,8 @@ import { Tag } from '@expcat/tigercat-vue/Tag'
 import { Text } from '@expcat/tigercat-vue/Text'
 import { ActivityFeed } from '@expcat/tigercat-vue/ActivityFeed'
 import { Timeline } from '@expcat/tigercat-vue/Timeline'
+import { Tabs } from '@expcat/tigercat-vue/Tabs'
+import { TabPane } from '@expcat/tigercat-vue/TabPane'
 import { DataExport } from '@expcat/tigercat-vue/DataExport'
 import { CheckboxGroup } from '@expcat/tigercat-vue/CheckboxGroup'
 import { Checkbox } from '@expcat/tigercat-vue/Checkbox'
@@ -36,6 +38,8 @@ import {
 } from '../utils/export'
 import { usePermission } from '../utils/permission'
 import type { AuditLogItem, AuditRetentionCleanupResult, AuditRetentionPolicy, PagedResult } from '../utils/types'
+
+type AuditView = 'activity' | 'timeline'
 
 const categoryOptions = [
   { label: '全部分类', value: '' },
@@ -69,6 +73,7 @@ const logs = ref<AuditLogItem[]>([])
 const selectedLog = ref<AuditLogItem | null>(null)
 const keyword = ref(savedQuery.keyword ?? '')
 const category = ref(savedQuery.category ?? '')
+const activeView = ref<AuditView>('activity')
 const retentionDays = ref('')
 const loading = ref(true)
 const errorMessage = ref('')
@@ -272,6 +277,10 @@ const handleCategoryChange = (value: unknown) => {
   })
 }
 
+function handleViewChange(key: string | number) {
+  activeView.value = key === 'timeline' ? 'timeline' : 'activity'
+}
+
 const activityItems = computed(() =>
   logs.value.map((log) => ({
     id: log.id,
@@ -314,8 +323,9 @@ function selectLog(id: unknown) {
       subtitle="查看认证与用户管理事件的最近活动轨迹"
       icon="activity"
       :tags="[
-        { label: 'ActivityFeed', variant: 'primary' },
-        { label: 'Timeline', variant: 'info' }
+        activeView === 'timeline'
+          ? { label: 'Timeline', variant: 'info' }
+          : { label: 'ActivityFeed', variant: 'primary' }
       ]"
     />
 
@@ -392,28 +402,36 @@ function selectLog(id: unknown) {
       </template>
     </PageActionPanel>
 
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-      <Card title="活动分组视图">
-        <ActivityFeed
-          :items="activityItems"
-          :loading="loading"
-          empty-text="暂无审计事件"
-          :group-by="(item) => formatDateGroup(String(item.time || ''))"
-        />
-      </Card>
+    <!-- 同一批事件只保留一个视图，只挂载当前页签 -->
+    <Card>
+      <Tabs
+        :active-key="activeView"
+        destroy-inactive-tab-pane
+        aria-label="审计事件视图"
+        @update:active-key="handleViewChange"
+      >
+        <TabPane tab-key="activity" label="活动分组视图" class-name="pt-4">
+          <ActivityFeed
+            :items="activityItems"
+            :loading="loading"
+            empty-text="暂无审计事件"
+            :group-by="(item) => formatDateGroup(String(item.time || ''))"
+          />
+        </TabPane>
 
-      <Card title="事件时间线">
-        <div v-if="loading" class="flex min-h-40 items-center justify-center">
-          <Loading size="md" />
-        </div>
-        <ChartEmptyState
-          v-else-if="timelineItems.length === 0"
-          description="暂无可展示的时间线数据。"
-          height-class="min-h-40"
-        />
-        <Timeline v-else :items="timelineItems" />
-      </Card>
-    </div>
+        <TabPane tab-key="timeline" label="事件时间线" class-name="pt-4">
+          <div v-if="loading" class="flex min-h-40 items-center justify-center">
+            <Loading size="md" />
+          </div>
+          <ChartEmptyState
+            v-else-if="timelineItems.length === 0"
+            description="暂无可展示的时间线数据。"
+            height-class="min-h-40"
+          />
+          <Timeline v-else :items="timelineItems" />
+        </TabPane>
+      </Tabs>
+    </Card>
 
     <Pagination :current="page" :page-size="30" :total="total" @update:current="page = $event" />
     <Text size="sm" color="secondary">筛选与导出均作用于最近 1000 条可检索事件；导出包含全部匹配结果。</Text>
