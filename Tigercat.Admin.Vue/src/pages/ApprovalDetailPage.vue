@@ -107,7 +107,7 @@ const actionsDisabled = computed(() => acting.value || isApprovalTerminal(detail
 const viewerRole = computed(() => approvalViewerRole(detail.value, actorId.value))
 const isStarter = computed(() => approvalIsStarter(detail.value, actorId.value))
 const addsignPositions = computed(() => approvalAddsignPositions(detail.value, actorId.value))
-const buttonPolicy = computed(() => approvalButtonPolicy(detail.value, addsignPositions.value))
+const buttonPolicy = computed(() => approvalButtonPolicy(detail.value))
 const returnTargets = computed(() => approvalReturnTargets(detail.value))
 const currentSignMode = computed(() =>
   currentStep.value?.signMode === 'countersign' || currentStep.value?.signMode === 'orsign'
@@ -193,7 +193,6 @@ async function runAction(body: ApprovalActionPayload): Promise<boolean> {
   if (actionActor !== getApprovalDemoActor()) return false
   if (!['comment', 'cancel', 'withdraw'].includes(body.action) && !canAct.value) return false
   if (['cancel', 'withdraw'].includes(body.action) && !isStarter.value) return false
-  if (body.action === 'addsign' && body.position && !addsignPositions.value.includes(body.position)) return false
   if ((body.comment?.length ?? 0) > 500) {
     Message.warning({ content: '审批意见最多 500 字', duration: 2000 })
     return false

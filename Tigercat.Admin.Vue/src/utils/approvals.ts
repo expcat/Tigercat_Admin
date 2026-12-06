@@ -249,11 +249,9 @@ export function approvalFormModel(detail: ApprovalDetail | null): FormValues {
   };
 }
 
-export function approvalButtonPolicy(detail: ApprovalDetail | null, positions: WorkflowAddsignPosition[]): WorkflowNodeButtonPolicy {
+export function approvalButtonPolicy(detail: ApprovalDetail | null): WorkflowNodeButtonPolicy {
   const policy = currentApprovalStep(detail)?.buttonPolicy as WorkflowNodeButtonPolicy | undefined;
-  const buttonPolicy = policy?.buttons?.length ? policy : createFullWorkflowButtonPolicy();
-  if (positions.length) return buttonPolicy;
-  return { ...buttonPolicy, buttons: buttonPolicy.buttons.filter(button => button.action !== 'addsign') };
+  return policy?.buttons?.length ? policy : createFullWorkflowButtonPolicy();
 }
 
 export function approvalReturnTargets(detail: ApprovalDetail | null): WorkflowReturnTarget[] {

@@ -279,6 +279,54 @@ test.describe('阶段 2 — 协作沟通', () => {
     await expect(page.getByLabel('审批流程').getByText('李总监', { exact: true })).toBeVisible();
   });
 
+  test('后加签等待被前加签暂停的会签任务', async ({ page }) => {
+    await login(page);
+    const detail = await page.evaluate(async () => {
+      const session = JSON.parse(localStorage.getItem('tigercat.admin.session') || '{}') as { token?: string };
+      const request = async (path: string, actor: string, body: Record<string, unknown>) => {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session.token ?? ''}`,
+            'Content-Type': 'application/json',
+            'X-Demo-Actor': actor,
+          },
+          body: JSON.stringify(body),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(JSON.stringify(payload));
+        return payload.data;
+      };
+      const created = await request('/api/approvals', 'admin', {
+        title: '后加签等待前加签回归',
+        category: '采购',
+        reason: '验证会签归约',
+        template: 'countersign',
+        useTasks: true,
+        starterPick: ['admin', 'demo', 'wang'],
+      });
+      await request(`/api/approvals/${created.id}/actions`, 'admin', {
+        action: 'approve', nodeKey: 'countersign', taskId: 'countersign:admin',
+      });
+      await request(`/api/approvals/${created.id}/actions`, 'demo', {
+        action: 'addsign', nodeKey: 'countersign', taskId: 'countersign:demo',
+        position: 'before', addsignTo: ['chen'], tempNodeKey: 'before-demo',
+      });
+      return request(`/api/approvals/${created.id}/actions`, 'wang', {
+        action: 'addsign', nodeKey: 'countersign', taskId: 'countersign:wang',
+        position: 'after', addsignTo: ['li'], tempNodeKey: 'after-wang',
+      });
+    });
+
+    const source = detail.steps.find((step: { key: string }) => step.key === 'countersign');
+    expect(source.status).toBe('active');
+    expect(source.pendingAfterAddsign.assignees[0].id).toBe('li');
+    expect(detail.steps.some((step: { key: string }) => step.key === 'after-wang')).toBe(false);
+    expect(detail.currentStepKey).toBe('before-demo');
+    expect(detail.tasks.find((task: { id: string }) => task.id === 'countersign:demo').status).toBe('blocked');
+    expect(detail.tasks.find((task: { id: string }) => task.id === 'countersign:wang').status).toBe('approved');
+  });
+
   test('流程设计页可轻编辑并预览同一份 steps', async ({ page }) => {
     await login(page);
 

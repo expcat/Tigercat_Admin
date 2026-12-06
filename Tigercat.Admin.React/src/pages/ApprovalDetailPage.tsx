@@ -156,7 +156,7 @@ function ApprovalDetailPage() {
   const viewerRole = approvalViewerRole(detail, actorId);
   const isStarter = approvalIsStarter(detail, actorId);
   const addsignPositions = approvalAddsignPositions(detail, actorId);
-  const buttonPolicy = approvalButtonPolicy(detail, addsignPositions);
+  const buttonPolicy = approvalButtonPolicy(detail);
   const returnTargets = approvalReturnTargets(detail);
   const currentSignMode =
     currentStep?.signMode === 'countersign' || currentStep?.signMode === 'orsign'
@@ -171,7 +171,6 @@ function ApprovalDetailPage() {
     if (actionActor !== getApprovalDemoActor()) return false;
     if (body.action !== 'comment' && body.action !== 'cancel' && body.action !== 'withdraw' && !canAct) return false;
     if ((body.action === 'cancel' || body.action === 'withdraw') && !isStarter) return false;
-    if (body.action === 'addsign' && body.position && !addsignPositions.includes(body.position)) return false;
     if ((body.comment?.length ?? 0) > 500) {
       Message.warning({ content: '审批意见最多 500 字', duration: 2000 });
       return false;

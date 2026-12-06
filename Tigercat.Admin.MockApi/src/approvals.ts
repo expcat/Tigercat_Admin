@@ -11,6 +11,7 @@ import {
   findWorkflowStepByKey,
   getWorkflowReturnCandidates,
   isWorkflowAddsignAfterAllowed,
+  isWorkflowTaskActionable,
   isWorkflowTimelineStepStatus,
   resolveWorkflowStepActors,
   workflowButtonCommentRequired,
@@ -1022,73 +1023,11 @@ function applyReduced(item: ApprovalInstance, next: WorkflowInstance) {
   item.status = next.status === 'active' || next.status === 'pending' ? 'pending' : ((next.status as ApprovalStatus) ?? item.status);
 }
 
-const withoutStep = (steps: ApprovalStep[], key: string): ApprovalStep[] =>
-  steps
-    .filter((step) => step.key !== key)
-    .map((step) => (step.children ? { ...step, children: withoutStep(step.children, key) } : step));
-
-// 库在后加签时只统计 pending、active 的任务，不看被前加签暂停的任务。原节点还有普通待办时，库把
-// 游标写回原节点；只剩被暂停的任务时，库提前把原节点置为 approved 并开启后加签。这里统一改回等待：
-// 后加签记入 pendingAfterAddsign，原节点保持 active，等暂停的任务完成后由库的 completeNode 开启；
-// 前加签节点还在进行中时，游标留在前加签节点。
-function holdAddsignAfter(
-  item: ApprovalInstance,
-  before: WorkflowInstance,
-  nodeKey: string,
-  tempNodeKey: string | undefined,
-  comment: string | undefined,
-) {
-  const node = findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], nodeKey);
-  if (!node) return;
-  const paused = (item.tasks ?? []).some((task) => task.nodeKey === nodeKey && task.status === 'blocked');
-  if (!paused) return;
-
-  if (resolveWorkflowStepStatus(node) === 'approved') {
-    // 库已提前结束原节点并生成了临时节点：撤掉临时节点，改回等待。
-    const temp = findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], item.currentStepKey);
-    if (!temp?.temporary || temp.origin?.position !== 'after' || temp.origin.fromNodeKey !== nodeKey) return;
-    const previous = findWorkflowStepByKey(before.steps, nodeKey);
-    node.status = 'active';
-    node.action = previous?.action;
-    node.comment = previous?.comment;
-    node.pendingAfterAddsign = {
-      // 只记加签对象。临时节点演员的 status 是展示用的，库自己的等待分支不带。
-      assignees: (temp.actors ?? []).map(({ status, ...actor }) => actor),
-      signMode: temp.signMode,
-      comment,
-      fromTaskId: temp.origin.fromTaskId,
-      tempNodeKey,
-    };
-    item.steps = withoutStep(item.steps, temp.key);
-    item.tasks = item.tasks?.filter((task) => task.nodeKey !== temp.key);
-  }
-
-  const cursorKey = before.cursor?.nodeKey;
-  const cursor = findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], cursorKey);
-  item.currentStepKey = cursor && resolveWorkflowStepStatus(cursor) === 'active' ? cursorKey : nodeKey;
-}
-
 const isAddsign = (step: Pick<ApprovalStep, 'temporary' | 'origin'>) =>
   step.temporary === true && step.origin?.type === 'addsign';
 
 const isBeforeAddsign = (step: Pick<ApprovalStep, 'temporary' | 'origin'>) =>
   isAddsign(step) && step.origin?.position === 'before';
-
-// 加签节点挂在 fromNodeKey 上，或挂在 fromNodeKey 派生的、follow 认可的加签节点上。沿 origin 逐层向上找，
-// 不限层数；或签节点本身是前加签时以它为起点，不会越过它。
-function isAddsignDerivedFrom(
-  item: ApprovalInstance,
-  step: Pick<ApprovalStep, 'temporary' | 'origin'>,
-  fromNodeKey: string,
-  follow: (step: Pick<ApprovalStep, 'temporary' | 'origin'>) => boolean,
-): boolean {
-  let current: Pick<ApprovalStep, 'temporary' | 'origin'> | undefined = step;
-  while (current && follow(current)) {
-    if (current.origin?.fromNodeKey === fromNodeKey) return true;
-    current = findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], current.origin?.fromNodeKey);
-  }
-  return false;
-}
 
 // 深度优先（先父后子）找到第一个满足条件的节点。
 function findStepDeep(steps: ApprovalStep[], match: (step: ApprovalStep) => boolean): ApprovalStep | undefined {
@@ -1181,130 +1120,58 @@ function reduceApproval(before: WorkflowInstance, runtime: WorkflowRuntimeAction
   return next;
 }
 
-// 退回点作废后，退回目标还在等处理时，默认游标停在它当前等待的位置上，直到它走完。
-// 期间对其他节点的操作照常生效，只是不接管游标。退回点还有效时（direct 退回生效期间）不做调整。
-function parkOnReturnTarget(item: ApprovalInstance, preferredKey: string | undefined) {
-  if (!item.returnTargetKey || item.resumeToNodeKey || item.status !== 'pending') return;
-  const parkKey = waitingSpotKey(item, item.returnTargetKey, preferredKey);
+const isOpen = (task: Pick<ApprovalTask, 'status'>) => task.status === 'pending' || task.status === 'active';
+
+// 移植自 .NET WorkflowRuntime.cs:1025-1041。退回点仍有效时不调整；作废后由退回目标决定游标。
+function parkOnReturnTarget(item: ApprovalInstance, cursorBefore: string | undefined) {
+  if (!item.returnTargetKey || item.resumeToNodeKey) return;
+  const parkKey = waitingSpotKey(item, item.returnTargetKey, cursorBefore);
   if (!parkKey) {
-    // 退回目标已经走完，或者上面没有待处理的待办。
     item.returnTargetKey = undefined;
     return;
   }
   item.currentStepKey = parkKey;
 }
 
-const isOpen = (task: Pick<ApprovalTask, 'status'>) => task.status === 'pending' || task.status === 'active';
-
-// 与库的待办校验一致（库没有导出）：待办未完成，依次节点上还要轮到本人、没有人被前加签暂停。
-// 停在这种节点上的人不带 nodeKey 就能处理待办。
-function hasActionableTask(item: ApprovalInstance, step: Pick<ApprovalStep, 'key' | 'signMode'>, taskId?: string): boolean {
-  const tasks = (item.tasks ?? []).filter((task) => task.nodeKey === step.key);
-  return tasks.some((task) => {
-    if ((taskId !== undefined && task.id !== taskId) || !isOpen(task)) return false;
-    if (resolveWorkflowSignMode(step as WorkflowTimelineStep) !== 'sequential') return true;
-    if (task.status === 'active') return true;
-    const waiting = tasks.filter((entry) => isOpen(entry) || entry.status === 'blocked');
-    if (waiting.some((entry) => entry.status === 'blocked')) return false;
-    const open = waiting.filter(isOpen);
-    const active = open.find((entry) => entry.status === 'active') ?? open[0];
-    return active?.id === task.id;
-  });
-}
-
-// 退回目标当前等待的位置，停在这里的人不带 nodeKey 就能处理待办。退回目标自己有能处理的待办时就是它本身，
-// 否则是挂在它上面的加签节点（含多层，前加签和后加签都算）里正在进行的这样的节点：
-// 首选键所在的节点是其中之一时保持不动，否则取扁平顺序上第一个。找不到时返回 undefined。
-function waitingSpotKey(
-  item: ApprovalInstance,
-  targetKey: string | undefined,
-  preferredKey: string | undefined,
-): string | undefined {
-  const target = targetKey ? findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], targetKey) : undefined;
-  if (!target || (resolveWorkflowStepStatus(target) !== 'active' && resolveWorkflowStepStatus(target) !== 'pending')) {
+// 移植自 .NET WorkflowRuntime.cs:1043-1066。目标自身可处理时优先，其次保留动作前的有效等待位置。
+function waitingSpotKey(item: ApprovalInstance, targetKey: string | undefined, preferredKey: string | undefined) {
+  const target = findStepDeep(item.steps, step => step.key === targetKey);
+  if (!target || !['active', 'pending'].includes(resolveWorkflowStepStatus(target as WorkflowTimelineStep))) {
     return undefined;
   }
-  const isWaitingSpot = (step: Pick<ApprovalStep, 'key' | 'status' | 'temporary' | 'origin' | 'signMode'>) =>
-    step.status === 'active' &&
-    hasActionableTask(item, step) &&
-    (step.key === target.key || isAddsignDerivedFrom(item, step, target.key, isAddsign));
-  if (isWaitingSpot(target)) return target.key;
-  const preferred = preferredKey ? findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], preferredKey) : undefined;
-  if (preferred && isWaitingSpot(preferred)) return preferred.key;
-  return findStepDeep(item.steps, isWaitingSpot)?.key;
+  if (isWaitingSpot(item, target, target.key)) return target.key;
+  const preferred = findStepDeep(item.steps, step => step.key === preferredKey);
+  if (preferred && isWaitingSpot(item, preferred, target.key)) return preferred.key;
+  return findStepDeep(item.steps, step => isWaitingSpot(item, step, target.key))?.key;
 }
 
-// 库只取消直接挂在原节点上的前加签，挂在前加签节点上的多层前加签也要取消。
-// 被取消的节点上有 direct 退回点时，退回点一并作废。库的 completeNode 可能已消费它并重新进入该节点，
-// 这里撤掉重进：节点和待办保持取消，游标按与 .NET 相同的规则落下。退回目标还在等处理时停在它当前的等待位置，
-// 返回 true；否则去掉退回点重新归约，按没有退回点时的顺序推进。
-function cancelStaleBeforeAddsigns(
+// 移植自 .NET WorkflowRuntime.cs:1068-1071；准入本体与 IsTaskActionable（249-275）一致，由 Core 导出。
+function hasActionableTask(item: ApprovalInstance, step: ApprovalStep): boolean {
+  return resolveWorkflowStepStatus(step as WorkflowTimelineStep) === 'active' &&
+    (item.tasks ?? []).some(task => task.nodeKey === step.key &&
+      isWorkflowTaskActionable(step as WorkflowTimelineStep, task as WorkflowTask, item.tasks as WorkflowTask[] | undefined));
+}
+
+// 移植自 .NET WorkflowRuntime.cs:1073-1076。
+function isWaitingSpot(item: ApprovalInstance, step: ApprovalStep, targetKey: string): boolean {
+  return hasActionableTask(item, step) &&
+    (step.key === targetKey || isAddsignDerivedFrom(item, step, targetKey, isAddsign));
+}
+
+// 移植自 .NET WorkflowRuntime.cs:1089-1107。沿 origin 逐层向上找，不限加签层数。
+function isAddsignDerivedFrom(
   item: ApprovalInstance,
-  before: WorkflowInstance,
-  gate: WorkflowTimelineStep,
-  runtime: WorkflowRuntimeAction,
+  step: ApprovalStep,
+  ancestorKey: string,
+  follow: (step: ApprovalStep) => boolean,
 ): boolean {
-  const fromNodeKey = gate.key;
-  const cancelDerived = () => {
-    const visit = (steps: ApprovalStep[]) => {
-      for (const step of steps) {
-        if (isAddsignDerivedFrom(item, step, fromNodeKey, isBeforeAddsign) &&
-            (step.status === 'active' || step.status === 'pending' || step.status === 'canceled')) {
-          step.status = 'canceled';
-          for (const task of item.tasks ?? []) {
-            if (task.nodeKey === step.key && (task.status === 'pending' || task.status === 'active' || task.status === 'blocked')) {
-              task.status = 'canceled';
-            }
-          }
-          if (item.tasks) syncActorStatuses(step, item.tasks);
-        }
-        if (step.children) visit(step.children);
-      }
-    };
-    visit(item.steps);
-  };
-  cancelDerived();
-
-  // 库的 completeNode 在补正之前已消费退回点并重新进入该节点；直接挂在原节点上的那一层则已由库取消。
-  // 按结果判断：退回点指向的节点是本次取消的派生前加签时，撤掉重进。
-  const resumeKey = before.resumeToNodeKey;
-  const resumeNode = resumeKey ? findWorkflowStepByKey(item.steps as WorkflowTimelineStep[], resumeKey) : undefined;
-  if (!resumeNode || resumeNode.status !== 'canceled' || !isAddsignDerivedFrom(item, resumeNode, fromNodeKey, isBeforeAddsign)) {
-    return false;
+  let current: ApprovalStep | undefined = step;
+  while (current && follow(current)) {
+    const fromNodeKey = current.origin?.fromNodeKey;
+    if (fromNodeKey === ancestorKey) return true;
+    current = findStepDeep(item.steps, candidate => candidate.key === fromNodeKey);
   }
-
-  // 退回目标还在等处理：停在它当前等待的位置，别的活动节点不接管游标，也不往后推进。
-  const parkKey = waitingSpotKey(item, item.returnTargetKey, before.cursor?.nodeKey);
-  if (!parkKey) {
-    // 退回目标已经走完或本次一并取消：退回点保持关闭。库写入的游标是它重进的失效退回点，不能用，
-    // 去掉退回点重新归约一次，按没有退回点时的顺序推进。.NET 的 CompleteNode 在这里照常开启后继，剩下的
-    // 嵌套抄送也走完：这里不收尾，库遇不到下一个节点时只把游标留在本次通过的节点上、实例仍是 pending，
-    // 由调用处检查剩余待办并落终态。
-    item.returnTargetKey = undefined;
-    applyReduced(item, reduceApproval({ ...before, resumeToNodeKey: undefined }, runtime, gate));
-    cancelDerived();
-    return false;
-  }
-
-  // 库重进时按 return 重建了该节点的待办，并改写了节点演员的状态。换回动作前的记录，未完成的待办置为 canceled，
-  // 已通过的保持原值。其余节点的待办取库处理后的结果，先后顺序不变。
-  const previous = findWorkflowStepByKey(before.steps, resumeKey);
-  if (previous?.actors) resumeNode.actors = previous.actors.map((actor) => ({ ...actor }));
-  if (previous?.actor) resumeNode.actor = { ...previous.actor };
-  const previousTasks = before.tasks as ApprovalTask[] | undefined;
-  if (previousTasks) {
-    const currentById = new Map((item.tasks ?? []).map((task) => [task.id, task]));
-    item.tasks = previousTasks.map((task) => {
-      if (task.nodeKey !== resumeKey) return currentById.get(task.id) ?? task;
-      return task.status === 'pending' || task.status === 'active' || task.status === 'blocked'
-        ? { ...task, status: 'canceled' }
-        : task;
-    });
-    syncActorStatuses(resumeNode as ApprovalStep, item.tasks);
-  }
-  item.resumeToNodeKey = undefined;
-  item.currentStepKey = parkKey;
-  return true;
+  return false;
 }
 
 function resolveActionAssignees(body: ApprovalActionBody): WorkflowTimelineActor[] {
@@ -1455,7 +1322,7 @@ export function applyApprovalAction(
   if (gate && needsOwner) {
     const assigned = item.tasks ? task && isOpen(task) : gate.actor ? owns(gate.actor) : resolveWorkflowStepActors(gate).some(owns);
     if (!assigned) return { ok: false, status: 400, message: '当前用户无待办任务' };
-    if (task && !hasActionableTask(item, gate, task.id)) {
+    if (task && !isWorkflowTaskActionable(gate, task as WorkflowTask, item.tasks as WorkflowTask[] | undefined)) {
       return { ok: false, status: 400, message: action === 'addsign' ? '尚未轮到当前用户加签' : failure[action] };
     }
   }
@@ -1522,13 +1389,9 @@ export function applyApprovalAction(
   if (next === before) return { ok: false, status: 400, message: failure[action] };
 
   applyReduced(item, next);
-  if (action === 'addsign' && body.position === 'after') {
-    holdAddsignAfter(item, before, gate.key, body.tempNodeKey, comment);
-  }
-  const returnTargetKept = action === 'approve' && resolveWorkflowSignMode(gate) === 'orsign' &&
-    cancelStaleBeforeAddsigns(item, before, gate, runtime);
-  // direct 退回时记下退回目标（退回后游标所在的节点）。退回点被库消费时清空；被作废时，
-  // 退回目标还在等处理就留着，由 parkOnReturnTarget 在它走完后清空。
+  // Core 3.0.3 已在或签作废退回点时清空 resume。节点被取消可区分这种情形与正常消费退回点。
+  const returnPointCanceled = Boolean(before.resumeToNodeKey && !item.resumeToNodeKey &&
+    findStepDeep(item.steps, step => step.key === before.resumeToNodeKey)?.status === 'canceled');
   const isReturn = action === 'return' || action === 'request_changes';
   let resetOrder: Map<string, number> | undefined;
   let resumeKey = before.resumeToNodeKey;
@@ -1536,6 +1399,7 @@ export function applyApprovalAction(
     const targetKey = action === 'request_changes'
       ? steps.find(step => step.kind === 'start')?.key ?? item.steps[0].key
       : body.targetNodeKey;
+    // 对应 .NET ApplyReturn（WorkflowRuntime.cs:854-864）：direct 记录目标，resequence 清除。
     item.returnTargetKey = item.resumeToNodeKey ? targetKey : undefined;
     // ResetNodeForReturn 按展开顺序把重建的任务组移到末尾。库随后开启目标时会多移动一次。
     const flat = flattenSteps(item.steps);
@@ -1554,7 +1418,8 @@ export function applyApprovalAction(
     const rank = (task: ApprovalTask) => resetOrder?.get(task.nodeKey) ??
       (task.nodeKey === enteredKey && !reopened ? appended : previous.get(task.id) ?? appended);
     item.tasks?.sort((a, b) => rank(a) - rank(b));
-  } else if (!returnTargetKept && before.resumeToNodeKey && !item.resumeToNodeKey) {
+  } else if (!returnPointCanceled && before.resumeToNodeKey && !item.resumeToNodeKey) {
+    // 对应 .NET CompleteNode（WorkflowRuntime.cs:588-594）：正常进入退回点后清除目标。
     item.returnTargetKey = undefined;
   }
   const operated = findStepDeep(item.steps, step => step.key === gate.key);
@@ -1567,7 +1432,12 @@ export function applyApprovalAction(
     item.tasks?.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
   }
   if ((isReturn || (action === 'approve' && operated?.status === 'approved')) && current?.status === 'approved' && item.status === 'pending') {
-    const waiting = findStepDeep(item.steps, step => step.status === 'active' && hasActionableTask(item, step));
+    const waiting = findStepDeep(item.steps, step =>
+      step.status === 'active' &&
+      (item.tasks ?? []).some(task =>
+        task.nodeKey === step.key &&
+        isWorkflowTaskActionable(step as WorkflowTimelineStep, task as WorkflowTask, item.tasks as WorkflowTask[] | undefined)),
+    );
     if (waiting) item.currentStepKey = waiting.key;
     else item.status = 'approved';
   }
@@ -1599,7 +1469,7 @@ export function applyApprovalAction(
     syncActorStatuses(operated, item.tasks);
   }
   // 退回或完成后实际开启的节点也会同步。会签尚未完成时，原活动游标只保留位置。
-  const advanced = action === 'approve' && operated?.status === 'approved' && current !== operated && !returnTargetKept;
+  const advanced = action === 'approve' && operated?.status === 'approved' && current !== operated;
   if ((isReturn || advanced) && current?.status === 'active' && item.tasks) {
     // 前加签回到等待中的来源节点时，只有指定了来源票才会解锁并同步人员。
     const source = steps.find(step => step.key === current.key);
@@ -1616,8 +1486,8 @@ export function applyApprovalAction(
     history.actorId = actorName;
     history.taskId = task?.id;
   }
-  parkOnReturnTarget(item, before.cursor?.nodeKey);
-  // 补正会增删步骤和待办，处理人要在补正之后派生。
+  // 对应 .NET TryApply（WorkflowRuntime.cs:126-130）：评论和终态不重落位，其余成功动作都执行。
+  if (item.status === 'pending') parkOnReturnTarget(item, before.cursor?.nodeKey);
   item.assignee = deriveAssignee(item);
   applySubmittedFormValues(item, body.formValues, formStep, onCursor);
   remember(item, actorName);
