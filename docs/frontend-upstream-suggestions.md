@@ -6,18 +6,12 @@
 
 ## 当前状态
 
-发布依赖清单与真实安装均为正式 npm `3.0.2`。rc.3 接入时 ADMIN-02 的 Upload、Funnel、FileManager、WorkflowActionBar 和 Tour 根因修复已通过安装包消费与图审闭合，来源及完整静态 E2E 158/158 结果见 [rc.3 接入与验收](frontend-rc3-validation.md)；按 3.0.2 复核，Upload 的 StrictMode 缺口已落地，Cron 摘要已为中文，两条不再列入。下表仅保留现有业务组合之外的能力指针。
+发布依赖清单与真实安装均为正式 npm `3.0.3`。rc.3 接入时 ADMIN-02 的 Upload、Funnel、FileManager、WorkflowActionBar 和 Tour 根因修复已通过安装包消费与图审闭合，来源及完整静态 E2E 158/158 结果见 [rc.3 接入与验收](frontend-rc3-validation.md)；按 3.0.2 复核，Upload 的 StrictMode 缺口已落地，Cron 摘要已为中文，两条不再列入。3.0.3 复核确认需求 2.2、2.3、2.4、2.6、2.7、2.8 均已落地并从本表删除，页面证据见 [ops-workflows](../e2e/ops-workflows.spec.ts) 的 Jobs 与铃铛用例、[approvals](../e2e/approvals.spec.ts)、[demo-static](../e2e/demo-static.spec.ts) 的后加签回归和 [overlay-focus](../e2e/overlay-focus.spec.ts) 的日历焦点用例，dark 变体另经双端构建产物核验。下表仅保留现有业务组合之外的能力指针。
 
 ## 待上游改进
 
 | 增强 | 状态 | 需求指针 |
 | ---- | ---- | -------- |
-| 通知铃铛组合扩展 | 官方组件暂不能承接单项 toast、批量已读和查看全部，保留本地薄组合 | [需求 2.3](tigercat-upstream-requirements.md#notification-bell-actions) |
-| 通知 toast 整条点击 | 顶层 `onClick` 只生成兼容按钮，Admin 保留单个 `actions` 查看动作 | [需求 2.4](tigercat-upstream-requirements.md#notification-toast-click) |
-| Cron 数值子字段草稿校验 | 非整数草稿不进入组件校验，Admin 提交前已防护；中文摘要与范围表达已落地 | [需求 2.2](tigercat-upstream-requirements.md#cron-draft-validation) |
-| 主题 dark 变体 | 3.0.2 插件未声明按类生效的 `dark` 变体，组件内 `dark:` 类跟随系统偏好，Admin 样式入口用 `@custom-variant dark` 兜底 | [需求 2.6](tigercat-upstream-requirements.md#theme-dark-variant) |
-| 工作流归约的前加签与退回点 | P1，3.0.2 仍开放 | [需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign) |
-| React Drawer 首次打开的焦点 | 日历页在下一帧聚焦标题输入框 | [需求 2.8](tigercat-upstream-requirements.md#drawer-initial-focus) |
 
 SchemaForm 高级能力、人机验证码、图表基元精细联动仍推迟；不把已存在的 SchemaForm 渲染器列为缺口。
 

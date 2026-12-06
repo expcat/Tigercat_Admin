@@ -246,7 +246,7 @@ Vue 的 SVG 内部基元 `ChartAxis` / `ChartGrid` / `ChartSeries` 是同步导�
 
 带认证头的 Blob 导出收到 401 时，与 JSON 请求一样发出 `tigercat:session-expired`，由 App Shell 清理会话并转登录页；不要只显示导出错误而保留失效会话。
 
-Analytics 的渠道饼图中心显示 `100%` 与「渠道占比」，不把随区间缩放的演示权重标为访问量。HeatmapChart 3.0.2 的默认 RGB 插值只接受十六进制颜色，页面需读取当前根节点 `--tiger-bg-hover` / `--tiger-primary` 的解析值，并随主题 class / style 变化刷新。
+Analytics 的渠道饼图中心显示 `100%` 与「渠道占比」，不把随区间缩放的演示权重标为访问量。HeatmapChart 3.0.3 的默认 RGB 插值只接受十六进制颜色，页面需读取当前根节点 `--tiger-bg-hover` / `--tiger-primary` 的解析值，并随主题 class / style 变化刷新。
 
 ### 页面中的布局与图表约定
 
@@ -372,9 +372,9 @@ LLM 生成新页面或复刻页面时，至少满足：
 
 ## 已对齐的上游能力
 
-本项目此前记录的上游诉求已经补齐（Shell 相关于 `v1.2.23`，表格/卡片/弹层相关于 `v1.2.37`–`v1.2.44`，通知 toast 操作按钮于 `v2.1.2`）。当前蓝本为 Tigercat `3.0.2`，React、Vue 与 MockApi 的 Core 依赖保持同版本（3.0 不向前兼容：modern 预设走 `createTigercatPlugin` / `ConfigProvider theme`，`Stepper` / `Kanban` / `DonutChart` / `ImageViewer` 已从调用面移除）。尚未提供或不够用的包能力见 [tigercat-upstream-requirements.md](tigercat-upstream-requirements.md)；开放项短清单见 [frontend-upstream-suggestions.md](frontend-upstream-suggestions.md)。 Captcha 仍跳过（登录无明示需求）。
+本项目此前记录的上游诉求已经补齐（Shell 相关于 `v1.2.23`，表格/卡片/弹层相关于 `v1.2.37`–`v1.2.44`，通知 toast 操作按钮于 `v2.1.2`）。当前蓝本为 Tigercat `3.0.3`，React、Vue 与 MockApi 的 Core 依赖保持同版本（3.0 不向前兼容：modern 预设走 `createTigercatPlugin` / `ConfigProvider theme`，`Stepper` / `Kanban` / `DonutChart` / `ImageViewer` 已从调用面移除）。尚未提供或不够用的包能力见 [tigercat-upstream-requirements.md](tigercat-upstream-requirements.md)；开放项短清单见 [frontend-upstream-suggestions.md](frontend-upstream-suggestions.md)。 Captcha 仍跳过（登录无明示需求）。
 
-React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace 本地覆盖已移除，lockfile 使用 registry integrity。三者及框架库共用同一 Core，React / React DOM / Vue 使用各应用的同一份框架 peer。rc.3 正式包逐文件来源核验、能力对照和历史候选验收分别记录于 [rc.3 接入与验收](frontend-rc3-validation.md)，不把历史截图改称 registry 复测。本轮不保留 node_modules 补丁或 `patchedDependencies`。本地联调的临时用法见 [Tigercat 本地构建联调](operations.md#tigercat-本地构建联调)。浮层与焦点回归见 [e2e/overlay-focus.spec.ts](../e2e/overlay-focus.spec.ts)，审批确认与提交路径见 [e2e/approvals.spec.ts](../e2e/approvals.spec.ts)。
+React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.3`，workspace 本地覆盖已移除，lockfile 使用 registry integrity。三者及框架库共用同一 Core，React / React DOM / Vue 使用各应用的同一份框架 peer。rc.3 正式包逐文件来源核验、能力对照和历史候选验收分别记录于 [rc.3 接入与验收](frontend-rc3-validation.md)，不把历史截图改称 registry 复测。本轮不保留 node_modules 补丁或 `patchedDependencies`。本地联调的临时用法见 [Tigercat 本地构建联调](operations.md#tigercat-本地构建联调)。浮层与焦点回归见 [e2e/overlay-focus.spec.ts](../e2e/overlay-focus.spec.ts)，审批确认与提交路径见 [e2e/approvals.spec.ts](../e2e/approvals.spec.ts)。
 
 升级时对照 [rc.2 迁移指南](https://github.com/expcat/Tigercat/blob/v3.0.0-rc.2/docs/MIGRATION.md)：`Slider` 不再接受 `vertical` / `showInput`，`LoadingBar` 不再接受 `renderBar`，`VirtualList` 仅使用纵向列表契约，不再传 `columns` / `orientation` / `stickyIndexes`。上传文案读取 `getUploadLabels(locale, overrides)`，不要导入已删除的英文常量；自定义拖拽项完整展开 `getDragItemProps` / `getDragItemAttrs` 的返回值，保留数字 key 所需的 `data-drag-id-type`。
 
@@ -385,7 +385,7 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 | `Table` / `DataTableWithToolbar` | React / Vue | `v1.2.37` 起锁定列背景改读组件 Token 链（`--tiger-component-table-*`），并新增窄屏卡片模式（`responsiveMode="card"` + `cardBreakpoint` + 列级 `hideInCard`/`cardTitle`/`cardPriority`）。`v1.2.39` 起新增 `locale`/`labels` props 与 `TigerLocale.table` 分节，卡片模式补齐 i18n 文案、主题化选择框、全选、排序 Select、`Empty` 空状态与 `cardClassName`/`renderCard`。`v1.2.41` 起新增 `hiddenColumnKeys` / `defaultHiddenColumnKeys` 与 toolbar `showColumnSettings` 列设置面板，并统一浮层 z-index，使 Dropdown / Popover 高于表格 sticky 层。`v1.2.43` 起 `striped + fixed` 单元格改用不透明混合背景，避免斑马纹锁定列透出下层内容。`v1.2.44` 起 Card 模式新增列级 `cardGrid` 和表级 `cardLayout`，可控制 `colSpan`、`rowSpan`、`hideLabel`、`labelPosition`。 | 使用方式见上文「表格使用约定」；用户/角色页仅保留 sessionStorage 状态同步，不再自建列显隐面板或 sticky 层叠 CSS workaround，并通过表级 `cardLayout` 在窄屏卡片中启用紧凑信息行排列。 |
 | `Card` | React / Vue | `v1.2.39` 起新增 `variant="transparent"`（透明、无边框、无阴影）。 | 登录/注册页改用该变体，并保留 `p-0` 类以延续页面级布局约定。 |
 | `Popover` / `Dropdown` | React / Vue | `v1.2.39` 起经 Escape 或外部点击关闭后自动恢复触发器焦点；`v1.2.41` 起浮层统一高于表格 sticky 层。 | 行内操作菜单直接使用上游浮层层级，不再添加全局行 z-index 覆盖。 |
-| `Notification` | React / Vue | imperative API 支持 `actions`（`label` / `type` / `closeOnClick` / `onClick`）；3.0.2 的顶层 `onClick` 仅生成兼容动作按钮，整条点击尚未绑定。 | 消息铃铛点单条通知时传 `actions: [{ label: '查看', type: 'primary', closeOnClick: true }]`，不再同传顶层 `onClick`；整条点击缺口已记录。 |
+| `Notification` | React / Vue | imperative API 支持 `actions`（`label` / `type` / `closeOnClick` / `onClick`）；3.0.3 新增 `onCardClick({ id, close })`，卡片非交互区域点击与按钮动作分离，顶层 `onClick` 仍是主按钮语义。 | 消息铃铛点单条通知时同时传 `onCardClick` 与单个 `actions: [{ label: '查看', type: 'primary', closeOnClick: true }]`；卡片回调导航并显式 `close()`，键盘走「查看」按钮。 |
 | `BackTop` | React / Vue | `v2.1.2` 起支持 `position`（`auto` / `fixed` / `sticky`）、`placement`、`offset`。`auto` 在非 window `target` 时仍走 sticky。 | `ShellQuickActions` 对内容容器滚动使用 `position="fixed"` + `placement="bottom-right"` + `offset={24}`，自定义图标提供 `aria-label="回到顶部"`。 |
 | `FloatButton` | React / Vue | `v2.1.2` 起独立按钮可选 `floating` + `placement` + `offset`；`FloatButtonGroup` 同步支持 `placement` / `offset`。 | `ChatDock` 全部尺寸用 Header 内联入口，传 `floating=false`，未读 `Badge` 叠在按钮内。帮助与反馈使用 Header Dropdown。 |
 | `ColorPicker` | React / Vue | `v2.1.2` 起支持 `labels`（`trigger` / `panelTitle` / `clear` 等）与 ConfigProvider `colorPicker` 分节。 | 中文站点在 `tigercatText.ts` 的 `appText.colorPicker` 提供文案；Settings 页不另造触发器文案层。 |
@@ -413,7 +413,7 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 
 | 层 | 职责 | 本仓库落点 |
 | -- | ---- | ---------- |
-| Tigercat `3.0.2` | 扫读 + `ApproverSource` / `tasks` / `reduceWorkflowAction` / 完整 ActionBar / 纵向流程画布 Designer / `validateWorkflowDesigner`（`@expcat/tigercat-core/workflow-designer`）/ 字段权限 helpers / DetailShell `h-full` 粘底配方 | 包组件与纯函数；不要在页面重写第二套 Timeline 或半套 Inspector；详情壳桌面给有界高度，窄屏随主区滚动并留可操作的最小高度 |
+| Tigercat `3.0.3` | 扫读 + `ApproverSource` / `tasks` / `reduceWorkflowAction` / 完整 ActionBar / 纵向流程画布 Designer / `validateWorkflowDesigner`（`@expcat/tigercat-core/workflow-designer`）/ 字段权限 helpers / DetailShell `h-full` 粘底配方 | 包组件与纯函数；不要在页面重写第二套 Timeline 或半套 Inspector；详情壳桌面给有界高度，窄屏随主区滚动并留可操作的最小高度 |
 | Admin | 路由、**Mock 通讯录 `resolveApprovers`**、ApprovalStore 全动作写回、**详情壳**（DetailShell + 字段权限 SchemaForm + 全量 ActionBar）、**Designer 页**（Inspector + 发布校验） | `ApprovalStore` / MockApi `contacts.ts`；详情页用库 `WorkflowDetailShell`；设计页直接吃库 `WorkflowDesigner` |
 
 ### 详情 IA
@@ -432,15 +432,15 @@ React、Vue 与 MockApi 的发布依赖清单均固定 npm `3.0.2`，workspace �
 
 详情表单统一 `labelPosition="top"` / `label-position="top"`；手机 DetailShell 设 `min-h-[32rem]`，`md` 起回到 `min-h-0`，避免被页头和身份切换区挤空。未知审批 id 的页内空态不显示派生的「审批中」标签。
 
-审批详情按 `currentStepKey` 查找节点（含嵌套节点），找不到时取活动节点。表单权限、按钮策略和签核方式都取自该节点。有任务列表时，只有持有该节点待办的用户可审批。待办按处理人 ID 或姓名匹配。可注册用户名的比较规则与 MockApi 一致，去除 .NET 定义的首尾空白后按 `OrdinalIgnoreCase` 比较非空标识。3.0.2 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；加签位置取节点配置（缺省为前、后）与签核限制的交集，交集为空时隐藏加签。或签仅允许前加签，带任务的会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
+审批详情按 `currentStepKey` 查找节点（含嵌套节点），找不到时取活动节点。表单权限、按钮策略和签核方式都取自该节点。有任务列表时，只有持有该节点待办的用户可审批。待办按处理人 ID 或姓名匹配。可注册用户名的比较规则与 MockApi 一致，去除 .NET 定义的首尾空白后按 `OrdinalIgnoreCase` 比较非空标识。3.0.3 的 `WorkflowActionBar.onAction(item, payload)` 返回 `void`，确认层不会等待 API；页面自己锁定提交，失败保留表单及动作参数并提供重试。评论由页面自定义 Modal 提交，API 错误显示在 Modal 内，失败不关弹层、不清草稿，成功才关闭。详情切换 ID / 演示身份会取消旧读取并清空旧数据；跨标签身份通过 storage 事件同步，动作请求固定提交时身份。评论不校验或提交表单，成功后保留未提交草稿；SchemaForm 先校验再设 disabled。转交和加签通过真实通讯录驱动 `AssigneePicker`，失败时禁空选并提供重试；当前 `WorkflowAssigneePickerContext.onChange(actor)` 为单人回传，加签提交只取当前选中一人，确保界面和请求一致；加签位置取节点配置（缺省为前、后）与签核限制的交集并显式传给 `WorkflowActionBar`，交集为空数组时上游不渲染加签项，页面不再过滤动作或拦截提交。或签仅允许前加签，带任务的会签仅最后一名未审批人可后加签。发起弹层从通讯录生成处理人选项，标题 trim / 必填 / 120 字、说明 2000 字（发起表单没有金额字段，金额 32 字的限制在详情表单的「金额 / 天数」上），使用自定义页脚并防止重复提交。
 
 操作入口还会判断依次签是否轮到本人。本人的 `active` 票可以直接操作；本人的票仍为 `pending` 时，只有同节点没有 `active` / `blocked` 票且它是首个 `pending` 票才开放操作。无任务列表时按当前节点的 `actor` 或 `actors` 判断，不依赖实例 `assignee`。
 
-MockApi 在 `src/approvals.ts` 按[审批契约](api/approvals.md)校验操作人。常规推进时按深度优先顺序调用 Core 的 `reduceWorkflowAction`，再恢复树形结构，完成加签、退回和待办顺序补正后派生处理人。加签补正见[上游需求 2.7](tigercat-upstream-requirements.md#workflow-reduce-addsign)。
+MockApi 在 `src/approvals.ts` 按[审批契约](api/approvals.md)校验操作人。常规推进时按深度优先顺序调用 Core 的 `reduceWorkflowAction`，归约后恢复树形结构与待办顺序并派生处理人。`end` / `condition` 的实例结束语义差异，以及退回目标走完前每次成功动作后的游标重落位，仍由 MockApi 按 .NET 契约桥接，见[审批契约](api/approvals.md)。
 
 ### Designer
 
-`/workflow-designer` 直接使用 Tigercat 3.0.2 的 `WorkflowDesigner`：画布是摘要卡；点选后右侧 Inspector（标题/类型 + 四 Tab：审批人 / 操作按钮 / 表单权限 / 高级）。传入发起 `APPROVAL_DETAIL_SCHEMA`，字段权限矩阵才有行。节点下「在后方插入」加兄弟，不是 child。默认种子是请假/采购演示：条件分支 + 主管会签 + 财务会签 + 抄送 + 结束；会签人写 `actors[]` / `approverPolicy`。保存草稿 / 发布前跑 `validateWorkflowDesigner`（缺发起/结束、空审批人、无分支、按钮全关），阻塞项进页内 Alert 与库 banner，发布被拦住。下方 `WorkflowViewer` 绑定同一份 `steps`。Designer / Viewer 均从双端 `lazyTigercat` 子路径懒加载。草稿成功保存后刷新会恢复；存储失败明确提示，损坏 JSON 回到默认。主管种子使用真实演示联系人王经理 / 李总监。按钮“发布（本机演示）”只做校验和本机保存，成功反馈明确未发布到引擎。
+`/workflow-designer` 直接使用 Tigercat 3.0.3 的 `WorkflowDesigner`：画布是摘要卡；点选后右侧 Inspector（标题/类型 + 四 Tab：审批人 / 操作按钮 / 表单权限 / 高级）。传入发起 `APPROVAL_DETAIL_SCHEMA`，字段权限矩阵才有行。节点下「在后方插入」加兄弟，不是 child。默认种子是请假/采购演示：条件分支 + 主管会签 + 财务会签 + 抄送 + 结束；会签人写 `actors[]` / `approverPolicy`。保存草稿 / 发布前跑 `validateWorkflowDesigner`（缺发起/结束、空审批人、无分支、按钮全关），阻塞项进页内 Alert 与库 banner，发布被拦住。下方 `WorkflowViewer` 绑定同一份 `steps`。Designer / Viewer 均从双端 `lazyTigercat` 子路径懒加载。草稿成功保存后刷新会恢复；存储失败明确提示，损坏 JSON 回到默认。主管种子使用真实演示联系人王经理 / 李总监。按钮“发布（本机演示）”只做校验和本机保存，成功反馈明确未发布到引擎。
 
 ### Do-NOT
 
@@ -455,7 +455,7 @@ MockApi 在 `src/approvals.ts` 按[审批契约](api/approvals.md)校验操作�
 
 `/content` 读取文章 `a1`；加载失败时提供重试，避免将默认正文误保存。编辑内容与附件一起保存，上传和选择按剩余 12 个附件名额计算，保存时禁编辑；取消上传会中止请求，重新加载恢复服务端文章。媒体读取 / 上传沿用 `media:view` / `media:upload`，内容保存仍只需登录。协作者为明确提示的本页备注。
 
-`/gallery` 的示例相册和轮播保留，已保存图片从媒体 API 分页读取。卡片封面显式使用 `AspectRatio fit="cover"`，由 3.0.2 的比例盒定位内容层并裁切，不再另加 `overflow-hidden`；子级 `Image` 仍需 `h-full w-full` 填满其自身包装层。标注首次保存示例时转 PNG 上传，随后写入标注；写入失败保留已上传 ID 与形状，重试不重复上传。裁剪等待 `ready`，从 `getCropResult().blob` 上传输出图；`cropRect` 是显示坐标，不用它冒充输出像素。提交时禁关闭和重复提交，失败保留抽屉、成功刷新“已保存”。图库卡片的多动作、瀑布流与轮播需要现有组合，`Gallery` 仅提供图片集与当前索引，保持现有组合。
+`/gallery` 的示例相册和轮播保留，已保存图片从媒体 API 分页读取。卡片封面显式使用 `AspectRatio fit="cover"`，由 3.0.3 的比例盒定位内容层并裁切，不再另加 `overflow-hidden`；子级 `Image` 仍需 `h-full w-full` 填满其自身包装层。标注首次保存示例时转 PNG 上传，随后写入标注；写入失败保留已上传 ID 与形状，重试不重复上传。裁剪等待 `ready`，从 `getCropResult().blob` 上传输出图；`cropRect` 是显示坐标，不用它冒充输出像素。提交时禁关闭和重复提交，失败保留抽屉、成功刷新“已保存”。图库卡片的多动作、瀑布流与轮播需要现有组合，`Gallery` 仅提供图片集与当前索引，保持现有组合。
 
 `/files` 每页 20 条，筛选和翻页清除旧选择。详情统一进入 `/files/:id`（`media:view`），双端 `page-map` 提供懒加载入口，Shell 高亮文件菜单并追加媒体详情面包屑，tags-view 复用文件管理标签。详情按 ID 读取，取消旧请求并清理旧数据，区分无效 ID / 404、403、加载失败与重试；展示元数据、只读标注和引用来源，使用 `CopyButton` 复制资源 URL 或站内链接。静态演示的上传框按默认白名单设置 `accept` 并列出格式。真实 API 模式允许选择部署配置扩展的格式，由服务端校验白名单和配对。两种模式均提示单文件上限 10 MB。MIME 或扩展名不受支持时，服务端分别返回「不支持的文件类型」或「不支持的文件扩展名」。文件上传失败保留原文件以重试，重复文件提供已有详情入口；删除前引用读取失败时禁止提交，普通删除与清理 Logo / 头像 / 文章附件的强制删除共用一个确认弹层。暗色使用主题 token。
 
