@@ -15,17 +15,17 @@ importers:
   Tigercat.Admin.MockApi:
     dependencies:
       '@expcat/tigercat-core':
-        specifier: 3.0.2
-        version: 3.0.2(tailwindcss@4.3.0)
+        specifier: 3.0.3
+        version: 3.0.3(tailwindcss@4.3.0)
 
   Tigercat.Admin.React:
     dependencies:
       '@expcat/tigercat-core':
-        specifier: 3.0.2
-        version: 3.0.2(tailwindcss@4.3.0)
+        specifier: 3.0.3
+        version: 3.0.3(tailwindcss@4.3.0)
       '@expcat/tigercat-react':
-        specifier: 3.0.2
-        version: 3.0.2(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(tailwindcss@4.3.0)
+        specifier: 3.0.3
+        version: 3.0.3(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(tailwindcss@4.3.0)
       '@microsoft/signalr':
         specifier: ^10.0.11
         version: 10.0.11
@@ -88,11 +88,11 @@ importers:
   Tigercat.Admin.Vue:
     dependencies:
       '@expcat/tigercat-core':
-        specifier: 3.0.2
-        version: 3.0.2(tailwindcss@4.3.0)
+        specifier: 3.0.3
+        version: 3.0.3(tailwindcss@4.3.0)
       '@expcat/tigercat-vue':
-        specifier: 3.0.2
-        version: 3.0.2(tailwindcss@4.3.0)(vue@3.5.35(typescript@5.9.3))
+        specifier: 3.0.3
+        version: 3.0.3(tailwindcss@4.3.0)(vue@3.5.35(typescript@5.9.3))
       '@microsoft/signalr':
         specifier: ^10.0.11
         version: 10.0.11
@@ -441,22 +441,22 @@ packages:
     resolution: {integrity: sha512-rZAP3aVgB9ds9KOeUSL+zZ21hPmo8dh6fnIFwRQj5EAZl9gzR7wxYbYXYysAM8CTqGmUGyp2S4kUdV17MnGuWQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@expcat/tigercat-core@3.0.2':
-    resolution: {integrity: sha512-HsMMvis2ythkEF4iLmM74WBCnXOTobMGn8U/oyRR38sPSVDLLTYFK8ItxzyjoQlpGH/uWdXjHX8STLK8BWS/UA==}
+  '@expcat/tigercat-core@3.0.3':
+    resolution: {integrity: sha512-r23FPZB539JAPDiaPeC6HLF12XFQoGfTF7XBuCnU53WIa9iADtdzf5E4icNZPrukKJtGOQA2yAQa/joUfogH6g==}
     peerDependencies:
       tailwindcss: ^4.0.0
     peerDependenciesMeta:
       tailwindcss:
         optional: true
 
-  '@expcat/tigercat-react@3.0.2':
-    resolution: {integrity: sha512-P9vmJgwF3AWjiDNOWf15cgc5TLjfyfiRb+07omxxfG7dWR1biTz50H/r1p01PsryGfOjFYNcog/DLHsCD/1OlQ==}
+  '@expcat/tigercat-react@3.0.3':
+    resolution: {integrity: sha512-t/r3x+CuMbm62EVnbURHr9tWrfZwzxkX3vNshrlKnyXjMxkEyNchbfvcQ2+XRe2sIHoQeL+kf72631uxueaXGA==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@expcat/tigercat-vue@3.0.2':
-    resolution: {integrity: sha512-+AXzPsG5EIm7qrXLcgwqKUzhtkUtmiUBXX0V0dEEK+q/1e9Mn9HJ7ReuFPMyk/BuYOcqcDjANw5r+5TgbDSf8A==}
+  '@expcat/tigercat-vue@3.0.3':
+    resolution: {integrity: sha512-FLempafOw7dArGSNCusi85OfWzUraEqCO3YfgOhBmBd+KDU4erO5g8ynSf+Vr0NhR6h/1vGdMN2ziZZxgB2BRg==}
     peerDependencies:
       vue: ^3.0.0
 
@@ -1874,23 +1874,23 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@expcat/tigercat-core@3.0.2(tailwindcss@4.3.0)':
+  '@expcat/tigercat-core@3.0.3(tailwindcss@4.3.0)':
     dependencies:
       '@floating-ui/dom': 1.8.0
     optionalDependencies:
       tailwindcss: 4.3.0
 
-  '@expcat/tigercat-react@3.0.2(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(tailwindcss@4.3.0)':
+  '@expcat/tigercat-react@3.0.3(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(tailwindcss@4.3.0)':
     dependencies:
-      '@expcat/tigercat-core': 3.0.2(tailwindcss@4.3.0)
+      '@expcat/tigercat-core': 3.0.3(tailwindcss@4.3.0)
       react: 19.2.6
       react-dom: 19.2.6(react@19.2.6)
     transitivePeerDependencies:
       - tailwindcss
 
-  '@expcat/tigercat-vue@3.0.2(tailwindcss@4.3.0)(vue@3.5.35(typescript@5.9.3))':
+  '@expcat/tigercat-vue@3.0.3(tailwindcss@4.3.0)(vue@3.5.35(typescript@5.9.3))':
     dependencies:
-      '@expcat/tigercat-core': 3.0.2(tailwindcss@4.3.0)
+      '@expcat/tigercat-core': 3.0.3(tailwindcss@4.3.0)
       vue: 3.5.35(typescript@5.9.3)
     transitivePeerDependencies:
       - tailwindcss
