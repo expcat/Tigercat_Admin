@@ -121,8 +121,15 @@ const account = safeParse<Session>(localStorage.getItem(SESSION_KEY))?.username 
 const userViews = ref(loadUserViews(account))
 const viewName = ref(userViews.value.activeViewName ?? '')
 const viewControlsOpen = ref(true)
+// 低于 md：与卡片模式 cardBreakpoint、Shell 左侧菜单隐藏断点一致。
+const NARROW_VIEWPORT_QUERY = '(max-width: 767px)'
+// 低于 md 时批量动作只在勾选后出现，断点与卡片模式、Shell 菜单一致。
+const narrowViewport = ref(window.matchMedia(NARROW_VIEWPORT_QUERY).matches)
 let viewControlsQuery: MediaQueryList | null = null
-const syncViewControls = () => { viewControlsOpen.value = !(viewControlsQuery?.matches ?? false) }
+const syncViewControls = () => {
+  viewControlsOpen.value = !(viewControlsQuery?.matches ?? false)
+  narrowViewport.value = viewControlsQuery?.matches ?? false
+}
 function onViewControlsToggle(event: Event) {
   viewControlsOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
@@ -787,6 +794,9 @@ const roleOptions = computed(() =>
   allRoles.value.map(r => ({ label: r.name, value: r.id }))
 )
 
+// 桌面始终显示批量按钮，零选择时由组件禁用；窄屏零选择时不渲染批量区。
+const showBulkActions = computed(() => !narrowViewport.value || selectedRowKeys.value.length > 0)
+
 const tableToolbar = computed(() => ({
   searchMode: 'remote' as const,
   searchValue: keyword.value,
@@ -802,7 +812,7 @@ const tableToolbar = computed(() => ({
       value: statusFilter.value,
     },
   ],
-  bulkActions: canEdit.value || canDelete.value
+  bulkActions: showBulkActions.value && (canEdit.value || canDelete.value)
     ? [
         ...(canEdit.value
           ? [
@@ -903,7 +913,7 @@ async function handleExport() {
 // ---- Lifecycle ----
 const unsubscribeSelection = subscribeWorkbenchSelection('users', keys => { selectedRowKeys.value = keys }, account)
 onMounted(() => {
-  viewControlsQuery = window.matchMedia('(max-width: 767px)')
+  viewControlsQuery = window.matchMedia(NARROW_VIEWPORT_QUERY)
   syncViewControls()
   viewControlsQuery.addEventListener('change', syncViewControls)
   persistWorkbench({

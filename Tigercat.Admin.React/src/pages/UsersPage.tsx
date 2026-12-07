@@ -93,6 +93,9 @@ const USER_CARD_LAYOUT: TableCardLayoutItem[] = [
   { key: 'actions', colSpan: 12, hideLabel: true },
 ];
 
+// 低于 md：与卡片模式 cardBreakpoint、Shell 左侧菜单隐藏断点一致。
+const NARROW_VIEWPORT_QUERY = '(max-width: 767px)';
+
 const INITIAL_FORM: UserFormData = {
   username: '',
   password: '',
@@ -130,6 +133,10 @@ function UsersPage() {
   const [userViews, setUserViews] = useState(() => loadUserViews(account));
   const [viewName, setViewName] = useState(userViews.activeViewName ?? '');
   const [viewControlsOpen, setViewControlsOpen] = useState(true);
+  // 低于 md 时批量动作只在勾选后出现，断点与卡片模式、Shell 菜单一致。
+  const [narrowViewport, setNarrowViewport] = useState(
+    () => window.matchMedia(NARROW_VIEWPORT_QUERY).matches,
+  );
   const savedWorkbench = useMemo(() => {
     const state = loadWorkbenchState('users', {
         queryState: { page: 1, pageSize: 10, status: null },
@@ -348,8 +355,11 @@ function UsersPage() {
   }, []);
 
   useEffect(() => {
-    const viewControlsQuery = window.matchMedia('(max-width: 767px)');
-    const syncViewControls = () => setViewControlsOpen(!viewControlsQuery.matches);
+    const viewControlsQuery = window.matchMedia(NARROW_VIEWPORT_QUERY);
+    const syncViewControls = () => {
+      setViewControlsOpen(!viewControlsQuery.matches);
+      setNarrowViewport(viewControlsQuery.matches);
+    };
     syncViewControls();
     viewControlsQuery.addEventListener('change', syncViewControls);
     persistWorkbench({
@@ -993,6 +1003,9 @@ function UsersPage() {
     [allRoles],
   );
 
+  // 桌面始终显示批量按钮，零选择时由组件禁用；窄屏零选择时不渲染批量区。
+  const showBulkActions = !narrowViewport || selectedRowKeys.length > 0;
+
   const tableToolbar = useMemo(
     () => ({
       searchMode: 'remote' as const,
@@ -1012,7 +1025,7 @@ function UsersPage() {
         },
       ],
       bulkActions:
-        canEdit || canDelete
+        showBulkActions && (canEdit || canDelete)
           ? [
               ...(canEdit
                 ? [
@@ -1051,6 +1064,7 @@ function UsersPage() {
       handleToolbarFiltersChange,
       keyword,
       selectedRowKeys,
+      showBulkActions,
       statusFilter,
     ],
   );
