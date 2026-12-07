@@ -224,6 +224,19 @@ html.compact .p2-main-header {
   box-shadow: none;
 }
 
+/* Tigercat NotificationCenter 给未读总数徽标和每条未读的圆点都加了 animate-pulse。圆点改为静止，未读状态另有
+   左侧竖条、加粗标题和「设为已读」按钮；总数徽标保留一处脉冲。系统要求减少动态效果时全部静止。
+   data-tiger-notification-center 是组件根节点自带的属性。 */
+[data-tiger-notification-center] span[aria-hidden="true"].animate-pulse {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tiger-notification-center] .animate-pulse {
+    animation: none;
+  }
+}
+
 @theme {
   --animate-shake: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
   --animate-fade-in-up: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;

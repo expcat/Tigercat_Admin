@@ -277,7 +277,15 @@ function GalleryPage() {
             {filtered.map((img, index) => (
               <Card key={img.id}>
                 <AspectRatio ratio={aspectRatioOf(img)} fit="cover" className="rounded-lg">
-                  <Image src={srcOf(img)} alt={img.title} fit="cover" className="h-full w-full" />
+                  <Image
+                    src={srcOf(img)}
+                    alt={img.title}
+                    fit="cover"
+                    lazy
+                    // 占位用静态色块，屏外还没加载的封面不各挂一个转圈动画
+                    placeholderRender={<div className="absolute inset-0 bg-[var(--tiger-surface-muted)]" />}
+                    className="h-full w-full"
+                  />
                 </AspectRatio>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <div className="min-w-0">

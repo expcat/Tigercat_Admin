@@ -274,7 +274,12 @@ async function applyCrop() {
       <Masonry :columns="MASONRY_COLUMNS" :gap="16">
         <Card v-for="(img, index) in filtered" :key="img.id">
           <AspectRatio :ratio="aspectRatioOf(img)" fit="cover" class-name="rounded-lg">
-            <Image :src="srcOf(img)" :alt="img.title" fit="cover" class="h-full w-full" />
+            <Image :src="srcOf(img)" :alt="img.title" fit="cover" :lazy="true" class="h-full w-full">
+              <!-- 占位用静态色块，屏外还没加载的封面不各挂一个转圈动画 -->
+              <template #placeholder>
+                <div class="absolute inset-0 bg-[var(--tiger-surface-muted)]" />
+              </template>
+            </Image>
           </AspectRatio>
           <div class="mt-3 flex items-center justify-between gap-2">
             <div class="min-w-0">
