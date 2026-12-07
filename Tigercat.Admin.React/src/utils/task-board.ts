@@ -12,30 +12,30 @@ const TASK_BOARD_COLUMN_DEFINITIONS: Omit<AdminTaskBoardColumn, 'cards'>[] = [
   {
     id: 'backlog',
     title: '需求池',
-    description: '记录已经确认但还未排期的事项。',
+    description: '已确认，未排期',
   },
   {
     id: 'todo',
     title: '待执行',
-    description: '已经进入当前迭代，等待领取执行。',
+    description: '当前迭代，待领取',
     wipLimit: 4,
   },
   {
     id: 'doing',
     title: '执行中',
-    description: '需要持续推进的当前异步任务。',
+    description: '需持续推进',
     wipLimit: 3,
   },
   {
     id: 'review',
     title: '待验收',
-    description: '功能已完成，等待验收或联调确认。',
+    description: '待验收或联调确认',
     wipLimit: 2,
   },
   {
     id: 'done',
     title: '已完成',
-    description: '已完成并可回看结果的任务。',
+    description: '结果可回看',
   },
 ];
 

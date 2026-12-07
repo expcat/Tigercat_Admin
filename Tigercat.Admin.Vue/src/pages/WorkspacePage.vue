@@ -65,8 +65,8 @@ onBeforeUnmount(() => {
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <h2 class="font-semibold">{{ section.title }}</h2>
-              <Button v-if="!section.permission || has(section.permission)" size="sm" variant="outline" :disabled="sections[section.key].loading" @click="loadSection(section.key)">
-                {{ sections[section.key].error ? '重试' : '刷新' }}{{ section.title }}
+              <Button v-if="!section.permission || has(section.permission)" size="sm" variant="outline" :aria-label="`${sections[section.key].error ? '重试' : '刷新'}${section.title}`" :disabled="sections[section.key].loading" @click="loadSection(section.key)">
+                {{ sections[section.key].error ? '重试' : '刷新' }}
               </Button>
             </div>
           </template>

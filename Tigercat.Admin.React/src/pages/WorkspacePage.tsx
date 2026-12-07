@@ -61,11 +61,12 @@ export default function WorkspacePage() {
         {WORKSPACE_SECTIONS.map(section => {
           const state = sections[section.key];
           const permitted = !section.permission || has(section.permission);
+          const actionLabel = state.error ? '重试' : '刷新';
           return (
             <section key={section.key} aria-label={section.title} className="min-w-0">
               <Card header={<div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-semibold">{section.title}</h2>
-                {permitted && <Button size="sm" variant="outline" disabled={state.loading} onClick={() => void loadSection(section.key)}>{state.error ? '重试' : '刷新'}{section.title}</Button>}
+                {permitted && <Button size="sm" variant="outline" aria-label={`${actionLabel}${section.title}`} disabled={state.loading} onClick={() => void loadSection(section.key)}>{actionLabel}</Button>}
               </div>}>
                 <div className="space-y-3">
                   <Text tag="p" size="sm" color="secondary">{section.description}</Text>
