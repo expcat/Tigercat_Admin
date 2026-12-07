@@ -3,6 +3,7 @@ import {
   Component,
   lazy,
   Suspense,
+  useContext,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -20,6 +21,8 @@ import {
   useNavigate,
   useLocation,
   Outlet,
+  resolvePath,
+  UNSAFE_NavigationContext,
 } from 'react-router-dom';
 import { Container } from '@expcat/tigercat-react/Container';
 import { Alert } from '@expcat/tigercat-react/Alert';
@@ -105,7 +108,7 @@ function RouteLandingFinish({ onReady }: { onReady: () => void }) {
   const location = useLocation();
   useEffect(() => {
     onReady();
-  }, [location.pathname, location.search, onReady]);
+  }, [location.pathname, location.search, location.key, onReady]);
   return null;
 }
 
@@ -148,7 +151,7 @@ function GuestLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-(--tiger-bg-page,#f8fafc) p-4 flex items-center justify-center sm:p-6">
       <Container className="w-full max-w-4xl" padding={false}>
-        <Suspense fallback={<PageLoader />}>{children}</Suspense>
+        {children}
       </Container>
     </div>
   );
@@ -215,10 +218,8 @@ function ProtectedLayout({
       activeMenu={activeMenu}
       onNavigate={onNavigate}>
       <RouteErrorBoundary key={location.pathname} onError={onRouteLanded}>
-        <Suspense fallback={<PageLoader />}>
-          <RouteLandingFinish onReady={onRouteLanded} />
-          <Outlet context={homeContext} />
-        </Suspense>
+        <RouteLandingFinish onReady={onRouteLanded} />
+        <Outlet context={homeContext} />
       </RouteErrorBoundary>
       <Modal
         open={changeOpen}
@@ -296,6 +297,7 @@ function renderSchemaBusinessRoutes(
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { navigator } = useContext(UNSAFE_NavigationContext);
   const permission = usePermission();
   const menuSchema = useShellMenuSchema();
   const [menuSchemaReady, setMenuSchemaReady] = useState(false);
@@ -316,6 +318,12 @@ function App() {
   );
   const routeBarStartedRef = useRef(false);
 
+  const startRouteBar = useCallback(() => {
+    if (routeBarStartedRef.current) return;
+    routeBarStartedRef.current = true;
+    queueMicrotask(() => LoadingBar.start());
+  }, []);
+
   const finishRouteBar = useCallback(() => {
     if (routeBarStartedRef.current) {
       queueMicrotask(() => LoadingBar.finish());
@@ -324,16 +332,41 @@ function App() {
   }, []);
 
   useLayoutEffect(() => {
-    if (isProtectedAppPath(location.pathname)) {
-      queueMicrotask(() => LoadingBar.start());
-      routeBarStartedRef.current = true;
-    } else {
-      finishRouteBar();
-    }
+    const history = navigator as typeof navigator & {
+      location: { pathname: string; search: string };
+    };
+    const updateRouteBar = (to: Parameters<typeof history.push>[0]) => {
+      const nextPath = resolvePath(to, history.location.pathname);
+      const isSameLocation = nextPath.pathname === history.location.pathname
+        && nextPath.search === history.location.search;
+      if (!isSameLocation && isProtectedAppPath(nextPath.pathname)) startRouteBar();
+      else finishRouteBar();
+    };
+    const originalPush = history.push;
+    const originalReplace = history.replace;
+    const push = originalPush.bind(history);
+    const replace = originalReplace.bind(history);
+    history.push = (to, state, options) => {
+      updateRouteBar(to);
+      push(to, state, options);
+    };
+    history.replace = (to, state, options) => {
+      updateRouteBar(to);
+      replace(to, state, options);
+    };
+    const handlePopState = () => {
+      if (isProtectedAppPath(history.location.pathname)) startRouteBar();
+      else finishRouteBar();
+    };
+    updateRouteBar(history.location);
+    window.addEventListener('popstate', handlePopState);
     return () => {
+      history.push = originalPush;
+      history.replace = originalReplace;
+      window.removeEventListener('popstate', handlePopState);
       finishRouteBar();
     };
-  }, [location.pathname, location.search, finishRouteBar]);
+  }, [navigator, startRouteBar, finishRouteBar]);
 
   const [changeForm, setChangeForm] = useState<ChangePasswordForm>({
     oldPassword: '',
@@ -594,101 +627,91 @@ function App() {
   return (
     <ConfigProvider locale={appLocale} theme="modern" colorScheme={colorScheme}>
       <div id="tiger-loading-bar-container-root" />
-      <Routes>
-      <Route element={<GuestRoute />}>
-        <Route
-          path="/login"
-          element={
-            <GuestLayout>
-              <LoginPage onSuccess={onLoginSuccess} />
-            </GuestLayout>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <GuestLayout>
-              <RegisterPage />
-            </GuestLayout>
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={
-            <GuestLayout>
-              <ForgotPasswordPage />
-            </GuestLayout>
-          }
-        />
-        <Route
-          path="/register-success"
-          element={
-            <GuestLayout>
-              <RegisterSuccessPage />
-            </GuestLayout>
-          }
-        />
-      </Route>
-
-      <Route element={<ProtectedRoute />}>
-        <Route
-          element={
-            <ProtectedLayout
-              user={session ? { username: session.username } : null}
-              activeMenu={activeMenu}
-              themePrefs={themePrefs}
-              onLogout={handleLogout}
-              onChangePassword={() => { setChangeError(''); setChangeOpen(true); }}
-              onToggleTheme={toggleThemeMode}
-              onUpdateTheme={updateTheme}
-              onProfile={() => navigate('/profile')}
-              onNavigate={handleNavigate}
-              changeOpen={changeOpen}
-              changeSaving={changeSaving}
-              changeError={changeError}
-              changeForm={changeForm}
-              onChangeField={handleChangeField}
-              onChangePasswordSubmit={handleChangePassword}
-              onCloseChangeModal={handleCloseChangeModal}
-              homeContext={homeContext}
-              onRouteLanded={finishRouteBar}
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route element={<GuestRoute />}>
+            <Route
+              path="/login"
+              element={
+                <GuestLayout>
+                  <LoginPage onSuccess={onLoginSuccess} />
+                </GuestLayout>
+              }
             />
-          }>
-          {renderSchemaBusinessRoutes(boundRoutes)}
-          <Route element={<PermissionRoute code="media:view" />}><Route path="/files/:id" element={<FileDetailPage />} /></Route>
-          <Route element={<PermissionRoute code="user:create" />}><Route path="/import/:id" element={<ImportResultPage />} /></Route>
-          <Route path="/projects/:id" element={<ProjectDetailPage />} />
-          <Route path="/approvals/:id" element={<ApprovalDetailPage />} />
-        </Route>
-        <Route path="*" element={menuSchemaReady ? <Navigate to="/404" replace /> : <PageLoader />} />
-      </Route>
+            <Route
+              path="/register"
+              element={
+                <GuestLayout>
+                  <RegisterPage />
+                </GuestLayout>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <GuestLayout>
+                  <ForgotPasswordPage />
+                </GuestLayout>
+              }
+            />
+            <Route
+              path="/register-success"
+              element={
+                <GuestLayout>
+                  <RegisterSuccessPage />
+                </GuestLayout>
+              }
+            />
+          </Route>
 
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route
-        path="/403"
-        element={
-          <Suspense fallback={<PageLoader />}>
-            <ExceptionPage status={403} />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/404"
-        element={
-          <Suspense fallback={<PageLoader />}>
-            <ExceptionPage status={404} />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/500"
-        element={
-          <Suspense fallback={<PageLoader />}>
-            <ExceptionPage status={500} />
-          </Suspense>
-        }
-      />
-    </Routes>
+          <Route element={<ProtectedRoute />}>
+            <Route
+              element={
+                <ProtectedLayout
+                  user={session ? { username: session.username } : null}
+                  activeMenu={activeMenu}
+                  themePrefs={themePrefs}
+                  onLogout={handleLogout}
+                  onChangePassword={() => { setChangeError(''); setChangeOpen(true); }}
+                  onToggleTheme={toggleThemeMode}
+                  onUpdateTheme={updateTheme}
+                  onProfile={() => navigate('/profile')}
+                  onNavigate={handleNavigate}
+                  changeOpen={changeOpen}
+                  changeSaving={changeSaving}
+                  changeError={changeError}
+                  changeForm={changeForm}
+                  onChangeField={handleChangeField}
+                  onChangePasswordSubmit={handleChangePassword}
+                  onCloseChangeModal={handleCloseChangeModal}
+                  homeContext={homeContext}
+                  onRouteLanded={finishRouteBar}
+                />
+              }>
+              {renderSchemaBusinessRoutes(boundRoutes)}
+              <Route element={<PermissionRoute code="media:view" />}><Route path="/files/:id" element={<FileDetailPage />} /></Route>
+              <Route element={<PermissionRoute code="user:create" />}><Route path="/import/:id" element={<ImportResultPage />} /></Route>
+              <Route path="/projects/:id" element={<ProjectDetailPage />} />
+              <Route path="/approvals/:id" element={<ApprovalDetailPage />} />
+            </Route>
+            <Route path="*" element={menuSchemaReady ? <Navigate to="/404" replace /> : <PageLoader />} />
+          </Route>
+
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route
+            path="/403"
+            element={<ExceptionPage status={403} />}
+          />
+          <Route
+            path="/404"
+            element={<ExceptionPage status={404} />}
+          />
+          <Route
+            path="/500"
+            element={<ExceptionPage status={500} />}
+          />
+        </Routes>
+      </Suspense>
       <MessageContainer />
     </ConfigProvider>
   );
