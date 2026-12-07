@@ -108,7 +108,7 @@ dotnet list Tigercat.Aspire/Tigercat.Aspire.csproj package --vulnerable --includ
 dotnet list Tigercat.ServiceDefaults/Tigercat.ServiceDefaults.csproj package --vulnerable --include-transitive
 ```
 
-Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把同一批用例再跑一遍。375 视口与 `colorScheme: dark` 是独立 project，只跑带对应 tag 的用例（`e2e/viewport-a11y.spec.ts`，含 `/tickets` 对话区窄屏无 Resizable、`/approvals/:id` ActionBar + 时间线不溢出）。焦点恢复与 Vue overlay 回归在 `e2e/overlay-focus.spec.ts`（含 Shell 挂件、页面 Drawer、`/profile` / `/analytics` 选择器、`/content` 下拉、`/gallery` 灯箱与 Drawer、`/calendar` Drawer 内选择器、`/tickets` 确认关闭、`/import` 字段映射 Select、`/jobs` CronEditor），走 Desktop。只跑标注用例用 `pnpm e2e:mobile` / `pnpm e2e:dark`（demo 配置对应 `e2e:demo:mobile` / `e2e:demo:dark`）。
+Playwright 默认 Desktop 项目会 `grepInvert` `@mobile` / `@dark`，避免把同一批用例再跑一遍。375 视口与 `colorScheme: dark` 是独立 project，只跑带对应 tag 的用例（`e2e/viewport-a11y.spec.ts`，含 `/tickets` 对话区窄屏无 Resizable、`/approvals/:id` ActionBar + 时间线不溢出）。焦点恢复与 Vue overlay 回归在 `e2e/overlay-focus.spec.ts`（含 Shell 挂件、页面 Drawer、`/profile` / `/analytics` 选择器、`/content` 下拉、`/gallery` 灯箱与 Drawer、`/calendar` Drawer 内选择器、`/tickets` 确认关闭、`/import` 字段映射 Select、`/jobs` CronEditor），走 Desktop。这些显示与焦点用例只在 demo 配置运行。`pnpm e2e:mobile` / `pnpm e2e:dark` 分别复用 `e2e:demo:mobile` / `e2e:demo:dark`，会先构建演示产物再筛选对应标记。
 
 `pnpm e2e` 的 global setup 启动 API `55137`、React `54174`、Vue `54173`，demo preview 使用 React `55174`、Vue `55173`；Vite 与 preview 均用 `--strictPort` 锁定端口，启动前发现端口被占会明确失败。`dev:demo` 默认端口仍是 React `5174`、Vue `5173`，手动指定端口时应同时加 `--strictPort`。global teardown 只清理本轮进程组，已启动进程的 pid 只记在运行器进程的内存里：POSIX 下先发 SIGTERM，5 秒未退出再发 SIGKILL；仍无法退出时让 teardown 失败并列出进程名与 pid。
 
@@ -295,7 +295,7 @@ CI 的前端和 E2E 作业、Pages 的构建作业都由 `pnpm/action-setup@v4` 
 - `backend`：启动一次性 Redis 8.2 服务，设置 `TIGERCAT_TEST_REDIS=127.0.0.1:6379` 后运行 `dotnet test Tigercat.Admin.sln`，覆盖 6 条 Redis 集成用例。
 - `frontend`：`pnpm typecheck` 与 `pnpm build`（并构建 Pages 演示产物）
 
-E2E 仍是单 worker（Playwright `workers: 1`），在矩阵通过后跑 demo E2E、双端 E2E、链接检查和 PostgreSQL SQL 生成。链接检查为 GitHub 外链设置 User-Agent，遇到 429 会重试。本地和 CI 使用同一份配置。**不要**把 `PublishAot` 或 native ILC publish 加进 CI。
+真实 API 的 E2E 主套件保持单 worker（Playwright `workers: 1`），避免 React 与 Vue 写用例互相影响共享 API 数据。静态演示套件使用 2 个 workers，每个浏览器上下文的 MockApi 数据独立。显示与焦点回归只在生产构建的演示套件运行，不在主套件重复执行。CI 在矩阵通过后跑 demo E2E、双端 E2E、链接检查和 PostgreSQL SQL 生成。链接检查为 GitHub 外链设置 User-Agent，遇到 429 会重试。本地和 CI 使用同一份配置。**不要**把 `PublishAot` 或 native ILC publish 加进 CI。
 
 发布前建议执行：
 
@@ -303,7 +303,7 @@ E2E 仍是单 worker（Playwright `workers: 1`），在矩阵通过后跑 demo E
 dotnet test Tigercat.Admin.sln
 pnpm build:frontend
 pnpm build:demo
-pnpm e2e:demo
+pnpm exec playwright test --config=playwright.demo.config.ts
 pnpm e2e
 pnpm db:script:postgres
 pnpm run check:links

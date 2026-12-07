@@ -9,7 +9,8 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: /demo-static\.spec\.ts|exception-routes\.spec\.ts|auth-flows\.spec\.ts|tags-view\.spec\.ts|lock-screen\.spec\.ts|shell-watermark-theme\.spec\.ts|viewport-a11y\.spec\.ts|overlay-focus\.spec\.ts/,
   fullyParallel: false,
-  workers: 1,
+  // 静态预览只读，MockApi 数据隔离在各浏览器上下文的 sessionStorage。
+  workers: 2,
   timeout: 30_000,
   expect: {
     timeout: 10_000,
