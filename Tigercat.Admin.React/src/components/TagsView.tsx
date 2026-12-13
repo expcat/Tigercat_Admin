@@ -5,8 +5,7 @@ import {
   DropdownItem,
   DropdownMenu,
 } from '@expcat/tigercat-react/Dropdown';
-import { Tag } from '@expcat/tigercat-react/Tag';
-import { MoreHorizontalIcon } from './Icons';
+import { MoreHorizontalIcon, XIcon } from './Icons';
 import { TAGS_VIEW_HOME_KEY } from '../utils/tags-view';
 
 interface TagsViewProps {
@@ -78,7 +77,11 @@ export function TagsView({
               tabIndex={0}
               aria-selected={isActive}
               title={title}
-              className="shrink-0 cursor-pointer"
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[var(--tiger-radius-sm)] px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--tiger-focus-ring) ${
+                isActive
+                  ? 'bg-(--tiger-outline-bg-hover) font-medium text-(--tiger-primary)'
+                  : 'text-(--tiger-text-secondary) hover:bg-(--p2-hover-fill) hover:text-(--tiger-text)'
+              }`}
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('button')) {
                   return;
@@ -92,20 +95,21 @@ export function TagsView({
                   onSelect(key);
                 }
               }}>
-              <Tag
-                variant={isActive ? 'primary' : 'default'}
-                size="sm"
-                closable={!pinned}
-                closeAriaLabel={`关闭${title}`}
-                className="whitespace-nowrap"
-                onClose={(event) => {
-                  restoreTabFocus.current = event.currentTarget === document.activeElement;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onClose(key);
-                }}>
-                {title}
-              </Tag>
+              {title}
+              {!pinned ? (
+                <button
+                  type="button"
+                  aria-label={`关闭${title}`}
+                  className="inline-flex h-5 w-5 -me-1 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tiger-radius-sm)] text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--tiger-focus-ring)"
+                  onClick={(event) => {
+                    restoreTabFocus.current = event.currentTarget === document.activeElement;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onClose(key);
+                  }}>
+                  <XIcon size={12} aria-hidden />
+                </button>
+              ) : null}
             </span>
           );
         })}

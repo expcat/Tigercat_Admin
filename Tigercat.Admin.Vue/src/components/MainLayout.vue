@@ -215,7 +215,7 @@ watch(
       @close="handleSidebarClose"
       @after-close="focusSidebarToggle"
     >
-      <div id="main-sidebar" class="h-full">
+      <div id="main-sidebar" data-collapsed="false" class="h-full">
         <MainSidebar 
           :collapsed="false"
           v-model:active-menu="selectedMenuKey"
@@ -231,6 +231,7 @@ watch(
     <div
       v-if="!isMobile"
       id="main-sidebar"
+      :data-collapsed="collapsed ? 'true' : 'false'"
       class="relative h-full shrink-0 overflow-hidden"
     >
       <MainSidebar 

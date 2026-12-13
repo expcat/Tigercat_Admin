@@ -57,25 +57,21 @@ const highlights = [
     title: '内容与媒体',
     description: '上传文件、查看媒体详情、标注与引用，并复制资源链接。',
     icon: <CompassIcon size={24} className="text-(--tiger-primary)" />,
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
   },
   {
     title: 'CSV 用户导入',
     description: 'UTF-8 CSV 字段映射、预览校验与逐行结果，刷新可恢复导入任务。',
     icon: <LockIcon size={24} className="text-(--tiger-primary)" />,
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
   },
   {
     title: '协作与审批',
     description: '我的工作台汇集任务、共享通知与团队日程，审批明确使用独立演示身份。',
     icon: <ZapIcon size={24} className="text-(--tiger-warning,#d97706)" />,
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
   },
   {
     title: '报表与外观',
     description: '统计预览、导出与打印共用数据，支持窄屏及深浅色主题。',
     icon: <PaletteIcon size={24} className="text-(--tiger-success,#16a34a)" />,
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
   },
 ];
 
@@ -260,7 +256,7 @@ function AboutPage() {
             {getInfoCards(info).map((item) => (
               <div
                 key={item.label}
-                className="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)">
+                className="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4">
                 <div
                   className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${item.iconClassName}`}>
                   {item.icon}
@@ -286,7 +282,7 @@ function AboutPage() {
           {highlights.map((item) => (
             <div
               key={item.title}
-              className={`flex items-start gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-linear-to-br ${item.className}`}>
+              className="flex items-start gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4">
               <div className="w-10 h-10 rounded-lg bg-(--tiger-surface,#ffffff) flex items-center justify-center text-xl">
                 {item.icon}
               </div>
@@ -306,11 +302,11 @@ function AboutPage() {
 
       <Card header={<Text weight="bold">常用入口</Text>}>
         <div className="flex flex-wrap gap-4">
-          <RouterLink className="p2-text-primary underline" to="/workspace">我的工作台</RouterLink>
-          {hasPerm('media:view') && <RouterLink className="p2-text-primary underline" to="/files">文件管理与媒体详情</RouterLink>}
-          {hasPerm('user:create') && <RouterLink className="p2-text-primary underline" to="/import">CSV 导入与结果</RouterLink>}
-          <RouterLink className="p2-text-primary underline" to="/reports">报表预览与打印</RouterLink>
-          <RouterLink className="p2-text-primary underline" to="/help">帮助中心</RouterLink>
+          <RouterLink className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/workspace">我的工作台</RouterLink>
+          {hasPerm('media:view') && <RouterLink className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/files">文件管理与媒体详情</RouterLink>}
+          {hasPerm('user:create') && <RouterLink className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/import">CSV 导入与结果</RouterLink>}
+          <RouterLink className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/reports">报表预览与打印</RouterLink>
+          <RouterLink className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/help">帮助中心</RouterLink>
         </div>
       </Card>
 
@@ -320,7 +316,7 @@ function AboutPage() {
           {techStack.map((item) => (
             <div
               key={item.label}
-              className="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)">
+              className="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4">
               <div
                 className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${item.iconClassName}`}>
                 {item.icon}
@@ -344,7 +340,7 @@ function AboutPage() {
           {systemInfo.map((item) => (
             <div
               key={item.label}
-              className="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)">
+              className="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4">
               <div
                 className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${item.iconClassName}`}>
                 {item.icon}

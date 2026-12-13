@@ -25,7 +25,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PermissionGuard } from '../components/PermissionGuard';
 import {
   ShieldIcon,
-  UserPlusIcon,
+  PlusIcon,
   DownloadIcon,
 } from '../components/Icons';
 import {
@@ -726,63 +726,63 @@ function RolesPage() {
           { label: '权限中心', variant: 'primary' },
           { label: '已启用', variant: 'success' },
         ]}
+        extra={
+          <>
+            <PermissionGuard code="role:view">
+              <Button variant="outline" onClick={openExportModal}>
+                <span className="flex items-center gap-1">
+                  <DownloadIcon size={16} />
+                  导出
+                </span>
+              </Button>
+            </PermissionGuard>
+            <PermissionGuard code="role:create">
+              <Button className="js-roles-create" variant="primary" onClick={openCreateModal}>
+                <span className="flex items-center gap-1">
+                  <PlusIcon size={16} />
+                  新增角色
+                </span>
+              </Button>
+            </PermissionGuard>
+          </>
+        }
       />
-
-      <div className="flex flex-wrap justify-end gap-2">
-        <PermissionGuard code="role:view">
-          <Button variant="outline" onClick={openExportModal}>
-            <span className="flex items-center gap-1">
-              <DownloadIcon size={16} />
-              导出
-            </span>
-          </Button>
-        </PermissionGuard>
-        <PermissionGuard code="role:create">
-          <Button className="js-roles-create" variant="primary" onClick={openCreateModal}>
-            <span className="flex items-center gap-1">
-              <UserPlusIcon size={16} />
-              新增角色
-            </span>
-          </Button>
-        </PermissionGuard>
-      </div>
-
-      <div className="p2-muted-panel px-4 py-3 text-sm">
-        {serverPaginationHint}
-      </div>
 
       {loadError && <div role="alert" className="p2-muted-panel flex items-center justify-between gap-3 p-4">
         <span>{loadError}</span><Button variant="outline" onClick={() => { void loadRoles(); }}>重试加载角色</Button>
       </div>}
 
-      <DataTableWithToolbar
-        columns={columns as unknown as TableColumn<Record<string, unknown>>[]}
-        dataSource={roles as unknown as Record<string, unknown>[]}
-        loading={loading}
-        pagination={paginationConfig}
-        hiddenColumnKeys={hiddenColumnKeys}
-        rowSelection={{
-          selectedRowKeys,
-        }}
-        sort={sortState}
-        columnLockable
-        rowKey="id"
-        rowClassName={roleRowClassName}
-        cardClassName={roleRowClassName}
-        hoverable
-        striped
-        responsiveMode="card"
-        cardBreakpoint="md"
-        cardLayout={ROLE_CARD_LAYOUT}
-        emptyText="暂无角色数据"
-        className="p2-table-toolbar-stack"
-        toolbar={tableToolbar}
-        onPageChange={handlePageChange}
-        onPageSizeChange={handlePageSizeChange}
-        onSelectionChange={handleSelectionChange}
-        onSortChange={handleSortChange}
-        onHiddenColumnKeysChange={handleHiddenColumnsChange}
-      />
+      <div className="p2-table-toolbar-stack min-w-0">
+        <p className="m-0 mb-3 text-sm p2-text-secondary md:mb-0 md:px-4 md:pt-3">{serverPaginationHint}</p>
+        <DataTableWithToolbar
+          columns={columns as unknown as TableColumn<Record<string, unknown>>[]}
+          dataSource={roles as unknown as Record<string, unknown>[]}
+          loading={loading}
+          pagination={paginationConfig}
+          hiddenColumnKeys={hiddenColumnKeys}
+          rowSelection={{
+            selectedRowKeys,
+          }}
+          sort={sortState}
+          columnLockable
+          rowKey="id"
+          rowClassName={roleRowClassName}
+          cardClassName={roleRowClassName}
+          hoverable
+          striped
+          responsiveMode="card"
+          cardBreakpoint="md"
+          cardSelectionPosition="title-inline"
+          cardLayout={ROLE_CARD_LAYOUT}
+          emptyText="暂无角色数据"
+          toolbar={tableToolbar}
+          onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
+          onSelectionChange={handleSelectionChange}
+          onSortChange={handleSortChange}
+          onHiddenColumnKeysChange={handleHiddenColumnsChange}
+        />
+      </div>
 
       {/* Create / Edit Modal */}
       <Modal
@@ -845,16 +845,17 @@ function RolesPage() {
           {permissionLoading ? (
             <div role="status" className="p2-text-secondary py-8 text-center">权限目录加载中...</div>
           ) : permissionLoadError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--tiger-border,#e2e8f0) p-3">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--tiger-border,#e2e8f0)/30 p-3">
               <span>{permissionLoadError}</span>
               <Button variant="outline" onClick={() => { void loadPermissions(); }}>重试加载权限</Button>
             </div>
-          ) : <div className="max-h-96 overflow-y-auto rounded-lg border border-(--tiger-border,#e2e8f0) p-3">
+          ) : <div className="max-h-96 overflow-y-auto rounded-lg border border-(--tiger-border,#e2e8f0)/30 p-3">
             <Tree
               treeData={permissionTreeData}
               checkable
               blockNode
               searchable
+              showLine
               defaultExpandAll
               checkStrategy="child"
               checkedKeys={permConfigIds}

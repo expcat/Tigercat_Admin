@@ -28,6 +28,17 @@ function RegisterPage() {
     password: '',
   });
   const [loading, setLoading] = useState(false);
+  const [stackedLabels, setStackedLabels] = useState(
+    () => window.matchMedia('(max-width: 639px)').matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)');
+    const sync = () => setStackedLabels(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  const labelPosition = stackedLabels ? 'top' : 'left';
 
   const handleRegister = async () => {
     if (requestRef.current) return;
@@ -69,10 +80,10 @@ function RegisterPage() {
       } as React.CSSProperties}
     >
       {/* Left side: branding/decoration */}
-      <div className="hidden md:flex md:w-[42%] bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-600 p-8 flex-col justify-between text-white relative overflow-hidden">
+      <div className="p2-guest-panel-join hidden md:flex md:w-[42%] p-8 flex-col justify-between text-white relative overflow-hidden">
         {/* Glow blobs */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-pink-400/20 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 dark:bg-white/5 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 bg-pink-400/20 dark:bg-pink-300/10 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
         {/* Grid pattern overlay */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none" />
 
@@ -107,7 +118,7 @@ function RegisterPage() {
       </div>
 
       {/* Right side: register form */}
-      <div className="w-full md:w-[58%] p-8 md:p-10 flex flex-col justify-center">
+      <div className="w-full md:w-[58%] p-8 md:p-10 flex flex-col justify-center min-w-0">
         <div className="md:hidden flex items-center justify-center gap-3 mb-6">
           <LogoIcon size={48} className="shadow-md rounded-xl" />
           <h2 className="p2-text-primary text-xl font-bold">Tigercat Admin</h2>
@@ -119,7 +130,7 @@ function RegisterPage() {
         </div>
 
         <Card variant="transparent" className="p-0">
-          <Form value={form as unknown as Record<string, unknown>} rules={authRules} labelWidth={88} loading={loading} onSubmit={({ valid }) => { if (valid) void handleRegister(); }}>
+          <Form value={form as unknown as Record<string, unknown>} rules={authRules} labelWidth={88} labelPosition={labelPosition} loading={loading} onSubmit={({ valid }) => { if (valid) void handleRegister(); }}>
             <FormItem name="username" label="用户名">
               <Input
                 value={form.username || ''}

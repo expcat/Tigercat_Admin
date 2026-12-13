@@ -368,6 +368,7 @@ function NotificationsPage() {
       </MetricGrid>
 
       <Card title="通知中心组件验证">
+        <div className="p2-notification-verify">
         <NotificationCenter
           title="后台通知"
           loading={loading || savingRead || submitting}
@@ -384,6 +385,7 @@ function NotificationsPage() {
           onItemReadChange={handleItemReadChange}
           onMarkAllRead={handleMarkAllRead}
         />
+        </div>
       </Card>
 
       <Card>

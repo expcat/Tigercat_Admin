@@ -540,7 +540,8 @@ const columns = computed<TableColumn[]>(() => {
         h('div', { class: 'flex items-center gap-2' }, [
           h(Avatar, {
             src: record.avatarUrl || undefined,
-            class: 'h-8 w-8',
+            bgColor: 'primary',
+            textColor: 'primaryForeground',
           }, () => String(record.username).charAt(0).toUpperCase()),
           h('span', String(record.username)),
         ]),
@@ -944,38 +945,35 @@ onBeforeUnmount(() => {
         { label: '核心模块', variant: 'primary' },
         { label: '运行中', variant: 'success' }
       ]"
-    />
-
-    <div class="flex flex-wrap justify-end gap-2">
-      <Button
-        v-permission="'user:view'"
-        variant="outline"
-        @click="openExportModal"
-      >
-        <span class="flex items-center gap-1">
-          <Icon name="download" :size="16" />
-          导出
-        </span>
-      </Button>
-      <Button
-        v-if="canCreate"
-        class="js-users-create"
-        @click="openCreateModal"
-      >
-        <span class="flex items-center gap-1">
-          <Icon name="userPlus" :size="16" />
-          新增用户
-        </span>
-      </Button>
-    </div>
-
-    <div class="p2-muted-panel px-4 py-3 text-sm">
-      {{ serverPaginationHint }}
-    </div>
+    >
+      <template #extra>
+        <Button
+          v-permission="'user:view'"
+          variant="outline"
+          @click="openExportModal"
+        >
+          <span class="flex items-center gap-1">
+            <Icon name="download" :size="16" />
+            导出
+          </span>
+        </Button>
+        <Button
+          v-if="canCreate"
+          class="js-users-create"
+          @click="openCreateModal"
+        >
+          <span class="flex items-center gap-1">
+            <Icon name="userPlus" :size="16" />
+            新增用户
+          </span>
+        </Button>
+      </template>
+    </PageHeader>
 
     <details class="p2-muted-panel" :open="viewControlsOpen" @toggle="onViewControlsToggle">
       <summary class="cursor-pointer px-4 py-3 text-sm font-medium md:hidden">视图管理</summary>
       <div class="space-y-2 border-t border-[var(--tiger-border)]/30 p-4 md:border-t-0">
+        <p class="p2-text-secondary text-sm">{{ serverPaginationHint }}</p>
         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <Select aria-label="用户筛选视图" placeholder="选择已保存视图" class="w-full sm:w-52"
             :model-value="userViews.activeViewName ?? undefined" clearable
@@ -1016,6 +1014,7 @@ onBeforeUnmount(() => {
           :striped="true"
           responsive-mode="card"
           card-breakpoint="md"
+          card-selection-position="title-inline"
           :card-layout="USER_CARD_LAYOUT"
           empty-text="暂无用户数据"
           :toolbar="tableToolbar"

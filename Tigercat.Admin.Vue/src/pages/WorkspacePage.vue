@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <h2 class="font-semibold">{{ section.title }}</h2>
-              <Button v-if="!section.permission || has(section.permission)" size="sm" variant="outline" :aria-label="`${sections[section.key].error ? '重试' : '刷新'}${section.title}`" :disabled="sections[section.key].loading" @click="loadSection(section.key)">
+              <Button v-if="!section.permission || has(section.permission)" size="sm" variant="ghost" :aria-label="`${sections[section.key].error ? '重试' : '刷新'}${section.title}`" :disabled="sections[section.key].loading" @click="loadSection(section.key)">
                 {{ sections[section.key].error ? '重试' : '刷新' }}
               </Button>
             </div>
@@ -80,9 +80,9 @@ onBeforeUnmount(() => {
             <template v-else>
               <Text v-if="sections[section.key].note" tag="p" size="sm" color="secondary">{{ sections[section.key].note }}</Text>
               <Text v-if="sections[section.key].total !== null" tag="p" size="sm" role="status">显示 {{ sections[section.key].items.length }} / 共 {{ sections[section.key].total }} 条</Text>
-              <ul v-if="sections[section.key].items.length" class="divide-y divide-(--tiger-border)" :aria-label="`${section.title}列表`">
+              <ul v-if="sections[section.key].items.length" class="divide-y divide-(--tiger-border)/30" :aria-label="`${section.title}列表`">
                 <li v-for="item in sections[section.key].items" :key="item.id" class="space-y-1 break-words py-3">
-                  <RouterLink v-if="item.href && (!item.permission || has(item.permission))" class="p2-text-primary underline" :to="item.href">{{ item.title }}</RouterLink>
+                  <RouterLink v-if="item.href && (!item.permission || has(item.permission))" class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" :to="item.href">{{ item.title }}</RouterLink>
                   <Text v-else tag="p">{{ item.title }}</Text>
                   <Text tag="p" size="sm" color="secondary">{{ item.description }}</Text>
                   <Text v-if="item.permission && !has(item.permission)" tag="p" size="sm" color="secondary">目标需要 {{ item.permission }} 权限</Text>
@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
               </ul>
               <Text v-else-if="sections[section.key].total !== null" tag="p">当前范围内暂无记录。</Text>
             </template>
-            <RouterLink v-if="!section.permission || has(section.permission)" class="p2-text-primary underline inline-block" :to="section.href">打开{{ section.key === 'tasks' ? '任务面板' : section.key === 'notifications' ? '通知中心' : section.key === 'calendar' ? '团队日历' : '审批中心' }}</RouterLink>
+            <RouterLink v-if="!section.permission || has(section.permission)" class="inline-block text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" :to="section.href">打开{{ section.key === 'tasks' ? '任务面板' : section.key === 'notifications' ? '通知中心' : section.key === 'calendar' ? '团队日历' : '审批中心' }}</RouterLink>
           </div>
         </Card>
       </section>

@@ -50,7 +50,7 @@ Monitor / Chat SignalR（`/hubs/monitor`、`/hubs/chat`）使用同一套会话 
 | 项目 | 18：8 条手写夹具加 `generateDemoProjects()` 的 10 条 |
 | 日历 | 5 条手写夹具加 `generateDemoCalendarEvents()` 的 12 条，日期相对本机当天 |
 
-生成器使用种子常量 `DEMO_CATALOG_SEED = 20261119`；当前标签页会话快照的根级字段 `catalogVersion` 记录目录版本，当前值为 `2026.11.19.4`，版本变化会重新播种。目录数据的 Mock 响应与真 API 形状相同，行数可不同；只有 Mock 日历日期相对当天，.NET 种子与已有数据库不改。JOB 与审批不属于这套目录生成器。`editor / editor123` 与 `viewer / viewer123` 仅存在于 Mock，API 模式没有这两个可登录账号，也不渲染演示场景开关。
+生成器使用种子常量 `DEMO_CATALOG_SEED = 20261119`（只决定目录用户在当天内的时间抖动，不固定日历日）；当前标签页会话快照的根级字段 `catalogVersion` 记录目录版本，当前值为 `2026.12.13.1`，版本变化会重新播种。目录用户的 `createdAt` 按当前 UTC 日铺开，同一 UTC 日得到同一组日期。目录通知和目录审计按播种时钟的小时偏移生成。手写任务截止时间、手写项目起止日与动态、手写通知时间也相对播种当天；Mock 日历仍按本机日。`.NET` 的任务、项目和日历种子使用与 Mock 手写数据相同的日偏移，并且只在缺行时写入，已有数据库不回填。不给 `.NET` 补历史用户。JOB 的示例窗口与审批不属于这套相对日期。`editor / editor123` 与 `viewer / viewer123` 仅存在于 Mock，API 模式没有这两个可登录账号，也不渲染演示场景开关。
 
 ## OpenAPI
 

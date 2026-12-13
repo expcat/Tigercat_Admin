@@ -250,7 +250,7 @@ function JobsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
-                <tr className="border-b border-(--tiger-border,#e5e7eb) text-left text-(--tiger-text-secondary,#64748b)">
+                <tr className="border-b border-(--tiger-border,#e5e7eb)/30 text-left text-(--tiger-text-secondary,#64748b)">
                   <th className="px-3 py-2 font-medium">任务名称</th>
                   {canEdit && <th className="px-3 py-2 font-medium text-right">操作</th>}
                   <th className="px-3 py-2 font-medium">状态</th>
@@ -263,7 +263,7 @@ function JobsPage() {
                 {jobs.map((job) => (
                   <tr
                     key={job.id}
-                    className={`cursor-pointer border-b border-(--tiger-border,#e5e7eb) transition-colors ${
+                    className={`cursor-pointer border-b border-(--tiger-border,#e5e7eb)/30 transition-colors ${
                       job.id === selectedId
                         ? 'bg-(--tiger-primary,#3b82f6)/5'
                         : 'hover:bg-(--tiger-bg-hover,#f1f5f9)'
@@ -274,7 +274,7 @@ function JobsPage() {
                       <div className="text-xs text-(--tiger-text-secondary,#64748b)">{job.id}</div>
                     </td>
                     {canEdit && <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                      <Button variant="outline" size="sm" disabled={loading || togglingId !== null || submitting} onClick={() => openEdit(job)}>
+                      <Button variant="ghost" size="sm" disabled={loading || togglingId !== null || submitting} onClick={() => openEdit(job)}>
                         <span className="mr-1 inline-flex align-middle">
                           <EditIcon size={14} />
                         </span>
@@ -329,7 +329,7 @@ function JobsPage() {
               height={240}
               scale="day"
               showToday
-              showProgress
+              showProgress={false}
               selectedId={selectedId}
               onTaskClick={(task) => setSelectedId(String(task.id))}
             />

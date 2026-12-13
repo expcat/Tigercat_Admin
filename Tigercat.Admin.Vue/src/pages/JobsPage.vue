@@ -255,7 +255,7 @@ onBeforeUnmount(() => listController?.abort())
       <div v-else class="overflow-x-auto">
         <table class="w-full min-w-[720px] border-collapse text-sm">
           <thead>
-            <tr class="border-b border-(--tiger-border,#e5e7eb) text-left text-(--tiger-text-secondary,#64748b)">
+            <tr class="border-b border-(--tiger-border,#e5e7eb)/30 text-left text-(--tiger-text-secondary,#64748b)">
               <th class="px-3 py-2 font-medium">任务名称</th>
               <th v-if="canEdit" class="px-3 py-2 font-medium text-right">操作</th>
               <th class="px-3 py-2 font-medium">状态</th>
@@ -268,7 +268,7 @@ onBeforeUnmount(() => listController?.abort())
             <tr
               v-for="job in jobs"
               :key="job.id"
-              class="cursor-pointer border-b border-(--tiger-border,#e5e7eb) transition-colors"
+              class="cursor-pointer border-b border-(--tiger-border,#e5e7eb)/30 transition-colors"
               :class="
                 job.id === selectedId
                   ? 'bg-(--tiger-primary,#3b82f6)/5'
@@ -281,7 +281,7 @@ onBeforeUnmount(() => listController?.abort())
                 <div class="text-xs text-(--tiger-text-secondary,#64748b)">{{ job.id }}</div>
               </td>
               <td v-if="canEdit" class="px-3 py-3 text-right" @click.stop>
-                <Button variant="outline" size="sm" :disabled="loading || togglingId !== null || submitting" @click="openEdit(job)">
+                <Button variant="ghost" size="sm" :disabled="loading || togglingId !== null || submitting" @click="openEdit(job)">
                   <Icon name="edit" :size="14" class="mr-1" />
                   编辑
                 </Button>
@@ -334,7 +334,7 @@ onBeforeUnmount(() => listController?.abort())
             :height="240"
             scale="day"
             show-today
-            show-progress
+            :show-progress="false"
             :selected-id="selectedId"
             @task-click="(task: GanttTask) => selectJob(String(task.id))"
           />

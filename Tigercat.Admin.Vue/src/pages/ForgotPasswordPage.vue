@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { Card } from '@expcat/tigercat-vue/Card'
@@ -30,6 +30,13 @@ const route = useRoute()
 const pageRef = ref<HTMLElement | null>(null)
 let request: AbortController | null = null
 onBeforeUnmount(() => request?.abort())
+const stackedLabels = ref(window.matchMedia('(max-width: 639px)').matches)
+const stackedQuery = window.matchMedia('(max-width: 639px)')
+const syncStackedLabels = () => {
+  stackedLabels.value = stackedQuery.matches
+}
+onMounted(() => stackedQuery.addEventListener('change', syncStackedLabels))
+onBeforeUnmount(() => stackedQuery.removeEventListener('change', syncStackedLabels))
 const current = ref(0)
 const loading = ref(false)
 const codeLoading = ref(false)
@@ -196,9 +203,9 @@ async function submitPassword() {
     class="flex flex-col md:flex-row w-full min-h-[500px] rounded-2xl overflow-x-clip overflow-y-visible shadow-lg border border-(--tiger-border,#e2e8f0)/30 bg-(--tiger-surface) animate-fade-in-up motion-reduce:animate-none"
     style="--tiger-primary: light-dark(#4f46e5, #a5b4fc); --tiger-primary-foreground: light-dark(#ffffff, #0f172a); --tiger-primary-hover: light-dark(#4338ca, #c7d2fe); --tiger-primary-disabled: light-dark(#c7d2fe, #3730a3); --tiger-focus-ring: light-dark(#4f46e5, #a5b4fc);"
   >
-    <div class="hidden md:flex md:w-[42%] bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 p-8 flex-col justify-between text-white relative overflow-hidden">
-      <div class="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
-      <div class="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
+    <div class="p2-guest-panel-auth hidden md:flex md:w-[42%] p-8 flex-col justify-between text-white relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-64 h-64 bg-white/10 dark:bg-white/5 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
+      <div class="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 dark:bg-blue-300/10 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
       <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none" />
 
       <div class="relative z-10">
@@ -219,7 +226,7 @@ async function submitPassword() {
             </div>
             <div class="flex items-center gap-3">
               <span class="flex items-center justify-center w-6 h-6 rounded-full bg-white/15 text-white font-semibold">3</span>
-              <span>完成后返回登录继续使用</span>
+              <span>完成后返回登录页继续使用</span>
             </div>
           </div>
         </div>
@@ -250,7 +257,7 @@ async function submitPassword() {
         </div>
 
         <Alert v-if="submitError" type="error" :title="submitError" class="mb-4" show-icon />
-        <Form v-if="current === 0" class="min-w-0" :label-width="72" @submit="submitIdentity">
+        <Form v-if="current === 0" class="min-w-0" :label-width="72" :label-position="stackedLabels ? 'top' : 'left'" @submit="submitIdentity">
           <FormItem label="账号">
             <div v-if="usePhoneMask" data-testid="forgot-phone-mask">
               <MaskInput
@@ -320,7 +327,7 @@ async function submitPassword() {
           </div>
         </Form>
 
-        <Form v-else-if="current === 1" :label-width="88" :loading="loading" @submit="submitPassword">
+        <Form v-else-if="current === 1" :label-width="88" :label-position="stackedLabels ? 'top' : 'left'" :loading="loading" @submit="submitPassword">
           <FormItem label="新密码">
             <Input
               name="password"

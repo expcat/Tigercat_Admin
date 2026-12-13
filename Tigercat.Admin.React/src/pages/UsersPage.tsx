@@ -824,7 +824,7 @@ function UsersPage() {
         cardTitle: true,
         render: (record) => (
           <div className="flex items-center gap-2">
-            <Avatar src={record.avatarUrl ?? undefined} className="h-8 w-8">
+            <Avatar src={record.avatarUrl ?? undefined} bgColor="primary" textColor="primaryForeground">
               {record.username.charAt(0).toUpperCase()}
             </Avatar>
             <span>{record.username}</span>
@@ -1098,30 +1098,27 @@ function UsersPage() {
           { label: '核心模块', variant: 'primary' },
           { label: '运行中', variant: 'success' },
         ]}
+        extra={
+          <>
+            <PermissionGuard code="user:view">
+              <Button variant="outline" onClick={openExportModal}>
+                <span className="flex items-center gap-1">
+                  <DownloadIcon size={16} />
+                  导出
+                </span>
+              </Button>
+            </PermissionGuard>
+            <PermissionGuard code="user:create">
+              <Button className="js-users-create" onClick={openCreateModal}>
+                <span className="flex items-center gap-1">
+                  <UserPlusIcon size={16} />
+                  新增用户
+                </span>
+              </Button>
+            </PermissionGuard>
+          </>
+        }
       />
-
-      <div className="flex flex-wrap justify-end gap-2">
-        <PermissionGuard code="user:view">
-          <Button variant="outline" onClick={openExportModal}>
-            <span className="flex items-center gap-1">
-              <DownloadIcon size={16} />
-              导出
-            </span>
-          </Button>
-        </PermissionGuard>
-        <PermissionGuard code="user:create">
-          <Button className="js-users-create" onClick={openCreateModal}>
-            <span className="flex items-center gap-1">
-              <UserPlusIcon size={16} />
-              新增用户
-            </span>
-          </Button>
-        </PermissionGuard>
-      </div>
-
-      <div className="p2-muted-panel px-4 py-3 text-sm">
-        {serverPaginationHint}
-      </div>
 
       <details
         className="p2-muted-panel"
@@ -1129,6 +1126,7 @@ function UsersPage() {
         onToggle={(event) => setViewControlsOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium md:hidden">视图管理</summary>
         <div className="space-y-2 border-t border-[var(--tiger-border)]/30 p-4 md:border-t-0">
+          <p className="p2-text-secondary text-sm">{serverPaginationHint}</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <Select aria-label="用户筛选视图" placeholder="选择已保存视图" className="w-full sm:w-52"
               value={userViews.activeViewName ?? undefined} clearable
@@ -1169,6 +1167,7 @@ function UsersPage() {
             striped
             responsiveMode="card"
             cardBreakpoint="md"
+            cardSelectionPosition="title-inline"
             cardLayout={USER_CARD_LAYOUT}
             emptyText="暂无用户数据"
             className="p2-table-toolbar-stack"

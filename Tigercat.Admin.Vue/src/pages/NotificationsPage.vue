@@ -326,6 +326,7 @@ onBeforeUnmount(() => {
     </MetricGrid>
 
     <Card title="通知中心组件验证">
+      <div class="p2-notification-verify">
       <NotificationCenter
         title="后台通知"
         :loading="loading || savingRead || submitting"
@@ -342,6 +343,7 @@ onBeforeUnmount(() => {
         @item-read-change="handleItemReadChange"
         @mark-all-read="handleMarkAllRead"
       />
+      </div>
     </Card>
 
     <Card>

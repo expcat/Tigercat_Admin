@@ -348,6 +348,7 @@ function MenusPage() {
             defaultExpandAll
             blockNode
             searchable
+            showLine
             ariaLabel="菜单树"
             emptyText="暂无菜单节点"
             onSelectedKeysChange={handleSelectedKeys}

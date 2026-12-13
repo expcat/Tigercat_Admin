@@ -227,59 +227,40 @@ function SettingsPage() {
         </Card>
       ) : (
         <>
-          <Card title="站点 Logo" className="overflow-hidden">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-              <div className="space-y-4 rounded-lg border border-dashed border-(--tiger-border,#e2e8f0) p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <Text weight="bold">站点 Logo</Text>
+          <Card title="站点 Logo">
+            <div className="space-y-4">
+              <div className="flex min-h-44 items-center justify-center rounded-lg bg-(--tiger-bg-hover,#f8fafc) p-4 sm:p-6">
+                {currentLogoUrl ? (
+                  <img
+                    src={currentLogoUrl}
+                    alt="站点 Logo 预览"
+                    className="max-h-28 max-w-full rounded-lg object-contain"
+                  />
+                ) : (
+                  <div className="p2-text-secondary flex flex-col items-center gap-3 text-center">
+                    <LogoIcon size={56} />
                     <Text size="sm" color="secondary">
-                      上传后会写入 site.logo 表单值，保存设置后建立媒体引用。
+                      暂无 Logo，上传后会在这里显示本地预览
                     </Text>
                   </div>
-                  <Tag variant="primary" size="sm">
-                    Media
-                  </Tag>
-                </div>
-
-                <div className="flex min-h-44 items-center justify-center rounded-lg bg-(--tiger-bg-hover,#f8fafc) p-4 sm:p-6">
-                  {currentLogoUrl ? (
-                    <img
-                      src={currentLogoUrl}
-                      alt="站点 Logo 预览"
-                      className="max-h-28 max-w-full rounded-lg object-contain"
-                    />
-                  ) : (
-                    <div className="p2-text-secondary flex flex-col items-center gap-3 text-center">
-                      <LogoIcon size={56} />
-                      <Text size="sm" color="secondary">
-                        暂无 Logo，上传后会在这里显示本地预览
-                      </Text>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button id="logo-upload-select" variant="outline" disabled={!canEdit || logoUploading || saving} onClick={() => logoInputRef.current?.click()}>
-                    {logoUploading ? '正在上传…' : '选择 Logo 图片'}
-                  </Button>
-                  <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" className="hidden" onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = '';
-                    if (file) void handleLogoUpload(file);
-                  }} />
-                  {logoUploading && <Button variant="outline" onClick={cancelLogoUpload}>取消上传</Button>}
-                  <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
-                </div>
-
-                <div className="p2-muted-panel space-y-1 break-all px-4 py-3 text-sm">
-                  <p>当前表单值：{currentLogoUrl || '未设置'}</p>
-                  <p>当前持久化值：{savedLogoUrl || '未设置'}</p>
-                </div>
+                )}
               </div>
 
-              <div className="p2-muted-panel flex items-center p-5 text-sm">
-                Logo 媒体被设置引用后，文件管理页会阻止直接删除；恢复默认值并保存后会解除引用。
+              <Text size="sm" color="secondary" className="break-all">
+                上传后会写入 site.logo 表单值，保存设置后建立媒体引用。当前表单值：{currentLogoUrl || '未设置'}。当前持久化值：{savedLogoUrl || '未设置'}。Logo 媒体被设置引用后，文件管理页会阻止直接删除；恢复默认值并保存后会解除引用。
+              </Text>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button id="logo-upload-select" variant="outline" disabled={!canEdit || logoUploading || saving} onClick={() => logoInputRef.current?.click()}>
+                  {logoUploading ? '正在上传…' : '选择 Logo 图片'}
+                </Button>
+                <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" className="hidden" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void handleLogoUpload(file);
+                }} />
+                {logoUploading && <Button variant="outline" onClick={cancelLogoUpload}>取消上传</Button>}
+                <Text size="sm" color="secondary">支持 PNG、JPEG、GIF、WebP、SVG，不超过 2 MB</Text>
               </div>
             </div>
           </Card>
@@ -294,11 +275,15 @@ function SettingsPage() {
                   <Text size="sm" weight="medium">
                     全局内容水印
                   </Text>
-                  <Tag
-                    variant={targetSettingKey === WATERMARK_SETTING_KEY ? 'warning' : 'primary'}
-                    size="sm">
-                    {WATERMARK_SETTING_KEY}
-                  </Tag>
+                  {targetSettingKey === WATERMARK_SETTING_KEY ? (
+                    <Tag variant="warning" size="sm">
+                      {WATERMARK_SETTING_KEY}
+                    </Tag>
+                  ) : (
+                    <Text size="sm" color="secondary" className="font-mono">
+                      {WATERMARK_SETTING_KEY}
+                    </Text>
+                  )}
                 </div>
                 <Text size="sm" color="secondary">
                   在内容区（含多标签条）叠加当前用户名与日期。立即生效，保存在本机；不影响内容页草稿水印演示。
@@ -334,11 +319,15 @@ function SettingsPage() {
                           <Text size="sm" weight="medium">
                             {item.description ?? item.key}
                           </Text>
-                          <Tag
-                            variant={targetSettingKey === item.key ? 'warning' : 'primary'}
-                            size="sm">
-                            {item.key}
-                          </Tag>
+                          {targetSettingKey === item.key ? (
+                            <Tag variant="warning" size="sm">
+                              {item.key}
+                            </Tag>
+                          ) : (
+                            <Text size="sm" color="secondary" className="font-mono">
+                              {item.key}
+                            </Text>
+                          )}
                         </div>
 
                         {ctrl.type === 'switch' ? (

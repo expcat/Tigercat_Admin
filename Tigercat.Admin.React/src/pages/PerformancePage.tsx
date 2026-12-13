@@ -389,7 +389,7 @@ function PerformancePage() {
                     return null;
                   }
                   return (
-                    <div className="grid h-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 border-b border-(--tiger-border,#e5e7eb) px-3 py-0.5 sm:flex sm:gap-3 sm:py-0">
+                    <div className="grid h-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 border-b border-(--tiger-border,#e5e7eb)/30 px-3 py-0.5 sm:flex sm:gap-3 sm:py-0">
                       <Tag variant={LOG_LEVEL_META[line.level].variant} size="sm">
                         {line.level}
                       </Tag>

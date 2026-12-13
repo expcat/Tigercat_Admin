@@ -225,7 +225,9 @@ function handleQuietHoursChange(index: 0 | 1, value: string | null) {
                 <Badge type="dot" variant="success" :standalone="false">
                   <Avatar
                     size="xl"
-                    class="font-bold bg-gradient-to-tr from-(--tiger-primary,#3b82f6) to-blue-400 text-white"
+                    bg-color="primary"
+                    text-color="primaryForeground"
+                    class="font-bold"
                   >
                     {{ avatarInitial }}
                   </Avatar>

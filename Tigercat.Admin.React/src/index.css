@@ -4,30 +4,44 @@
 @source "../node_modules/@expcat/tigercat-react/dist/**/*.{js,mjs}";
 @source "../node_modules/@expcat/tigercat-core/dist/**/*.{js,mjs}";
 
-/* ── Dark mode fallback variables ── */
+/* Aliases are absent from the modern preset, so a normal declaration wins.
+   Hex literals: the analytics heatmap reads --tiger-bg-hover via getComputedStyle. */
+:root {
+  --tiger-bg-page: #f1f5f9;
+  --tiger-bg-card: #ffffff;
+  --tiger-bg-hover: #f8fafc;
+  --p2-hover-fill: color-mix(in srgb, var(--tiger-text) 6%, transparent);
+  --p2-card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05);
+}
+
+/* Text and border match applyTheme's inline dark tokens. Preset names in
+   ConfigProvider's style tag still win until that inline write. */
 .dark {
   --tiger-primary: #6396ff;
   --tiger-primary-light: #203564;
   --tiger-primary-dark: #8db2ff;
-  --tiger-bg-page: #0d1117;
-  --tiger-bg-card: #161b22;
-  --tiger-bg-hover: #1b212c;
+  --tiger-bg-page: #0b1220;
+  --tiger-bg-card: #172033;
+  --tiger-bg-hover: #243044;
+  --p2-hover-fill: color-mix(in srgb, var(--tiger-text) 8%, transparent);
+  --p2-card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.24);
   --tiger-text: #f0f6fc;
   --tiger-text-secondary: #a8b3c1;
-  --tiger-border: #46586c;
-  --tiger-shadow: 0 1px 3px rgba(0,0,0,0.4);
-  /* Table 组件 Token（1.2.37+），锁定列背景跟随暗色主题 */
-  --tiger-component-table-bg: var(--tiger-bg-card);
-  --tiger-component-table-stripe-bg: var(--tiger-bg-page);
-  --tiger-component-table-hover-bg: var(--tiger-bg-hover);
-  --tiger-component-table-header-bg: var(--tiger-bg-page);
-  --tiger-tag-default-bg: var(--tiger-surface-muted, #1f2937);
-  --tiger-tag-primary-bg: color-mix(in srgb, var(--tiger-primary) 22%, var(--tiger-bg-card));
-  --tiger-tag-success-bg: color-mix(in srgb, var(--tiger-success, #4ade80) 22%, var(--tiger-bg-card));
-  --tiger-tag-warning-bg: color-mix(in srgb, var(--tiger-warning, #fbbf24) 22%, var(--tiger-bg-card));
-  --tiger-tag-danger-bg: color-mix(in srgb, var(--tiger-error, #f87171) 22%, var(--tiger-bg-card));
-  --tiger-tag-info-bg: color-mix(in srgb, var(--tiger-info, #60a5fa) 22%, var(--tiger-bg-card));
+  --tiger-border: #6b7c93;
   color-scheme: dark;
+}
+
+/* Content's own class uses surface-muted, which is lighter than cards in dark mode. */
+#main-content-scroll {
+  background-color: var(--tiger-bg-page);
+}
+
+/* Outline and danger-outline are the buttons that pair border-2 with the
+   primary or error text and border classes. Dashed upload triggers, the
+   task-board add-column control, and gallery thumbs do not. */
+button.border-2.text-\[var\(--tiger-primary\)\].border-\[var\(--tiger-primary\)\],
+button.border-2.text-\[var\(--tiger-error\)\].border-\[var\(--tiger-error\)\] {
+  border-width: 1px;
 }
 
 @layer components {
@@ -60,15 +74,9 @@
 
   .p2-muted-panel {
     border: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
-    border-radius: 0.5rem;
-    background: var(--tiger-bg-hover, #f8fafc);
-    color: var(--tiger-text-secondary, #64748b);
-  }
-
-  .p2-soft-surface {
-    border: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
-    border-radius: 0.5rem;
-    background: var(--tiger-bg-card, #ffffff);
+    border-radius: var(--tiger-radius-md);
+    background: var(--tiger-bg-hover);
+    color: var(--tiger-text-secondary);
   }
 
   .p2-icon-chip {
@@ -78,16 +86,18 @@
     color: var(--p2-chip-color);
   }
 
+  /* A tile sits inside a card, so it is a muted fill without its own outline. */
   .p2-action-tile {
-    border: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
-    border-radius: 0.5rem;
-    background: var(--tiger-bg-card, #ffffff);
-    color: var(--tiger-text, #1f2937);
+    border: 1px solid transparent;
+    border-radius: var(--tiger-radius-md);
+    background: var(--tiger-bg-hover);
+    color: var(--tiger-text);
+    transition: background-color 0.2s, border-color 0.2s;
   }
 
   .p2-action-tile:hover {
-    border-color: var(--tiger-primary, #3b82f6);
-    background: var(--tiger-bg-hover, #f3f4f6);
+    border-color: color-mix(in srgb, var(--tiger-primary) 40%, transparent);
+    background: color-mix(in srgb, var(--tiger-primary) 8%, var(--tiger-bg-card));
   }
 
   .p2-checkbox-row {
@@ -176,10 +186,6 @@
     transition: background-color 0.2s;
   }
 
-  .p2-header-user-btn:hover {
-    background: var(--tiger-surface-muted);
-  }
-
   .p2-header-user-btn:focus-visible {
     outline: 2px solid var(--tiger-focus-ring);
     outline-offset: 2px;
@@ -188,6 +194,16 @@
   .p2-header-chevron {
     color: var(--tiger-text-secondary);
     transition: transform 0.2s;
+  }
+
+  /* Default cards in the main column take one soft shadow. A card inside any card stays flat.
+     Kept in this layer so a hoverable card's utility shadow can still win on hover. */
+  #main-content-scroll .tiger-card-variant-default {
+    box-shadow: var(--p2-card-shadow);
+  }
+
+  #main-content-scroll .tiger-card .tiger-card-variant-default {
+    box-shadow: none;
   }
 }
 
@@ -298,6 +314,8 @@ html.compact .p2-main-header {
 .content-editor [role='toolbar'] {
   position: relative;
   z-index: 21;
+  border-bottom-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+  anchor-name: --p2-editor-toolbar;
 }
 
 @media (max-width: 767px) {
@@ -309,4 +327,325 @@ html.compact .p2-main-header {
   .content-editor [role='toolbar'] > * {
     flex-shrink: 0;
   }
+}
+
+/* ---- Shell: header buttons, tabs, sidebar, guest brand panels ---- */
+/* Unlayered, so these beat Tailwind @layer utilities (h-10, h-full, ghost
+   colors) without !important. The !p-0 / !hidden / sm:!inline-flex utilities
+   on these buttons already match the values we want. */
+.p2-header-icon-btn {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tiger-radius-md);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--tiger-text);
+  cursor: pointer;
+}
+
+.p2-header-icon-btn:hover,
+.p2-header-icon-btn[data-open='true'] {
+  background-color: var(--p2-hover-fill);
+}
+
+.p2-header-icon-btn:focus-visible {
+  outline: 2px solid var(--tiger-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Dropdown adds [:where(&)]:bg-transparent to its trigger. That utility sits in a
+   later layer than components, so the account trigger's hover fill has to be unlayered. */
+.p2-header-user-btn:hover,
+.p2-header-user-btn[aria-expanded='true'] {
+  background-color: var(--p2-hover-fill);
+}
+
+/* Stronger than the tab fill so the control still reads on the active
+   blue tab and on an inactive tab that is also hovered. */
+[data-testid='shell-tags-view'] [role='tab'] > button:hover,
+[data-testid='shell-tags-view'] [role='tab'] > button:focus-visible {
+  background-color: color-mix(in srgb, var(--tiger-text) 16%, transparent);
+}
+
+/* The count sits on the button corner, outside the 20px glyph. */
+.p2-header-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  transform: translate(25%, -25%);
+  pointer-events: none;
+}
+
+/* Inset selection only while the rail is wide. A 64px rail cannot spare 8px each side.
+   Portaled submenu popups stay outside #main-sidebar and keep component defaults. */
+#main-sidebar:not([data-collapsed='true']) [data-tiger-menuitem='true'] {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  border-radius: var(--tiger-radius-md);
+}
+
+#main-sidebar [data-tiger-menuitem='true'] {
+  font-size: 14px;
+  line-height: 24px;
+  min-height: 40px;
+}
+
+#main-sidebar:not([data-collapsed='true']) [data-tiger-menuitem='true']:hover:not([data-tiger-selected='true']) {
+  background-color: var(--p2-hover-fill);
+}
+
+#main-sidebar input[type='search'] {
+  border-radius: var(--tiger-radius-md);
+}
+
+#main-sidebar [data-tiger-menu] > div:has(> input[type='search']) {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+/* Guest brand panels. Dark stops stay in the same family but deep enough
+   that the page's pale primary button is the brightest accent. */
+.p2-guest-panel-auth {
+  background-image: linear-gradient(to bottom right, #2563eb, #4f46e5, #7c3aed);
+}
+
+.dark .p2-guest-panel-auth {
+  background-image: linear-gradient(to bottom right, #172554, #1e1b4b, #312e81);
+}
+
+.p2-guest-panel-join {
+  background-image: linear-gradient(to bottom right, #4f46e5, #7c3aed, #db2777);
+}
+
+.dark .p2-guest-panel-join {
+  background-image: linear-gradient(to bottom right, #1e1b4b, #2e1065, #500724);
+}
+
+/* ---- Data pages: activity feed, alerts ---- */
+
+/* Feed items are a log. Flat rows keep a long list from reading as stacked cards.
+   Tailwind v4 translate utilities set the translate property, not transform.
+   p-4 is 1rem; 0.5rem vertical padding brings a two-line row to about 72px. */
+[data-tiger-activity-feed] .tiger-activity-item {
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+  border-radius: var(--tiger-radius-lg);
+  box-shadow: none;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+[data-tiger-activity-feed] .tiger-activity-item:hover {
+  box-shadow: none;
+  transform: none;
+  translate: none;
+}
+
+/* The feed sets this inline from the old 1rem padding plus half the avatar.
+   Keep the dot on the avatar center after the padding change. */
+[data-tiger-activity-feed] .tiger-timeline {
+  --tiger-timeline-anchor-center: calc(1px + 0.5rem + (var(--tiger-component-avatar-size-sm, 2rem) / 2)) !important;
+}
+
+/* Alert has no class or data hook of its own and paints every type with the full
+   --tiger-border; the type hue is only on the icon and title. The root is matched by
+   its alertBaseClasses list. If upstream renames those classes this rule simply stops
+   applying and the component default returns. */
+.relative.overflow-hidden.flex.items-start.rounded-\[var\(--tiger-radius-md\)\].border.bg-\[var\(--tiger-surface\)\].border-\[var\(--tiger-border\)\] {
+  border-color: color-mix(in srgb, var(--p2-alert-accent, var(--tiger-border)) 30%, transparent);
+
+  &:has(.text-\[var\(--tiger-info\)\]) {
+    --p2-alert-accent: var(--tiger-info);
+  }
+
+  &:has(.text-\[var\(--tiger-success\)\]) {
+    --p2-alert-accent: var(--tiger-success);
+  }
+
+  &:has(.text-\[var\(--tiger-warning\)\]) {
+    --p2-alert-accent: var(--tiger-warning);
+  }
+
+  &:has(.text-\[var\(--tiger-error\)\]) {
+    --p2-alert-accent: var(--tiger-error);
+  }
+}
+
+/* ---- Admin pages: table workbench, notification center ---- */
+/* Transparent body cells paint this surface, so opaque fixed columns match the row.
+   Overflow stays visible so column settings, row menus, and focus rings are not clipped.
+   Below md the table is already card mode; an outer frame would nest cards. */
+@media (min-width: 768px) {
+  .p2-table-toolbar-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    background: var(--tiger-surface);
+    border: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
+    border-radius: var(--tiger-radius-lg);
+    box-shadow: var(--p2-card-shadow);
+  }
+
+  .p2-table-toolbar-stack .tiger-data-table-with-toolbar {
+    gap: 0;
+  }
+
+  .p2-table-toolbar-stack .tiger-data-table-toolbar {
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .p2-table-toolbar-stack nav[aria-label="分页"] {
+    border-top: 1px solid color-mix(in srgb, var(--tiger-border) 30%, transparent);
+    padding: 12px 16px;
+  }
+}
+
+.p2-table-toolbar-stack th {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.p2-table-toolbar-stack th button[aria-label^="锁定"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.p2-table-toolbar-stack th:hover button[aria-label^="锁定"],
+.p2-table-toolbar-stack th:focus-within button[aria-label^="锁定"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The library frame is the bordered card variant: 2px at full border strength.
+   Group tabs use the same full token. List rows already ask for 30%, restated
+   here so a failed opacity utility cannot leave a hard rule. */
+.p2-notification-verify [data-tiger-notification-center] .tiger-card-variant-bordered {
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+}
+
+.p2-notification-verify [data-tiger-notification-center] .border-b {
+  border-bottom-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+}
+
+/* ---- Collaboration pages: calendar, tickets, editor, cards, task board, approval ---- */
+/* This page draws dots and a count; the library also paints titles into the same cell. */
+.p2-calendar [data-tiger='calendar'] ul {
+  display: none;
+}
+
+.p2-calendar [data-tiger='calendar'] {
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+}
+
+/* Popover root is inline-block, so a w-full trigger still shrinks to its text. */
+.p2-calendar-events .tiger-popover {
+  display: block;
+  width: 100%;
+}
+
+.p2-calendar-events .tiger-popover-trigger {
+  display: flex;
+  width: 100%;
+}
+
+.p2-calendar-upcoming li:hover {
+  background-color: var(--p2-hover-fill);
+}
+
+/* The gutter stays an 8px hit target. The paint is a 1px rail, not a filled band. */
+.p2-ticket-split [class*='cursor-col-resize'] {
+  background-color: transparent;
+}
+
+.p2-ticket-split [class*='cursor-col-resize']::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+  pointer-events: none;
+}
+
+.p2-ticket-split [class*='cursor-col-resize']:hover::after,
+.p2-ticket-split [class*='cursor-col-resize']:focus-visible::after,
+.p2-ticket-split [class*='cursor-col-resize'].bg-\[var\(--tiger-primary\)\]::after,
+.p2-ticket-split [class*='cursor-col-resize']:hover > *,
+.p2-ticket-split [class*='cursor-col-resize']:focus-visible > *,
+.p2-ticket-split [class*='cursor-col-resize'].bg-\[var\(--tiger-primary\)\] > * {
+  background-color: var(--tiger-primary);
+}
+
+/* The editor root traps z-index, so the overlay is shifted below the toolbar instead. */
+.p2-content-watermark > .tiger-watermark-overlay {
+  top: calc(0.25rem + anchor-size(--p2-editor-toolbar height));
+  height: auto;
+}
+
+.content-editor [role='separator'] {
+  background-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+}
+
+.content-editor .border-l {
+  border-left-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+}
+
+/* A hoverable card lifts with the translate property (Tailwind v4), which the card's
+   own transition list omits. hover:-translate-y-1 is the only hook hoverable emits.
+   The hover shadow itself is the component's utility, which outranks the layered
+   main-column shadow. */
+#main-content-scroll .tiger-card-variant-default.hover\:-translate-y-1 {
+  transition-property: box-shadow, transform, translate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #main-content-scroll .tiger-card-variant-default.hover\:-translate-y-1 {
+    transition: none;
+  }
+}
+
+.p2-task-board .tiger-task-board-column {
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+  background-color: var(--tiger-bg-hover);
+}
+
+.p2-task-board .tiger-task-board-card {
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
+  background-color: var(--tiger-bg-card);
+}
+
+/* Dark surfaces get lighter as they rise: page, then column, then card. */
+.dark .p2-task-board .tiger-task-board-column {
+  background-color: var(--tiger-bg-card);
+}
+
+.dark .p2-task-board .tiger-task-board-card {
+  background-color: var(--tiger-bg-hover);
+}
+
+.p2-task-board .tiger-task-board-column.ring-2 {
+  background-color: color-mix(in srgb, var(--tiger-primary) 4%, transparent);
+}
+
+.tiger-workflow-detail-shell,
+.tiger-workflow-detail-shell__header,
+.tiger-workflow-detail-shell__action {
+  border-color: color-mix(in srgb, var(--tiger-border) 30%, transparent);
 }

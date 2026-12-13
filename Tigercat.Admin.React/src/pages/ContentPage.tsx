@@ -401,8 +401,8 @@ function ContentPage() {
                 onChange={(value) => setTitle(String(value ?? ''))}
                 onSearchChange={setTitle}
               />
-              <Watermark content={['草稿 DRAFT', '内部预览']} font={{ fontSize: 15 }}>
-                <div className="content-editor rounded-lg border border-(--tiger-border,#e5e7eb) p-1 max-md:[&_[role=toolbar]]:flex-wrap! max-md:[&_[role=toolbar]]:overflow-x-visible!">
+              <Watermark className="p2-content-watermark" content={['草稿 DRAFT', '内部预览']} font={{ fontSize: 15 }}>
+                <div className="content-editor rounded-lg p-1 max-md:[&_[role=toolbar]]:flex-wrap! max-md:[&_[role=toolbar]]:overflow-x-visible!">
                   {editorType === 'rich' && (
                     <RichTextEditor value={richValue} height={320} onChange={setRichValue} placeholder="输入富文本内容…" />
                   )}
@@ -477,7 +477,7 @@ function ContentPage() {
                       <Button disabled={saving || attachments.length + uploadFiles.length >= 12} onClick={() => fileInputRef.current?.click()}><span className="inline-flex items-center gap-1"><UploadIcon size={14} />上传附件</span></Button>
                     </>}
                     <ul className="space-y-2" aria-label="附件上传">
-                      {uploadFiles.map((file) => <li key={file.uid} className="space-y-1 rounded border border-(--tiger-border) p-2 text-sm">
+                      {uploadFiles.map((file) => <li key={file.uid} className="space-y-1 rounded border border-(--tiger-border)/30 p-2 text-sm">
                         <span className="block break-all">{file.name}</span>
                         {file.status === 'error' ? <span role="alert" className="block break-all text-(--tiger-error)">{file.error}</span> : <span role="status">正在上传…</span>}
                         <div className="flex gap-2">
@@ -488,7 +488,7 @@ function ContentPage() {
                     </ul>
                     {uploadFiles.length > 0 && <Text size="sm" color="secondary">请等待上传完成，或重试 / 移除失败项后保存文章。</Text>}
                     {canView && <Button variant="outline" size="sm" onClick={() => setPickerOpen(!pickerOpen)}>{pickerOpen ? '收起媒体选择' : '选择已有媒体'}</Button>}
-                    {pickerOpen && canView && <div className="space-y-2 rounded border border-(--tiger-border) p-2">
+                    {pickerOpen && canView && <div className="space-y-2 rounded border border-(--tiger-border)/30 p-2">
                       {mediaError ? <Alert type="error" title={mediaError} action={<Button size="sm" onClick={() => setMediaRetry((value) => value + 1)}>重试</Button>} /> : mediaLoading ? <Text>正在加载媒体…</Text> : <>
                         {!mediaItems.length && <Text color="secondary">暂无媒体，请先上传附件</Text>}
                         {mediaItems.map((item) => <div key={item.id} className="flex min-w-0 items-center justify-between gap-2">

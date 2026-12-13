@@ -204,18 +204,19 @@ onUnmounted(() => {
         type="button"
         data-tour="notification-bell"
         aria-label="通知"
-        class="flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9)"
-        :class="{ 'bg-(--tiger-bg-hover,#f1f5f9)': triggerOpen }"
+        class="p2-header-icon-btn"
+        :data-open="triggerOpen ? 'true' : 'false'"
       >
+        <Icon name="bell" :size="20" />
         <Badge
           :content="unreadCount"
           :max="99"
           :show-zero="false"
-          :standalone="false"
+          standalone
+          size="sm"
           variant="danger"
-        >
-          <Icon name="bell" :size="20" />
-        </Badge>
+          class="p2-header-badge"
+        />
       </button>
     </template>
 

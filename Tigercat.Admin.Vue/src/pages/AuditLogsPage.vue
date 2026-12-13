@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, h, ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { Alert } from '@expcat/tigercat-vue/Alert'
 import { Button } from '@expcat/tigercat-vue/Button'
@@ -300,7 +300,11 @@ const timelineItems = computed(() =>
   logs.value.map((log) => ({
     label: formatDateTime(log.occurredAtUtc),
     color: getTimelineColor(log.category),
-    content: `${log.title} · ${log.description} · ${log.eventType}`
+    content: h('div', { class: 'space-y-1 break-words' }, [
+      h(Text, { tag: 'p', weight: 'medium' }, () => log.title),
+      h(Text, { tag: 'p', size: 'sm', color: 'secondary' }, () => log.description),
+      h(Text, { tag: 'p', size: 'xs', color: 'secondary', class: 'font-mono' }, () => log.eventType),
+    ]),
   }))
 )
 

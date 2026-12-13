@@ -37,6 +37,7 @@ import {
   focusTaskBoardCard,
   getTaskPriorityVariant,
   getTaskPriorityLabel,
+  getTaskStatusLabel,
 } from '../utils/task-board';
 import { apiRequest, getAuthHeaders, normalizeInput } from '../utils';
 import type {
@@ -391,7 +392,7 @@ function TasksPage() {
 
         <Button
           size="sm"
-          variant="outline"
+          variant="ghost"
           onClick={() => openTaskDetail(card as unknown as AdminTaskBoardCard)}>
           详情
         </Button>
@@ -490,14 +491,14 @@ function TasksPage() {
         />
       </MetricGrid>
 
-      <Card title="任务流转验证">
+      <Card title="任务流转验证" variant="transparent">
         <MutedPanel
           compact
           className="mb-4"
           description={`最近动作：${loading ? '正在同步后端任务...' : lastAction}`}
         />
 
-        {loadError ? <div role="alert" className="space-y-3"><Text color="danger">{loadError}</Text><Button variant="outline" onClick={handleResetBoard}>重试任务列表</Button></div> : <TaskBoard
+        {loadError ? <div role="alert" className="space-y-3"><Text color="danger">{loadError}</Text><Button variant="outline" onClick={handleResetBoard}>重试任务列表</Button></div> : <div className="p2-task-board"><TaskBoard
           columns={columns as unknown as TaskBoardColumn[]}
           showCardCount
           allowAddCard={canCreate && !loading && !saving && !completing}
@@ -512,7 +513,7 @@ function TasksPage() {
           onColumnMove={handleColumnMove}
           beforeCardMove={beforeCardMove}
           renderCard={renderCard}
-        />}
+        /></div>}
         {!loading && !loadError && totalCount === 0 && <Text color="secondary">没有符合条件的任务。</Text>}
       </Card>
 
@@ -541,7 +542,7 @@ function TasksPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <MutedPanel title="负责人" description={selectedTask.assignee} />
               <MutedPanel title="截止时间" description={formatDateTime(selectedTask.dueAt)} />
-              <MutedPanel title="当前状态" description={selectedTask.status} />
+              <MutedPanel title="当前状态" description={getTaskStatusLabel(selectedTask.status)} />
               <MutedPanel title="预估工时" description={`${selectedTask.estimateHours}h`} />
             </div>
             {selectedTask.blocked && (

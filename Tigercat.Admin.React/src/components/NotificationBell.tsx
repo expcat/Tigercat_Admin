@@ -218,17 +218,19 @@ export function NotificationBell() {
           type="button"
           data-tour="notification-bell"
           aria-label="通知"
-          className={`flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9) ${triggerOpen ? 'bg-(--tiger-bg-hover,#f1f5f9)' : ''}`}
+          data-open={triggerOpen ? 'true' : 'false'}
+          className="p2-header-icon-btn"
         >
+          <BellIcon size={20} />
           <Badge
             content={unreadCount}
             max={99}
             showZero={false}
-            standalone={false}
+            standalone
+            size="sm"
             variant="danger"
-          >
-            <BellIcon size={20} />
-          </Badge>
+            className="p2-header-badge"
+          />
         </button>
       )}
     />

@@ -36,6 +36,8 @@ export function DemoScenarioSwitch() {
 
   return (
     <Select
+      size="sm"
+      clearable={false}
       value={scenario}
       options={DEMO_SCENARIO_OPTIONS}
       aria-label="演示场景"

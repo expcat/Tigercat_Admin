@@ -23,7 +23,7 @@ const sendFeedback = () => {
 <template>
   <Dropdown trigger="click" placement="bottom-end" :show-arrow="false">
     <template #trigger>
-      <Button variant="ghost" aria-label="帮助与反馈" class="!hidden h-10 w-10 shrink-0 !p-0 sm:!flex">
+      <Button variant="ghost" aria-label="帮助与反馈" class="p2-header-icon-btn !hidden sm:!inline-flex">
         <Icon name="help" :size="20" />
       </Button>
     </template>

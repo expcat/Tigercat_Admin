@@ -109,11 +109,14 @@ export function LockScreen({ session, onUnlock }: LockScreenProps) {
       aria-labelledby="shell-lock-screen-title"
       data-testid="shell-lock-screen"
       tabIndex={-1}
-      className="fixed inset-0 z-[2000] flex items-center justify-center overflow-y-auto bg-(--tiger-bg-page,#0f172a)/92 px-4 py-4 backdrop-blur-sm">
+      // --tiger-bg-page is a light canvas in light mode, so the scrim cannot follow it.
+      className="fixed inset-0 z-[2000] flex items-center justify-center overflow-y-auto bg-[#0f172a]/92 px-4 py-4 backdrop-blur-sm">
       <div className="my-auto flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl border border-(--tiger-border,#e2e8f0) bg-(--tiger-bg-card,#ffffff) p-6 shadow-lg">
         <Avatar
           size="xl"
-          className="p2-avatar font-bold text-lg bg-gradient-to-tr from-(--tiger-primary,#3b82f6) to-blue-400 text-white">
+          bgColor="primary"
+          textColor="primaryForeground"
+          className="p2-avatar font-bold text-lg">
           {accountLabel.charAt(0).toUpperCase()}
         </Avatar>
         <div className="text-center">

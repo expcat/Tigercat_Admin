@@ -125,8 +125,11 @@ const bottomMenuItems = computed(() =>
   >
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <!-- Logo -->
-      <div class="flex h-16 shrink-0 items-center justify-center border-b border-(--tiger-border,#e2e8f0)/30 overflow-hidden">
-        <div class="flex items-center gap-3">
+      <div
+        class="flex h-16 shrink-0 items-center overflow-hidden border-b border-(--tiger-border,#e2e8f0)/30"
+        :class="displayCollapsed ? 'justify-center' : 'justify-start px-6'"
+      >
+        <div class="flex items-center" :class="displayCollapsed ? 'gap-0' : 'gap-3'">
           <AppLogo :size="36" />
           <span 
             class="overflow-hidden whitespace-nowrap font-bold text-lg text-(--tiger-text,#1f2937) tracking-wide transition-[max-width,opacity,transform] duration-300 ease-in-out"
@@ -150,6 +153,7 @@ const bottomMenuItems = computed(() =>
           search-placeholder="搜索菜单"
           empty-text="没有匹配的菜单"
           class="!min-w-0"
+          :inline-indent="40"
           @select="handleMenuSelect"
           @update:open-keys="handleOpenKeysChange"
         />

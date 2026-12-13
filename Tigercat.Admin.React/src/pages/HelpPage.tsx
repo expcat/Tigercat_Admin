@@ -298,14 +298,14 @@ function HelpPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[420px] border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-(--tiger-border,#e5e7eb) text-left text-(--tiger-text-secondary,#64748b)">
+                    <tr className="border-b border-(--tiger-border,#e5e7eb)/30 text-left text-(--tiger-text-secondary,#64748b)">
                       <th className="px-3 py-2 font-medium">快捷键</th>
                       <th className="px-3 py-2 font-medium">功能</th>
                     </tr>
                   </thead>
                   <tbody>
                     {SHORTCUTS.map((item) => (
-                      <tr key={item.key} className="border-b border-(--tiger-border,#e5e7eb)">
+                      <tr key={item.key} className="border-b border-(--tiger-border,#e5e7eb)/30">
                         <td className="px-3 py-2">
                           {'sequence' in item && item.sequence ? (
                             <span className="inline-flex flex-wrap items-center gap-1">
@@ -372,7 +372,7 @@ function HelpPage() {
                   显示 {visibleArticles.length} / {filteredArticles.length} 篇文章
                 </Text>
                 {visibleArticles.length ? (
-                  <ul className="divide-y divide-(--tiger-border)" aria-label="帮助文章">
+                  <ul className="divide-y divide-(--tiger-border)/30" aria-label="帮助文章">
                     {visibleArticles.map((article) => (
                       <li key={article.key} className="space-y-2 py-3">
                         <Text tag="p" weight="medium">{article.title}</Text>

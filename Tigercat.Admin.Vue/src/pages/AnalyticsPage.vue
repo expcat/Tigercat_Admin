@@ -356,7 +356,7 @@ function handlePageChange(value: number) {
     <Card>
       <template #header><Text weight="bold">访问趋势</Text></template>
       <Skeleton v-if="loading" :rows="4" />
-      <AreaChart v-else :data="areaData" :height="240" responsive />
+      <AreaChart v-else :data="areaData" :height="240" responsive curve="monotone" />
     </Card>
 
     <!-- 展示型图表按主题分组收纳，只挂载当前页签内的图表 -->

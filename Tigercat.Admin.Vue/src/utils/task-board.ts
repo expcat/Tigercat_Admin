@@ -160,6 +160,10 @@ export function focusTaskBoardCard(cardId: string | number) {
   });
 }
 
+export function getTaskStatusLabel(status: string): string {
+  return TASK_BOARD_COLUMN_DEFINITIONS.find((column) => column.id === status)?.title ?? status;
+}
+
 export function getTaskPriorityLabel(
   priority: AdminTaskBoardCard['priority'],
 ): string {

@@ -13,7 +13,7 @@
 | `displayName` | string \| null | 显示名称 |
 | `status` | number | `0`=Active，`1`=Disabled |
 | `avatarMediaId` | number \| null | 头像媒体资源 ID |
-| `avatarUrl` | string \| null | 头像内容 URL |
+| `avatarUrl` | string \| null | 头像内容 URL。未设置头像时为 `null`。与媒体对象的 `url` 同一种形式：未配置 `Media:PublicBaseUrl` 时为 `/api/media/{publicId}/content`，配置后为去掉末尾 `/` 的源加上该路径 |
 | `createdAt` | string | UTC 创建时间 |
 | `updatedAt` | string \| null | UTC 更新时间 |
 | `roles` | array | `{ id, name }[]`，按角色 ID 升序 |

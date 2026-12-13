@@ -281,7 +281,7 @@ onBeforeUnmount(() => { eventsRequest?.abort(); window.clearInterval(clockTimer)
     </div>
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <Card class="lg:col-span-2">
+      <Card class="p2-calendar lg:col-span-2">
         <template #header><Text weight="bold">日历</Text></template>
         <Calendar
           :model-value="selectedDate"
@@ -327,7 +327,7 @@ onBeforeUnmount(() => { eventsRequest?.abort(); window.clearInterval(clockTimer)
 
           <MutedPanel v-if="loadError" compact description="日程尚未加载，请重试。" />
           <MutedPanel v-else-if="loading" compact description="正在加载日程…" />
-          <div v-else-if="eventsForSelected.length" class="space-y-2">
+          <div v-else-if="eventsForSelected.length" class="p2-calendar-events space-y-2">
             <Popover
               v-for="e in eventsForSelected"
               :key="e.id"
@@ -339,7 +339,7 @@ onBeforeUnmount(() => { eventsRequest?.abort(); window.clearInterval(clockTimer)
             >
               <template #trigger>
                 <button type="button" :data-calendar-event="e.id"
-                  class="flex w-full items-center gap-3 rounded-lg border border-(--tiger-border,#e5e7eb) p-3 text-left transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9)"
+                  class="hover:bg-(--p2-hover-fill) flex w-full items-center gap-3 rounded-lg border border-(--tiger-border)/30 p-3 text-left transition-colors"
                 >
                   <Badge type="dot" :variant="TYPE_META[e.type].variant" />
                   <div class="min-w-0 flex-1">
@@ -367,7 +367,7 @@ onBeforeUnmount(() => { eventsRequest?.abort(); window.clearInterval(clockTimer)
         <Card>
           <template #header><Text weight="bold">即将到来</Text></template>
           <MutedPanel v-if="loadError || loading" compact :description="loading ? '正在加载日程…' : '日程尚未加载，请重试。'" />
-          <List v-else-if="upcomingList.length" :data-source="upcomingList" />
+          <List v-else-if="upcomingList.length" class="p2-calendar-upcoming" :data-source="upcomingList" />
           <MutedPanel v-else compact description="近期没有更多日程安排。" />
         </Card>
       </div>

@@ -76,28 +76,24 @@ const highlights = [
     title: '内容与媒体',
     description: '上传文件、查看媒体详情、标注与引用，并复制资源链接。',
     icon: 'compass',
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
     iconClass: 'text-(--tiger-primary)'
   },
   {
     title: 'CSV 用户导入',
     description: 'UTF-8 CSV 字段映射、预览校验与逐行结果，刷新可恢复导入任务。',
     icon: 'lock',
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
     iconClass: 'text-(--tiger-primary)'
   },
   {
     title: '协作与审批',
     description: '我的工作台汇集任务、共享通知与团队日程，审批明确使用独立演示身份。',
     icon: 'zap',
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
     iconClass: 'text-(--tiger-warning,#d97706)'
   },
   {
     title: '报表与外观',
     description: '统计预览、导出与打印共用数据，支持窄屏及深浅色主题。',
     icon: 'palette',
-    className: 'from-(--tiger-bg-hover,#f8fafc) to-(--tiger-bg-card,#ffffff)',
     iconClass: 'text-(--tiger-success,#16a34a)'
   }
 ]
@@ -257,7 +253,7 @@ onMounted(() => {
         <div
           v-for="item in infoCards"
           :key="item.label"
-          class="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)"
+          class="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4"
         >
           <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center" :class="item.iconClass">
             <Icon :name="item.icon" :size="20" />
@@ -278,8 +274,7 @@ onMounted(() => {
         <div
           v-for="item in highlights"
           :key="item.title"
-          class="flex items-start gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-linear-to-br"
-          :class="item.className"
+          class="flex items-start gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4"
         >
           <div class="w-10 h-10 rounded-lg bg-(--tiger-surface,#ffffff) flex items-center justify-center text-xl">
             <Icon :name="item.icon" :size="24" :class="item.iconClass" />
@@ -296,11 +291,11 @@ onMounted(() => {
     <Card>
       <template #header><Text weight="bold">常用入口</Text></template>
       <div class="flex flex-wrap gap-4">
-          <RouterLink class="p2-text-primary underline" to="/workspace">我的工作台</RouterLink>
-        <RouterLink v-if="hasPerm('media:view')" class="p2-text-primary underline" to="/files">文件管理与媒体详情</RouterLink>
-        <RouterLink v-if="hasPerm('user:create')" class="p2-text-primary underline" to="/import">CSV 导入与结果</RouterLink>
-        <RouterLink class="p2-text-primary underline" to="/reports">报表预览与打印</RouterLink>
-        <RouterLink class="p2-text-primary underline" to="/help">帮助中心</RouterLink>
+          <RouterLink class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/workspace">我的工作台</RouterLink>
+        <RouterLink v-if="hasPerm('media:view')" class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/files">文件管理与媒体详情</RouterLink>
+        <RouterLink v-if="hasPerm('user:create')" class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/import">CSV 导入与结果</RouterLink>
+        <RouterLink class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/reports">报表预览与打印</RouterLink>
+        <RouterLink class="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to="/help">帮助中心</RouterLink>
       </div>
     </Card>
 
@@ -311,7 +306,7 @@ onMounted(() => {
         <div
           v-for="item in techStack"
           :key="item.label"
-          class="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)"
+          class="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4"
         >
           <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center" :class="item.iconClass">
             <Icon :name="item.icon" :size="20" />
@@ -331,7 +326,7 @@ onMounted(() => {
         <div
           v-for="item in systemInfo"
           :key="item.label"
-          class="min-w-0 flex items-center gap-3 p-4 rounded-xl border border-(--tiger-border,#e5e7eb) bg-(--tiger-bg-hover,#f8fafc)"
+          class="min-w-0 flex items-center gap-3 rounded-xl bg-(--tiger-bg-hover,#f8fafc) p-4"
         >
           <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center" :class="item.iconClass">
             <Icon :name="item.icon" :size="20" />

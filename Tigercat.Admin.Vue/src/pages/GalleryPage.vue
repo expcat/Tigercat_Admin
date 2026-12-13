@@ -287,8 +287,8 @@ async function applyCrop() {
               <Tag size="sm" variant="info">{{ img.album === 'product' ? '产品' : img.album === 'team' ? '团队' : '已保存' }}</Tag>
             </div>
           </div>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" @click="openViewer(index)">查看</Button>
+          <div class="mt-3 flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="ghost" @click="openViewer(index)">查看</Button>
             <Button size="sm" variant="ghost" @click="openAnnotate(img)">标注</Button>
             <Button size="sm" variant="ghost" :disabled="!canUpload" @click="openCrop(img)">裁剪</Button>
             <Button v-if="img.media" size="sm" variant="ghost" @click="router.push(`/files/${img.media.id}`)">媒体详情</Button>

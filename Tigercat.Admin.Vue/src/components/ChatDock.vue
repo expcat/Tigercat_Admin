@@ -4,6 +4,7 @@ import type { ChatMessage } from '@expcat/tigercat-core'
 import { Badge } from '@expcat/tigercat-vue/Badge'
 import { Drawer } from '@expcat/tigercat-vue/Drawer'
 import { Message } from '@expcat/tigercat-vue/Message'
+import { Button } from '@expcat/tigercat-vue/Button'
 import { FloatButton } from '@expcat/tigercat-vue/FloatButton'
 import { ChatWindow } from '@expcat/tigercat-vue/ChatWindow'
 import { fetchChatMessages, sendChatMessage, subscribeChatMessages } from '../utils/chat'
@@ -107,12 +108,12 @@ onUnmounted(() => {
 
 <template>
   <FloatButton
-    :floating="props.floating"
+    v-if="props.floating"
+    floating
     placement="bottom-right"
     :offset="24"
-    :type="props.floating ? 'primary' : 'default'"
-    :size="props.floating ? 'lg' : 'sm'"
-    :class="props.floating ? undefined : 'relative h-10 w-10 shrink-0 !p-0'"
+    type="primary"
+    size="lg"
     data-tour="chat-dock"
     :aria-label="props.open ? '关闭在线客服' : '联系在线客服'"
     :tooltip="props.open ? '关闭在线客服' : '联系在线客服'"
@@ -128,6 +129,27 @@ onUnmounted(() => {
       class="pointer-events-none absolute -right-1 -top-1"
     />
   </FloatButton>
+  <Button
+    v-else
+    variant="ghost"
+    type="button"
+    class="p2-header-icon-btn"
+    data-tour="chat-dock"
+    :aria-label="props.open ? '关闭在线客服' : '联系在线客服'"
+    :title="props.open ? '关闭在线客服' : '联系在线客服'"
+    @click="toggle"
+  >
+    <Icon :name="props.open ? 'x' : 'message'" :size="20" />
+    <Badge
+      :content="unread"
+      :max="99"
+      :show-zero="false"
+      standalone
+      size="sm"
+      variant="danger"
+      class="p2-header-badge"
+    />
+  </Button>
 
   <Drawer
     placement="right"

@@ -165,8 +165,11 @@ export function MainSidebar({
       className="h-full shrink-0">
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         {/* Logo */}
-        <div className="flex h-16 shrink-0 items-center justify-center border-b border-(--tiger-border,#e2e8f0)/30 overflow-hidden">
-          <div className="flex items-center gap-3">
+        <div
+          className={`flex h-16 shrink-0 items-center overflow-hidden border-b border-(--tiger-border,#e2e8f0)/30 ${
+            displayCollapsed ? 'justify-center' : 'justify-start px-6'
+          }`}>
+          <div className={`flex items-center ${displayCollapsed ? 'gap-0' : 'gap-3'}`}>
             <LogoIcon />
             <span
               className={`overflow-hidden whitespace-nowrap font-bold text-lg text-(--tiger-text,#1f2937) tracking-wide transition-[max-width,opacity,transform] duration-300 ease-in-out ${
@@ -190,6 +193,7 @@ export function MainSidebar({
             searchPlaceholder="搜索菜单"
             emptyText="没有匹配的菜单"
             className="!min-w-0"
+            inlineIndent={40}
             onSelect={handleSelect}
             onOpenChange={(_key, info) =>
               displayCollapsed

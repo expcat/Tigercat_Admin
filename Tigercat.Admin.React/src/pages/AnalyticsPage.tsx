@@ -381,7 +381,7 @@ function AnalyticsPage() {
 
       {/* 核心趋势：KPI 之后直接展示 */}
       <Card header={<Text weight="bold">访问趋势</Text>}>
-        {loading ? <Skeleton rows={4} /> : <AreaChart data={areaData} height={240} responsive />}
+        {loading ? <Skeleton rows={4} /> : <AreaChart data={areaData} height={240} responsive curve="monotone" />}
       </Card>
 
       {/* 展示型图表按主题分组收纳，只挂载当前页签内的图表 */}

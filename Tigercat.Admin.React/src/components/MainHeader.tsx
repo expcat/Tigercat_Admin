@@ -139,7 +139,7 @@ export function MainHeader({
             enterAriaLabel: '进入全屏',
             exitAriaLabel: '退出全屏',
           }}
-          className="!hidden h-10 w-10 shrink-0 lg:!inline-flex"
+          className="p2-header-icon-btn !hidden lg:!inline-flex"
           onError={handleFullscreenError}
         />
         <button
@@ -147,7 +147,8 @@ export function MainHeader({
           data-testid="shell-theme-config-trigger"
           aria-label="主题配置"
           title="主题配置"
-          className={`flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9) ${themeDrawerOpen ? 'bg-(--tiger-bg-hover,#f1f5f9)' : ''}`}
+          data-open={themeDrawerOpen ? 'true' : 'false'}
+          className="p2-header-icon-btn"
           onClick={() => setThemeDrawerOpen(true)}>
           <PaletteIcon size={20} />
         </button>
@@ -162,7 +163,10 @@ export function MainHeader({
               className="p2-header-user-btn"
               title={accountLabel}
               aria-label={accountLabel}>
-              <Avatar className="p2-avatar shrink-0 font-medium text-sm bg-(--tiger-primary) text-(--tiger-primary-foreground)">
+              <Avatar
+                bgColor="primary"
+                textColor="primaryForeground"
+                className="p2-avatar shrink-0 font-medium text-sm">
                 {accountLabel.charAt(0).toUpperCase()}
               </Avatar>
               <span className="p2-header-user-name hidden min-w-0 truncate text-sm font-medium text-(--tiger-text,#1f2937) xl:inline">
@@ -200,7 +204,7 @@ export function MainHeader({
               </span>
             </DropdownItem>
             <DropdownItem divided onClick={onLogout}>
-              <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+              <span className="flex items-center gap-2 text-sm text-(--tiger-error)">
                 <LogOutIcon size={16} />
                 <span>退出登录</span>
               </span>

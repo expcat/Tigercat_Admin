@@ -388,8 +388,10 @@ test.describe('阶段 2 — 协作沟通', () => {
 
     await page.goto('/#/calendar');
     await expect(page.getByText('团队日历').first()).toBeVisible();
-    // 默认打开当天，展示刚写入的共享日程。
-    await expect(page.getByText('UP05 今日演示日程').first()).toBeVisible();
+    // 默认打开当天，右侧当日列表展示刚写入的共享日程；格内只画色点和数量，标题列表已隐藏。
+    await expect(
+      page.locator('[data-calendar-event]').filter({ hasText: 'UP05 今日演示日程' }).first(),
+    ).toBeVisible();
     // 精确匹配分区标题，避免与无日程时倒计时标题「暂无即将到来的日程」产生包含歧义。
     await expect(page.getByText('即将到来', { exact: true })).toBeVisible();
 

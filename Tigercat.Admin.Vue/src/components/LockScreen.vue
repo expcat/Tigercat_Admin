@@ -114,6 +114,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <!-- Scrim stays #0f172a. --tiger-bg-page is the light page color in light mode. -->
   <div
     ref="overlayRef"
     role="dialog"
@@ -121,12 +122,14 @@ onBeforeUnmount(() => {
     aria-labelledby="shell-lock-screen-title"
     data-testid="shell-lock-screen"
     tabindex="-1"
-    class="fixed inset-0 z-[2000] flex items-center justify-center overflow-y-auto bg-(--tiger-bg-page,#0f172a)/92 px-4 py-4 backdrop-blur-sm"
+    class="fixed inset-0 z-[2000] flex items-center justify-center overflow-y-auto bg-[#0f172a]/92 px-4 py-4 backdrop-blur-sm"
   >
     <div class="my-auto flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl border border-(--tiger-border,#e2e8f0) bg-(--tiger-bg-card,#ffffff) p-6 shadow-lg">
       <Avatar
         size="xl"
-        class="p2-avatar font-bold text-lg bg-gradient-to-tr from-(--tiger-primary,#3b82f6) to-blue-400 text-white"
+        bg-color="primary"
+        text-color="primaryForeground"
+        class="p2-avatar font-bold text-lg"
       >
         {{ accountLabel.charAt(0).toUpperCase() }}
       </Avatar>

@@ -214,7 +214,9 @@ function ProfilePage() {
                   <Badge type="dot" variant="success" standalone={false}>
                     <Avatar
                       size="xl"
-                      className="font-bold bg-gradient-to-tr from-(--tiger-primary,#3b82f6) to-blue-400 text-white">
+                      bgColor="primary"
+                      textColor="primaryForeground"
+                      className="font-bold">
                       {avatarInitial}
                     </Avatar>
                   </Badge>

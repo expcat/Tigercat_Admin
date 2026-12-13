@@ -5,7 +5,6 @@ import {
   DropdownItem,
   DropdownMenu,
 } from '@expcat/tigercat-vue/Dropdown'
-import { Tag } from '@expcat/tigercat-vue/Tag'
 import Icon from './Icon.vue'
 import { TAGS_VIEW_HOME_KEY } from '../utils/tags-view'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -98,20 +97,23 @@ function handleTabKeydown(event: KeyboardEvent, key: string) {
         tabindex="0"
         :aria-selected="key === props.activeKey"
         :title="tabTitle(key)"
-        class="shrink-0 cursor-pointer"
+        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[var(--tiger-radius-sm)] px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--tiger-focus-ring)"
+        :class="key === props.activeKey
+          ? 'bg-(--tiger-outline-bg-hover) font-medium text-(--tiger-primary)'
+          : 'text-(--tiger-text-secondary) hover:bg-(--p2-hover-fill) hover:text-(--tiger-text)'"
         @click="handleSelect($event, key)"
         @keydown="handleTabKeydown($event, key)"
       >
-        <Tag
-          :variant="key === props.activeKey ? 'primary' : 'default'"
-          size="sm"
-          :closable="key !== TAGS_VIEW_HOME_KEY"
-          :close-aria-label="`关闭${tabTitle(key)}`"
-          class-name="whitespace-nowrap"
-          @close="handleClose($event, key)"
+        {{ tabTitle(key) }}
+        <button
+          v-if="key !== TAGS_VIEW_HOME_KEY"
+          type="button"
+          :aria-label="`关闭${tabTitle(key)}`"
+          class="inline-flex h-5 w-5 -me-1 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tiger-radius-sm)] text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--tiger-focus-ring)"
+          @click="handleClose($event, key)"
         >
-          {{ tabTitle(key) }}
-        </Tag>
+          <Icon name="x" :size="12" aria-hidden="true" />
+        </button>
       </span>
       <span class="inline-block w-1 shrink-0" aria-hidden="true" />
     </div>

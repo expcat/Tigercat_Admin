@@ -318,7 +318,7 @@ function CalendarPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card header={<Text weight="bold">日历</Text>} className="lg:col-span-2">
+        <Card header={<Text weight="bold">日历</Text>} className="p2-calendar lg:col-span-2">
           <Calendar
             value={selectedDate}
             mode={calendarMode}
@@ -346,7 +346,7 @@ function CalendarPage() {
             {loadError ? <MutedPanel compact description="日程尚未加载，请重试。" /> : loading ? (
               <MutedPanel compact description="正在加载日程…" />
             ) : eventsForSelected.length ? (
-              <div className="space-y-2">
+              <div className="p2-calendar-events space-y-2">
                 {eventsForSelected.map((e) => (
                   <Popover
                     key={e.id}
@@ -367,7 +367,7 @@ function CalendarPage() {
                         <div>地点：{e.location}</div>
                       </div>
                     }>
-                    <button type="button" data-calendar-event={e.id} className="flex w-full items-center gap-3 rounded-lg border border-(--tiger-border,#e5e7eb) p-3 text-left transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9)">
+                    <button type="button" data-calendar-event={e.id} className="hover:bg-(--p2-hover-fill) flex w-full items-center gap-3 rounded-lg border border-(--tiger-border)/30 p-3 text-left transition-colors">
                       <Badge type="dot" variant={TYPE_META[e.type].variant as BadgeVariant} />
                       <div className="min-w-0 flex-1">
                         <Text weight="medium" className="block truncate">
@@ -391,7 +391,7 @@ function CalendarPage() {
 
           <Card header={<Text weight="bold">即将到来</Text>}>
             {loadError || loading ? <MutedPanel compact description={loading ? '正在加载日程…' : '日程尚未加载，请重试。'} /> : upcomingList.length ? (
-              <List dataSource={upcomingList} />
+              <List className="p2-calendar-upcoming" dataSource={upcomingList} />
             ) : (
               <MutedPanel compact description="近期没有更多日程安排。" />
             )}

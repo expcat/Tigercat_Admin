@@ -403,8 +403,8 @@ const currentColumnText = computed(() => {
             empty-text="没有匹配的历史标题"
             @update:search-value="(query: string) => (title = query)"
           />
-          <Watermark :content="['草稿 DRAFT', '内部预览']" :font="{ fontSize: 15 }">
-            <div class="content-editor rounded-lg border border-(--tiger-border,#e5e7eb) p-1 max-md:[&_[role=toolbar]]:flex-wrap! max-md:[&_[role=toolbar]]:overflow-x-visible!">
+          <Watermark class="p2-content-watermark" :content="['草稿 DRAFT', '内部预览']" :font="{ fontSize: 15 }">
+            <div class="content-editor rounded-lg p-1 max-md:[&_[role=toolbar]]:flex-wrap! max-md:[&_[role=toolbar]]:overflow-x-visible!">
               <RichTextEditor
                 v-if="editorType === 'rich'"
                 v-model="richValue"
@@ -490,7 +490,7 @@ const currentColumnText = computed(() => {
                   <Button :disabled="saving || attachments.length + uploadFiles.length >= 12" @click="fileInputRef?.click()"><span class="inline-flex items-center gap-1"><Icon name="upload" :size="14" />上传附件</span></Button>
                 </template>
                 <ul class="space-y-2" aria-label="附件上传">
-                  <li v-for="file in uploadFiles" :key="file.uid" class="space-y-1 rounded border border-(--tiger-border) p-2 text-sm">
+                  <li v-for="file in uploadFiles" :key="file.uid" class="space-y-1 rounded border border-(--tiger-border)/30 p-2 text-sm">
                     <span class="block break-all">{{ file.name }}</span>
                     <span v-if="file.status === 'error'" role="alert" class="block break-all text-(--tiger-error)">{{ file.error }}</span><span v-else role="status">正在上传…</span>
                     <div class="flex gap-2">
@@ -501,7 +501,7 @@ const currentColumnText = computed(() => {
                 </ul>
                 <Text v-if="uploadFiles.length > 0" size="sm" color="secondary">请等待上传完成，或重试 / 移除失败项后保存文章。</Text>
                 <Button v-if="canView" variant="outline" size="sm" @click="togglePicker">{{ pickerOpen ? '收起媒体选择' : '选择已有媒体' }}</Button>
-                <div v-if="pickerOpen && canView" class="space-y-2 rounded border border-(--tiger-border) p-2">
+                <div v-if="pickerOpen && canView" class="space-y-2 rounded border border-(--tiger-border)/30 p-2">
                   <Alert v-if="mediaError" type="error" :title="mediaError"><template #action><Button size="sm" @click="loadMedia()">重试</Button></template></Alert>
                   <Text v-else-if="mediaLoading">正在加载媒体…</Text>
                   <template v-else>

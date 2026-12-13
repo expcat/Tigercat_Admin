@@ -3,6 +3,7 @@ import type { ChatMessage } from '@expcat/tigercat-core';
 import { Badge } from '@expcat/tigercat-react/Badge';
 import { Drawer } from '@expcat/tigercat-react/Drawer';
 import { Message } from '@expcat/tigercat-react/Message';
+import { Button } from '@expcat/tigercat-react/Button';
 import { FloatButton } from '@expcat/tigercat-react/FloatButton';
 import { ChatWindow } from '@expcat/tigercat-react/ChatWindow';
 import { fetchChatMessages, sendChatMessage, subscribeChatMessages } from '../utils/chat';
@@ -79,28 +80,49 @@ export function ChatDock({ open, floating = true, onOpenChange }: ChatDockProps)
 
   return (
     <>
-      <FloatButton
-        floating={floating}
-        placement="bottom-right"
-        offset={24}
-        type={floating ? 'primary' : 'default'}
-        size={floating ? 'lg' : 'sm'}
-        className={floating ? undefined : 'relative h-10 w-10 shrink-0 !p-0'}
-        data-tour="chat-dock"
-        aria-label={open ? '关闭在线客服' : '联系在线客服'}
-        tooltip={open ? '关闭在线客服' : '联系在线客服'}
-        onClick={() => onOpenChange(!open)}
-      >
-        {open ? <XIcon size={22} /> : <MessageIcon size={22} />}
-        <Badge
-          content={unread}
-          max={99}
-          showZero={false}
-          standalone
-          variant="danger"
-          className="pointer-events-none absolute -right-1 -top-1"
-        />
-      </FloatButton>
+      {floating ? (
+        <FloatButton
+          floating={floating}
+          placement="bottom-right"
+          offset={24}
+          type="primary"
+          size="lg"
+          data-tour="chat-dock"
+          aria-label={open ? '关闭在线客服' : '联系在线客服'}
+          tooltip={open ? '关闭在线客服' : '联系在线客服'}
+          onClick={() => onOpenChange(!open)}
+        >
+          {open ? <XIcon size={22} /> : <MessageIcon size={22} />}
+          <Badge
+            content={unread}
+            max={99}
+            showZero={false}
+            standalone
+            variant="danger"
+            className="pointer-events-none absolute -right-1 -top-1"
+          />
+        </FloatButton>
+      ) : (
+        <Button
+          variant="ghost"
+          data-tour="chat-dock"
+          aria-label={open ? '关闭在线客服' : '联系在线客服'}
+          title={open ? '关闭在线客服' : '联系在线客服'}
+          className="p2-header-icon-btn"
+          onClick={() => onOpenChange(!open)}
+        >
+          {open ? <XIcon size={20} /> : <MessageIcon size={20} />}
+          <Badge
+            content={unread}
+            max={99}
+            showZero={false}
+            standalone
+            size="sm"
+            variant="danger"
+            className="p2-header-badge"
+          />
+        </Button>
+      )}
 
       <Drawer
         placement="right"

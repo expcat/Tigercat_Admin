@@ -66,7 +66,7 @@ export default function WorkspacePage() {
             <section key={section.key} aria-label={section.title} className="min-w-0">
               <Card header={<div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-semibold">{section.title}</h2>
-                {permitted && <Button size="sm" variant="outline" aria-label={`${actionLabel}${section.title}`} disabled={state.loading} onClick={() => void loadSection(section.key)}>{actionLabel}</Button>}
+                {permitted && <Button size="sm" variant="ghost" aria-label={`${actionLabel}${section.title}`} disabled={state.loading} onClick={() => void loadSection(section.key)}>{actionLabel}</Button>}
               </div>}>
                 <div className="space-y-3">
                   <Text tag="p" size="sm" color="secondary">{section.description}</Text>
@@ -76,17 +76,17 @@ export default function WorkspacePage() {
                     : <>
                       {state.note && <Text tag="p" size="sm" color="secondary">{state.note}</Text>}
                       {state.total !== null && <Text tag="p" size="sm" role="status">显示 {state.items.length} / 共 {state.total} 条</Text>}
-                      {state.items.length ? <ul className="divide-y divide-(--tiger-border)" aria-label={`${section.title}列表`}>
+                      {state.items.length ? <ul className="divide-y divide-(--tiger-border)/30" aria-label={`${section.title}列表`}>
                         {state.items.map(item => <li key={item.id} className="space-y-1 break-words py-3">
                           {item.href && (!item.permission || has(item.permission))
-                            ? <Link className="p2-text-primary underline" to={item.href}>{item.title}</Link>
+                            ? <Link className="text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to={item.href}>{item.title}</Link>
                             : <Text tag="p">{item.title}</Text>}
                           <Text tag="p" size="sm" color="secondary">{item.description}</Text>
                           {item.permission && !has(item.permission) && <Text tag="p" size="sm" color="secondary">目标需要 {item.permission} 权限</Text>}
                         </li>)}
                       </ul> : state.total !== null && <Text tag="p">当前范围内暂无记录。</Text>}
                     </>}
-                  {permitted && <Link className="p2-text-primary underline inline-block" to={section.href}>打开{section.key === 'tasks' ? '任务面板' : section.key === 'notifications' ? '通知中心' : section.key === 'calendar' ? '团队日历' : '审批中心'}</Link>}
+                  {permitted && <Link className="inline-block text-(--tiger-primary) no-underline hover:text-(--tiger-primary-hover)" to={section.href}>打开{section.key === 'tasks' ? '任务面板' : section.key === 'notifications' ? '通知中心' : section.key === 'calendar' ? '团队日历' : '审批中心'}</Link>}
                 </div>
               </Card>
             </section>

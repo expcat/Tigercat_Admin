@@ -56,6 +56,17 @@ function LoginPage({ onSuccess }: LoginPageProps) {
   const [otpCanResend, setOtpCanResend] = useState(false);
   const [otpError, setOtpError] = useState('');
   const [otpNotice, setOtpNotice] = useState('');
+  const [stackedLabels, setStackedLabels] = useState(
+    () => window.matchMedia('(max-width: 639px)').matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)');
+    const sync = () => setStackedLabels(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  const labelPosition = stackedLabels ? 'top' : 'left';
 
   const startOtp = (username: string, challengeId?: string) => {
     setOtpUsername(username);
@@ -173,10 +184,10 @@ function LoginPage({ onSuccess }: LoginPageProps) {
       } as React.CSSProperties}
     >
       {/* Left side: branding/decoration */}
-      <div className="hidden md:flex md:w-[42%] bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 p-8 flex-col justify-between text-white relative overflow-hidden">
+      <div className="p2-guest-panel-auth hidden md:flex md:w-[42%] p-8 flex-col justify-between text-white relative overflow-hidden">
         {/* Glow blobs */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 dark:bg-white/5 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 dark:bg-blue-300/10 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
         {/* Grid pattern overlay */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none" />
 
@@ -227,7 +238,7 @@ function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             <Card variant="transparent" className="p-0">
-              <Form value={form as unknown as Record<string, unknown>} rules={authRules} labelWidth={88} loading={loading} onSubmit={({ valid }) => { if (valid) void handleLogin(); }}>
+              <Form value={form as unknown as Record<string, unknown>} rules={authRules} labelWidth={88} labelPosition={labelPosition} loading={loading} onSubmit={({ valid }) => { if (valid) void handleLogin(); }}>
                 <FormItem name="username" label="用户名">
                   <Input
                     ref={usernameRef}
@@ -248,7 +259,7 @@ function LoginPage({ onSuccess }: LoginPageProps) {
                     disabled={loading}
                   />
                 </FormItem>
-                <div className="mt-2 mb-2 text-right">
+                <div className="mt-2 text-right text-sm">
                   <button
                     type="button"
                     className="text-sm font-medium text-[var(--tiger-primary,#3b82f6)] hover:underline"
@@ -257,7 +268,7 @@ function LoginPage({ onSuccess }: LoginPageProps) {
                     忘记密码？
                   </button>
                 </div>
-                <div className="mt-6 flex flex-col gap-3">
+                <div className="mt-8 flex flex-col gap-3">
                   <Button
                     variant="primary"
                     block

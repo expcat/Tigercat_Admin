@@ -600,10 +600,10 @@ test.describe('运维工作流后端化页面', () => {
     await expect(dialog.getByText(task.title)).toBeVisible();
     await dialog.getByPlaceholder('完成说明').fill('E2E 验收完成');
     await dialog.getByRole('button', { name: '确认完成' }).click();
-    await expect(dialog.getByText('done')).toBeVisible();
+    await expect(dialog.getByText('已完成', { exact: true })).toBeVisible();
     await expect(dialog.getByText('E2E 验收完成')).toBeVisible();
     await page.reload();
-    await expect(dialog.getByText('done')).toBeVisible();
+    await expect(dialog.getByText('已完成', { exact: true })).toBeVisible();
     await expect(dialog.getByText('E2E 验收完成')).toBeVisible();
     await dialog.getByText('关闭', { exact: true }).click();
     await expect(dialog).toBeHidden();

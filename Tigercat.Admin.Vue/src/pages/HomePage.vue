@@ -31,7 +31,6 @@ import MetricCard from '../components/MetricCard.vue'
 import MetricGrid from '../components/MetricGrid.vue'
 import ChartEmptyState from '../components/ChartEmptyState.vue'
 
-const homeMessage = inject<import('vue').Ref<string>>('homeMessage', ref(''))
 const homeError = inject<import('vue').Ref<string>>('homeError', ref(''))
 const session = inject<import('vue').Ref<Session | null>>('session', ref(null))
 
@@ -80,7 +79,12 @@ const trendDaysOptions = [
 const statsCards = computed(() => {
   const o = overview.value
   return [
-    { label: '总用户数', value: o ? String(o.totalUsers) : '-', icon: 'users' },
+    {
+      label: '总用户数',
+      value: o ? String(o.totalUsers) : '-',
+      icon: 'users',
+      description: o ? `启用 ${o.activeUsers} / 停用 ${o.disabledUsers}` : undefined,
+    },
     { label: '活跃用户', value: o ? String(o.activeUsers) : '-', icon: 'activity' },
     { label: '总角色数', value: o ? String(o.totalRoles) : '-', icon: 'shield' },
     { label: '总权限数', value: o ? String(o.totalPermissions) : '-', icon: 'shieldCheck' },
@@ -92,6 +96,8 @@ const trendChartData = computed(() => {
   if (!trend.value) return []
   return trend.value.points.map(p => ({ x: p.date, y: p.count }))
 })
+const trendHasNewUsers = computed(() => trendChartData.value.some(point => point.y > 0))
+const trendEmptyDescription = computed(() => (trend.value ? `近 ${trendDays.value} 日没有新用户` : '暂无趋势数据'))
 
 const distributionChartData = computed(() => {
   if (!overview.value || overview.value.totalUsers === 0) return []
@@ -188,7 +194,7 @@ const ANNOUNCEMENTS = [
     <PageHeader
       icon="dashboard"
       :title="`欢迎回来，${session?.username || 'Admin'}！`"
-      :subtitle="homeMessage || '今天是个好日子，让我们开始工作吧！'"
+      subtitle="今天是个好日子，让我们开始工作吧！"
       :tags="[
         { label: '当前账号', variant: 'primary' },
         { label: '已认证', variant: 'success' },
@@ -249,6 +255,7 @@ const ANNOUNCEMENTS = [
         :key="stat.label"
         :title="stat.label"
         :value="stat.value"
+        :description="stat.description"
         :loading="statsLoading"
       >
         <template #icon>
@@ -277,7 +284,7 @@ const ANNOUNCEMENTS = [
           <Loading />
         </div>
         <LineChart
-          v-else-if="trendChartData.length"
+          v-else-if="trendHasNewUsers"
           :key="chartThemeRevision"
           :data="trendChartData"
           :height="192"
@@ -296,7 +303,7 @@ const ANNOUNCEMENTS = [
           :stroke-gradient="true"
           :point-gradient="true"
         />
-        <ChartEmptyState v-else description="暂无趋势数据" height-class="h-48" />
+        <ChartEmptyState v-else :description="trendEmptyDescription" height-class="h-48" />
       </Card>
 
       <!-- 用户状态分布（饼图） -->
@@ -313,8 +320,7 @@ const ANNOUNCEMENTS = [
           :data="distributionChartData"
           :height="192"
           :colors="[chartPrimary, chartError]"
-          :show-labels="true"
-          label-position="inside"
+          :show-labels="false"
           :show-legend="true"
           legend-position="bottom"
           :shadow="true"
@@ -336,9 +342,9 @@ const ANNOUNCEMENTS = [
             v-for="action in quickActions.filter((action) => hasPerm(action.permission))"
             :key="action.key"
             @click="handleQuickAction(action.key)"
-            class="p2-action-tile group flex min-h-24 flex-col items-center justify-center p-4 transition-all duration-300 hover:shadow-md"
+            class="p2-action-tile flex min-h-24 flex-col items-center justify-center p-4"
           >
-            <div class="mb-2 transition-transform group-hover:scale-110">
+            <div class="mb-2">
               <Icon :name="action.icon" :size="24" class="text-(--tiger-primary,#3b82f6)" />
             </div>
             <Text size="sm" weight="medium">{{ action.label }}</Text>

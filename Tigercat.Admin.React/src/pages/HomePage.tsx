@@ -123,8 +123,7 @@ const quickActions = [
 function HomePage() {
   const navigate = useNavigate();
   const { has: hasPerm } = usePermission();
-  const { homeMessage, homeError, username } =
-    useOutletContext<HomePageContext>();
+  const { homeError, username } = useOutletContext<HomePageContext>();
 
   // --- 统计数据状态 ---
   const [overview, setOverview] = useState<StatsOverview | null>(null);
@@ -168,6 +167,10 @@ function HomePage() {
     return statsCardsMeta.map((meta) => ({
       ...meta,
       value: o ? String(o[meta.key]) : '-',
+      description:
+        o && meta.key === 'totalUsers'
+          ? `启用 ${o.activeUsers} / 停用 ${o.disabledUsers}`
+          : undefined,
     }));
   }, [overview]);
 
@@ -191,6 +194,7 @@ function HomePage() {
   const chartWarning = 'var(--tiger-warning, #d97706)';
   const chartInfo = 'var(--tiger-info, #3b82f6)';
   const trendXTicks = isNarrowTrend ? 3 : trendDays <= 14 ? Math.min(trendDays, 8) : 6;
+  const trendHasNewUsers = trendChartData.some((point) => point.y > 0);
 
   const barChartData = useMemo(() => {
     if (!overview) return [];
@@ -255,7 +259,7 @@ function HomePage() {
       <PageHeader
         icon={<DashboardIcon size={24} />}
         title={`欢迎回来，${username || 'Admin'}！`}
-        subtitle={homeMessage || '今天是个好日子，让我们开始工作吧！'}
+        subtitle="今天是个好日子，让我们开始工作吧！"
         tags={[
           { label: '当前账号', variant: 'primary' },
           { label: '已认证', variant: 'success' },
@@ -318,6 +322,7 @@ function HomePage() {
               key={stat.label}
               title={stat.label}
               value={stat.value}
+              description={stat.description}
               loading={statsLoading}
               icon={<IconComponent size={20} />}
             />
@@ -348,7 +353,7 @@ function HomePage() {
             <div className="flex items-center justify-center h-48">
               <Loading />
             </div>
-          ) : trendChartData.length ? (
+          ) : trendHasNewUsers ? (
             <LineChart
               key={chartThemeRevision}
               data={trendChartData}
@@ -369,7 +374,10 @@ function HomePage() {
               pointGradient={true}
             />
           ) : (
-            <ChartEmptyState description="暂无趋势数据" heightClassName="h-48" />
+            <ChartEmptyState
+              description={trend ? `近 ${trendDays} 日没有新用户` : '暂无趋势数据'}
+              heightClassName="h-48"
+            />
           )}
         </Card>
 
@@ -385,8 +393,7 @@ function HomePage() {
               data={distributionChartData}
               height={192}
               colors={[chartPrimary, chartError]}
-              showLabels={true}
-              labelPosition="inside"
+              showLabels={false}
               showLegend={true}
               legendPosition="bottom"
               shadow={true}
@@ -409,8 +416,8 @@ function HomePage() {
                 <button
                   key={action.key}
                   onClick={() => handleQuickAction(action.key)}
-                  className="p2-action-tile group flex min-h-24 flex-col items-center justify-center p-4 transition-all duration-300 hover:shadow-md">
-                  <div className="mb-2 transition-transform group-hover:scale-110">
+                  className="p2-action-tile flex min-h-24 flex-col items-center justify-center p-4">
+                  <div className="mb-2">
                     <IconComponent size={24} className={action.iconClass} />
                   </div>
                   <Text size="sm" weight="medium">

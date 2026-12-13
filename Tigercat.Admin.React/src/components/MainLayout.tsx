@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { UNSAFE_NavigationContext, useLocation } from 'react-router-dom';
 import { Content } from '@expcat/tigercat-react/Content';
 import { Drawer } from '@expcat/tigercat-react/Drawer';
 import { Layout } from '@expcat/tigercat-react/Layout';
@@ -21,6 +21,7 @@ import {
 import {
   collectShellMenuNodes,
   getShellBreadcrumbItems,
+  getShellNavigatePath,
   getShellPageTitle,
   useShellMenuSchema,
 } from '../utils/shell-navigation';
@@ -76,6 +77,18 @@ export function MainLayout({
   const menuSchema = useShellMenuSchema();
   const schemaNodes = collectShellMenuNodes(menuSchema);
   const tagsView = useTagsView(currentPageKey, onNavigate);
+  const { navigator } = useContext(UNSAFE_NavigationContext);
+  // The previous page stays mounted until the next route has loaded, so activeMenu still names
+  // the page being left. During that window compare the tab with the router's real location;
+  // otherwise a click back to the page being left is taken for the current tab and dropped.
+  const selectTab = (key: string) => {
+    const livePath = (navigator as { location?: { pathname: string } }).location?.pathname;
+    if (livePath === undefined || livePath === location.pathname) {
+      tagsView.selectTab(key);
+    } else if (getShellNavigatePath(key, schemaNodes) !== livePath) {
+      onNavigate?.(key);
+    }
+  };
   const { locked, lock, unlock } = useLockScreen();
   const wasLockedRef = useRef(locked);
 
@@ -175,7 +188,7 @@ export function MainLayout({
           }}
           bodyClassName="!p-0 h-full"
         >
-          <div id="main-sidebar" className="h-full">
+          <div id="main-sidebar" data-collapsed="false" className="h-full">
             <MainSidebar
               collapsed={false}
               activeMenu={activeMenu}
@@ -188,8 +201,9 @@ export function MainLayout({
           </div>
         </Drawer>
       ) : (
-        <div 
-          id="main-sidebar" 
+        <div
+          id="main-sidebar"
+          data-collapsed={collapsed ? 'true' : 'false'}
           className="relative h-full shrink-0 overflow-hidden"
         >
           <MainSidebar
@@ -230,7 +244,7 @@ export function MainLayout({
             getTitle={(key) => getShellPageTitle(key, schemaNodes)}
             keys={tagsView.keys}
             activeKey={currentPageKey}
-            onSelect={tagsView.selectTab}
+            onSelect={selectTab}
             onClose={tagsView.closeTab}
             onCloseCurrent={tagsView.closeCurrent}
             onCloseOthers={tagsView.closeOthers}

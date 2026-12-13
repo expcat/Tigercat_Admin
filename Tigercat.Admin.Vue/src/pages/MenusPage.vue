@@ -313,6 +313,7 @@ onBeforeUnmount(() => previewRequest?.abort())
           default-expand-all
           block-node
           searchable
+          show-line
           aria-label="菜单树"
           empty-text="暂无菜单节点"
           @update:selected-keys="handleSelectedKeys"

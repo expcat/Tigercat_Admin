@@ -96,14 +96,16 @@ public static class DbInitializer
         ("release-audit-ready", "release", "审计日志已接入", "后台审计日志支持分页、筛选、详情和导出，可进入审计页继续核对。", "success", true, "/audit-logs", """{"source":"audit","severity":"low"}"""),
     ];
 
-    private static readonly (string PublicId, string Title, string Description, string Assignee, string Priority, string Status, DateTime DueAt, double EstimateHours, bool Blocked, string? BlockedReason)[] SeedTasks =
+    // Due day offsets match Mock handwritten tasks. Only task-cache-observe is overdue;
+    // task-audit-page is done and in the past. Applied only when the public id is missing.
+    private static readonly (string PublicId, string Title, string Description, string Assignee, string Priority, string Status, int DueDayOffset, int DueHour, int DueMinute, double EstimateHours, bool Blocked, string? BlockedReason)[] SeedTasks =
     [
-        ("task-asset-review", "补齐媒体资源持久化方案", "为 Logo 与头像预留真实存储方案，明确对象存储与权限校验边界。", "王一哲", "high", "backlog", new DateTime(2026, 6, 3, 10, 0, 0, DateTimeKind.Utc), 6, false, null),
-        ("task-e2e-plan", "梳理用户与设置核心流程 E2E 用例", "覆盖登录、用户 CRUD、设置保存与权限保护的最小回归集合。", "平台测试", "medium", "backlog", new DateTime(2026, 6, 5, 4, 0, 0, DateTimeKind.Utc), 4, false, null),
-        ("task-postgres-docs", "整理 PostgreSQL 生产配置文档", "补齐连接串、迁移、备份策略与 Aspire 环境变量示例。", "后端组", "high", "todo", new DateTime(2026, 5, 30, 10, 0, 0, DateTimeKind.Utc), 5, false, null),
-        ("task-cache-observe", "定位导出缓存命中率下降原因", "需要结合 Redis 指标与导出模板变更记录继续排查。", "平台运维", "high", "doing", new DateTime(2026, 5, 28, 9, 30, 0, DateTimeKind.Utc), 4, true, "等待 Redis 指标与导出模板变更记录交叉确认。"),
-        ("task-notification-review", "通知中心交互复核", "确认分组筛选、已读切换与浮层反馈在双端一致。", "产品验收", "medium", "review", new DateTime(2026, 5, 29, 7, 0, 0, DateTimeKind.Utc), 2, false, null),
-        ("task-audit-page", "审计日志页联调完成", "后端聚合 Redis Streams，双端页面已完成 ActivityFeed 与 Timeline 验证。", "管理后台", "medium", "done", new DateTime(2026, 5, 28, 6, 0, 0, DateTimeKind.Utc), 3, false, null),
+        ("task-asset-review", "补齐媒体资源持久化方案", "为 Logo 与头像预留真实存储方案，明确对象存储与权限校验边界。", "王一哲", "high", "backlog", 2, 10, 0, 6, false, null),
+        ("task-e2e-plan", "梳理用户与设置核心流程 E2E 用例", "覆盖登录、用户 CRUD、设置保存与权限保护的最小回归集合。", "平台测试", "medium", "backlog", 4, 4, 0, 4, false, null),
+        ("task-postgres-docs", "整理 PostgreSQL 生产配置文档", "补齐连接串、迁移、备份策略与 Aspire 环境变量示例。", "后端组", "high", "todo", 6, 10, 0, 5, false, null),
+        ("task-cache-observe", "定位导出缓存命中率下降原因", "需要结合 Redis 指标与导出模板变更记录继续排查。", "平台运维", "high", "doing", -1, 9, 30, 4, true, "等待 Redis 指标与导出模板变更记录交叉确认。"),
+        ("task-notification-review", "通知中心交互复核", "确认分组筛选、已读切换与浮层反馈在双端一致。", "产品验收", "medium", "review", 3, 7, 0, 2, false, null),
+        ("task-audit-page", "审计日志页联调完成", "后端聚合 Redis Streams，双端页面已完成 ActivityFeed 与 Timeline 验证。", "管理后台", "medium", "done", -3, 6, 0, 3, false, null),
     ];
 
     /// <summary>
@@ -271,7 +273,7 @@ public static class DbInitializer
                 Assignee = t.Assignee,
                 Priority = t.Priority,
                 Status = t.Status,
-                DueAt = t.DueAt,
+                DueAt = SeedUtcTimestamp(t.DueDayOffset, t.DueHour, t.DueMinute),
                 EstimateHours = t.EstimateHours,
                 Blocked = t.Blocked,
                 BlockedReason = t.BlockedReason,
@@ -571,8 +573,8 @@ public static class DbInitializer
                 Progress = p.Progress,
                 Milestone = p.Milestone,
                 Budget = p.Budget,
-                StartAt = p.StartAt,
-                EndAt = p.EndAt,
+                StartAt = SeedDateText(p.StartOffset),
+                EndAt = SeedDateText(p.EndOffset),
                 Members = p.Members.Select((m, index) => new ProjectMemberEntity
                 {
                     PublicId = m.PublicId,
@@ -584,7 +586,7 @@ public static class DbInitializer
                 Activities = p.Activities.Select((a, index) => new ProjectActivityEntity
                 {
                     PublicId = a.PublicId,
-                    Label = a.Label,
+                    Label = SeedActivityLabel(a.DayOffset, a.Time),
                     Content = a.Content,
                     Color = a.Color,
                     SortOrder = index
@@ -604,7 +606,7 @@ public static class DbInitializer
             .Select(e => new CalendarEventEntity
             {
                 PublicId = e.PublicId,
-                Date = e.Date,
+                Date = SeedDateText(e.DayOffset),
                 Start = e.Start,
                 End = e.End,
                 Title = e.Title,
@@ -661,10 +663,10 @@ public static class DbInitializer
         int Progress,
         int Milestone,
         int Budget,
-        string StartAt,
-        string EndAt,
+        int StartOffset,
+        int EndOffset,
         (string PublicId, string Name, string Role, string Color)[] Members,
-        (string PublicId, string Label, string Content, string Color)[] Activities)[] SeedProjects =
+        (string PublicId, int DayOffset, string Time, string Content, string Color)[] Activities)[] SeedProjects =
     [
         (
             "1001",
@@ -676,13 +678,13 @@ public static class DbInitializer
             68,
             2,
             86,
-            "2026-03-12",
-            "2026-09-30",
+            -180,
+            80,
             [MemberWang, MemberLi, MemberZhao, MemberSun],
             [
-                ("a1", "今天 09:20", "王小虎 更新了里程碑「联调验收」", "#3b82f6"),
-                ("a2", "昨天 18:04", "李工 合并权限接口联调分支", "#22c55e"),
-                ("a3", "08-21 11:12", "赵敏 补充运营指标口径说明", "#64748b"),
+                ("a1", 0, "09:20", "王小虎 更新了里程碑「联调验收」", "#3b82f6"),
+                ("a2", -1, "18:04", "李工 合并权限接口联调分支", "#22c55e"),
+                ("a3", -24, "11:12", "赵敏 补充运营指标口径说明", "#64748b"),
             ]
         ),
         (
@@ -695,12 +697,12 @@ public static class DbInitializer
             18,
             0,
             42,
-            "2026-08-04",
-            "2026-11-15",
+            -40,
+            70,
             [MemberLi, MemberChen, MemberZhang],
             [
-                ("a1", "08-18 16:30", "李工 提交权限矩阵初稿", "#3b82f6"),
-                ("a2", "08-16 10:05", "陈测试 列出回归用例范围", "#a855f7"),
+                ("a1", -4, "16:30", "李工 提交权限矩阵初稿", "#3b82f6"),
+                ("a2", -6, "10:05", "陈测试 列出回归用例范围", "#a855f7"),
             ]
         ),
         (
@@ -713,12 +715,12 @@ public static class DbInitializer
             54,
             1,
             63,
-            "2026-05-08",
-            "2026-10-20",
+            -150,
+            50,
             [MemberSun, MemberWang, MemberZhang, MemberChen],
             [
-                ("a1", "08-20 15:44", "孙莉 完成 16:9 裁剪交互", "#14b8a6"),
-                ("a2", "08-19 09:18", "张运维 调整本地媒体存储配额", "#f59e0b"),
+                ("a1", -2, "15:44", "孙莉 完成 16:9 裁剪交互", "#14b8a6"),
+                ("a2", -3, "09:18", "张运维 调整本地媒体存储配额", "#f59e0b"),
             ]
         ),
         (
@@ -731,12 +733,12 @@ public static class DbInitializer
             41,
             1,
             55,
-            "2026-04-22",
-            "2026-12-01",
+            -200,
+            -5,
             [MemberZhao, MemberWang, MemberLi],
             [
-                ("a1", "08-12 19:00", "赵敏 暂停迭代，等待客服排期", "#f59e0b"),
-                ("a2", "08-08 11:26", "王小虎 完成 CommentThread 接入", "#3b82f6"),
+                ("a1", -8, "19:00", "赵敏 暂停迭代，等待客服排期", "#f59e0b"),
+                ("a2", -12, "11:26", "王小虎 完成 CommentThread 接入", "#3b82f6"),
             ]
         ),
         (
@@ -749,12 +751,12 @@ public static class DbInitializer
             100,
             3,
             28,
-            "2026-02-10",
-            "2026-06-30",
+            -220,
+            -45,
             [MemberChen, MemberLi, MemberZhao],
             [
-                ("a1", "06-30 17:40", "陈测试 关闭里程碑「发布上线」", "#22c55e"),
-                ("a2", "06-28 10:16", "李工 补齐打印分页分隔", "#3b82f6"),
+                ("a1", -45, "17:40", "陈测试 关闭里程碑「发布上线」", "#22c55e"),
+                ("a2", -47, "10:16", "李工 补齐打印分页分隔", "#3b82f6"),
             ]
         ),
         (
@@ -767,12 +769,12 @@ public static class DbInitializer
             72,
             2,
             91,
-            "2026-06-01",
-            "2026-09-15",
+            -100,
+            40,
             [MemberZhang, MemberLi, MemberChen, MemberWang],
             [
-                ("a1", "今天 08:11", "张运维 调整默认刷新间隔为 3 秒", "#f59e0b"),
-                ("a2", "昨天 21:33", "李工 封顶事件流环形缓冲", "#22c55e"),
+                ("a1", 0, "08:11", "张运维 调整默认刷新间隔为 3 秒", "#f59e0b"),
+                ("a2", -1, "21:33", "李工 封顶事件流环形缓冲", "#22c55e"),
             ]
         ),
         (
@@ -785,11 +787,11 @@ public static class DbInitializer
             8,
             0,
             36,
-            "2026-08-18",
-            "2026-12-20",
+            -20,
+            35,
             [MemberLi, MemberSun, MemberChen],
             [
-                ("a1", "08-19 14:22", "李工 收集现有向导痛点", "#3b82f6"),
+                ("a1", -3, "14:22", "李工 收集现有向导痛点", "#3b82f6"),
             ]
         ),
         (
@@ -802,30 +804,31 @@ public static class DbInitializer
             100,
             3,
             19,
-            "2026-01-15",
-            "2026-05-20",
+            -240,
+            -90,
             [MemberWang, MemberSun, MemberZhao],
             [
-                ("a1", "05-20 16:00", "王小虎 发布帮助中心改版", "#22c55e"),
-                ("a2", "05-18 09:42", "孙莉 完成目录吸顶视觉", "#14b8a6"),
+                ("a1", -90, "16:00", "王小虎 发布帮助中心改版", "#22c55e"),
+                ("a2", -92, "09:42", "孙莉 完成目录吸顶视觉", "#14b8a6"),
             ]
         ),
     ];
 
+    // Day offsets match Mock seedCalendarEvents: today, today, +1, +3, +5.
     private static readonly (
         string PublicId,
-        string Date,
+        int DayOffset,
         string Start,
         string End,
         string Title,
         string Type,
         string Location)[] SeedCalendarEvents =
     [
-        ("e1", "2026-06-29", "10:00", "11:00", "迭代站会", "meeting", "线上 · 腾讯会议"),
-        ("e2", "2026-06-29", "14:30", "15:30", "组件库设计评审", "review", "会议室 A"),
-        ("e3", "2026-06-30", "16:00", "17:00", "v1.6 发布窗口", "release", "生产环境"),
-        ("e4", "2026-07-01", "09:30", "10:00", "季度 OKR 对齐", "meeting", "会议室 B"),
-        ("e5", "2026-07-02", "15:00", "15:30", "安全合规提醒", "reminder", "—"),
+        ("e1", 0, "10:00", "11:00", "迭代站会", "meeting", "线上 · 腾讯会议"),
+        ("e2", 0, "14:30", "15:30", "组件库设计评审", "review", "会议室 A"),
+        ("e3", 1, "16:00", "17:00", "v1.6 发布窗口", "release", "生产环境"),
+        ("e4", 3, "09:30", "10:00", "季度 OKR 对齐", "meeting", "会议室 B"),
+        ("e5", 5, "15:00", "15:30", "安全合规提醒", "reminder", "—"),
     ];
 
     private static async Task SeedContentJobsAndImportAsync(AdminDbContext context, CancellationToken ct)
@@ -953,6 +956,34 @@ public static class DbInitializer
             Value = value,
             Description = description
         });
+    }
+
+    // UTC calendar day of the insert. Existing rows are not rewritten.
+    private static DateTime SeedUtcDate(int dayOffset)
+    {
+        var utc = DateTime.UtcNow;
+        return new DateTime(utc.Year, utc.Month, utc.Day, 0, 0, 0, DateTimeKind.Utc).AddDays(dayOffset);
+    }
+
+    private static DateTime SeedUtcTimestamp(int dayOffset, int hour, int minute) =>
+        SeedUtcDate(dayOffset).AddHours(hour).AddMinutes(minute);
+
+    private static string SeedDateText(int dayOffset) =>
+        SeedUtcDate(dayOffset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string SeedActivityLabel(int dayOffset, string time)
+    {
+        if (dayOffset == 0)
+        {
+            return $"今天 {time}";
+        }
+
+        if (dayOffset == -1)
+        {
+            return $"昨天 {time}";
+        }
+
+        return $"{SeedDateText(dayOffset)[5..]} {time}";
     }
 
     private static string BuildPermissionSeedChecksum()

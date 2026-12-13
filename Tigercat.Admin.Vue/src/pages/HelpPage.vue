@@ -310,7 +310,7 @@ function submitFeedback() {
             <div class="overflow-x-auto">
               <table class="w-full min-w-[420px] border-collapse text-sm">
                 <thead>
-                  <tr class="border-b border-(--tiger-border,#e5e7eb) text-left text-(--tiger-text-secondary,#64748b)">
+                  <tr class="border-b border-(--tiger-border,#e5e7eb)/30 text-left text-(--tiger-text-secondary,#64748b)">
                     <th class="px-3 py-2 font-medium">快捷键</th>
                     <th class="px-3 py-2 font-medium">功能</th>
                   </tr>
@@ -319,7 +319,7 @@ function submitFeedback() {
                   <tr
                     v-for="item in SHORTCUTS"
                     :key="item.key"
-                    class="border-b border-(--tiger-border,#e5e7eb)"
+                    class="border-b border-(--tiger-border,#e5e7eb)/30"
                   >
                     <td class="px-3 py-2">
                       <span
@@ -392,7 +392,7 @@ function submitFeedback() {
               <Text tag="p" size="sm" color="secondary" role="status">
                 显示 {{ visibleArticles.length }} / {{ filteredArticles.length }} 篇文章
               </Text>
-              <ul v-if="visibleArticles.length" class="divide-y divide-(--tiger-border)" aria-label="帮助文章">
+              <ul v-if="visibleArticles.length" class="divide-y divide-(--tiger-border)/30" aria-label="帮助文章">
                 <li v-for="article in visibleArticles" :key="article.key" class="space-y-2 py-3">
                   <Text tag="p" weight="medium">{{ article.title }}</Text>
                   <Text tag="p" size="sm" color="secondary">{{ article.description }}</Text>

@@ -18,7 +18,7 @@
 | `sha256Hash` | string \| null | SHA256 摘要 |
 | `width` | number \| null | 图片宽度 |
 | `height` | number \| null | 图片高度 |
-| `url` | string | 内容访问 URL |
+| `url` | string | 内容访问 URL。未配置 `Media:PublicBaseUrl` 时为 `/api/media/{publicId}/content`，配置后为去掉末尾 `/` 的源加上该路径。用户 `avatarUrl` 使用同一种形式 |
 | `uploadedBy` | string \| null | 上传人 |
 | `createdAt` | string | UTC 创建时间 |
 | `referenceCount` | number | 引用数量 |

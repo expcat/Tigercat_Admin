@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { SpotlightItem } from '@expcat/tigercat-core';
+import { getIconDefinition, type SpotlightItem } from '@expcat/tigercat-core';
 import { Spotlight } from '@expcat/tigercat-react/Spotlight';
 import {
   collectShellMenuNodes,
@@ -88,6 +88,7 @@ export function CommandPalette({
             description: `跳转到${item.label ?? item.key}`,
             group: '页面导航',
             keywords: [item.label ?? '', item.key, path],
+            icon: item.icon && getIconDefinition(item.icon) ? item.icon : undefined,
             data: {
               kind: 'route',
               value: path,

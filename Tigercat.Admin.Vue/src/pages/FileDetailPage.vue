@@ -65,7 +65,7 @@ function openResource(url: string) { window.open(url, '_blank', 'noopener,norefe
     </Alert>
     <template v-else-if="detail">
       <Card>
-        <div v-if="detail.contentType.startsWith('image/')" class="mb-4 overflow-hidden rounded border border-(--tiger-border) bg-(--tiger-bg-page)">
+        <div v-if="detail.contentType.startsWith('image/')" class="mb-4 overflow-hidden rounded border border-(--tiger-border)/30 bg-(--tiger-bg-hover)">
           <ImageAnnotation v-if="detail.annotations.length" :src="detail.url" :alt="detail.originalFileName" :model-value="detail.annotations" readonly :tools="['select']" />
           <Image v-else :src="detail.url" :alt="detail.originalFileName" fit="contain" class="max-h-96 w-full" />
         </div>

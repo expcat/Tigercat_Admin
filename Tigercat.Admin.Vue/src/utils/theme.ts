@@ -63,14 +63,19 @@ export function resolveEffectiveMode(mode: ThemeMode): 'light' | 'dark' {
 }
 
 /**
- * App dark palette. ConfigProvider writes preset tokens as inline styles, which
- * outrank the `.dark` block, so these are reapplied after that write.
+ * Dark surface tokens. ConfigProvider 3.0.3 writes the modern preset into a
+ * style tag in document.head (selector on data-tiger-theme-scope), not as
+ * element inline styles. That tag outranks the `.dark` block, so only inline
+ * custom properties on the document element replace these preset names.
  */
 const DARK_TOKEN_OVERRIDES: Record<string, string> = {
+  '--tiger-surface': '#172033',
+  '--tiger-surface-muted': '#243044',
+  '--tiger-surface-raised': '#2c3a52',
+  '--tiger-border': '#6b7c93',
+  '--tiger-border-strong': '#8494aa',
   '--tiger-text': '#f0f6fc',
   '--tiger-text-secondary': '#a8b3c1',
-  '--tiger-border': '#46586c',
-  '--tiger-shadow': '0 1px 3px rgba(0,0,0,0.4)',
 };
 
 /** Apply the given theme preferences to the document. */
@@ -90,6 +95,9 @@ export function applyTheme(prefs: ThemePreferences): void {
   const { light, dark } = deriveDarkVariant(primary);
   root.style.setProperty('--tiger-primary-light', light);
   root.style.setProperty('--tiger-primary-dark', dark);
+
+  // Nothing reads this name. Clear a leftover inline value from an older palette.
+  root.style.removeProperty('--tiger-shadow');
 
   if (effective === 'dark') {
     for (const [name, value] of Object.entries(DARK_TOKEN_OVERRIDES)) {

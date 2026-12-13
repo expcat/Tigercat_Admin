@@ -43,6 +43,17 @@ function ForgotPasswordPage() {
   const [targetError, setTargetError] = useState('');
   const [codeError, setCodeError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [stackedLabels, setStackedLabels] = useState(
+    () => window.matchMedia('(max-width: 639px)').matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)');
+    const sync = () => setStackedLabels(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  const labelPosition = stackedLabels ? 'top' : 'left';
   const [codeLoading, setCodeLoading] = useState(false);
   const [codeDeadline, setCodeDeadline] = useState<number | null>(null);
   const [canResend, setCanResend] = useState(true);
@@ -207,9 +218,9 @@ function ForgotPasswordPage() {
         '--tiger-focus-ring': 'light-dark(#4f46e5, #a5b4fc)',
       } as React.CSSProperties}
     >
-      <div className="hidden md:flex md:w-[42%] bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 p-8 flex-col justify-between text-white relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
+      <div className="p2-guest-panel-auth hidden md:flex md:w-[42%] p-8 flex-col justify-between text-white relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 dark:bg-white/5 rounded-full blur-2xl -mr-20 -mt-20 pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-400/20 dark:bg-blue-300/10 rounded-full blur-3xl -ml-32 -mb-32 pointer-events-none" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none" />
 
         <div className="relative z-10">
@@ -241,7 +252,7 @@ function ForgotPasswordPage() {
         </div>
       </div>
 
-      <div className="w-full md:w-[58%] p-8 md:p-10 flex flex-col justify-center min-w-0">
+      <div className="w-full md:w-[58%] p-6 md:p-10 flex flex-col justify-center min-w-0">
         <div className="md:hidden flex items-center justify-center gap-3 mb-6">
           <LogoIcon size={48} className="shadow-md rounded-xl" />
           <h2 className="p2-text-primary text-xl font-bold">Tigercat Admin</h2>
@@ -252,18 +263,17 @@ function ForgotPasswordPage() {
           <p className="p2-text-secondary text-sm mt-1">通过邮箱或手机号重置登录密码</p>
         </div>
 
-        <div className="mb-6 overflow-x-auto">
-          <Steps current={current} size="sm">
-            <StepsItem title="填写验证信息" description="邮箱 / 手机号" />
-            <StepsItem title="设置新密码" description="不少于 6 位" />
-            <StepsItem title="完成" description="返回登录" />
-          </Steps>
-        </div>
-
         <Card variant="transparent" className="p-0">
+          <div className="mb-6 overflow-x-auto">
+            <Steps current={current} size="sm">
+              <StepsItem title="填写验证信息" description="邮箱 / 手机号" />
+              <StepsItem title="设置新密码" description="不少于 6 位" />
+              <StepsItem title="完成" description="返回登录" />
+            </Steps>
+          </div>
           {submitError && <Alert type="error" title={submitError} className="mb-4" showIcon />}
           {current === 0 && (
-            <Form value={{ target, code }} labelWidth={72} className="min-w-0" onSubmit={submitIdentity}>
+            <Form value={{ target, code }} labelWidth={72} labelPosition={labelPosition} className="min-w-0" onSubmit={submitIdentity}>
               <FormItem name="target" label="账号">
                 {usePhoneMask ? (
                   <div data-testid="forgot-phone-mask">
@@ -334,21 +344,19 @@ function ForgotPasswordPage() {
                 <p className="p2-text-secondary mb-3 text-xs">验证账号：{sentTo}</p>
               ) : null}
               <p className="p2-text-secondary text-xs">演示验证码：{DEMO_OTP_CODE}，随重置请求一起校验。</p>
-              <div className="mt-6 flex flex-col gap-3">
+              <div className="mt-8 flex flex-col gap-3">
                 <Button variant="primary" block type="submit" disabled={codeLoading}>
                   下一步
                 </Button>
-                <div className="text-center">
-                  <button type="button" className="text-sm p2-text-secondary hover:underline" onClick={goToLogin}>
-                    返回登录
-                  </button>
-                </div>
+                <button type="button" className="text-center text-sm font-medium text-[var(--tiger-primary,#3b82f6)] hover:underline" onClick={goToLogin}>
+                  返回登录
+                </button>
               </div>
             </Form>
           )}
 
           {current === 1 && (
-            <Form value={{ password, confirmPassword }} labelWidth={88} loading={loading} onSubmit={submitPassword}>
+            <Form value={{ password, confirmPassword }} labelWidth={88} labelPosition={labelPosition} loading={loading} onSubmit={submitPassword}>
               <FormItem name="password" label="新密码">
                 <Input
                   name="password"
@@ -381,7 +389,7 @@ function ForgotPasswordPage() {
                   errorMessage={confirmError}
                 />
               </FormItem>
-              <div className="mt-6 flex flex-col gap-3">
+              <div className="mt-8 flex flex-col gap-3">
                 <Button variant="primary" block loading={loading} type="submit">
                   重置密码
                 </Button>

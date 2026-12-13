@@ -399,7 +399,7 @@ const columns = computed<TableColumn[]>(() => {
     {
       key: 'users',
       title: '关联用户',
-      width: 120,
+      width: 100,
       align: 'center',
       render: (record: any) => {
         const users = record.users as RoleUserInfo[]
@@ -638,69 +638,68 @@ onBeforeUnmount(() => {
         { label: '权限中心', variant: 'primary' },
         { label: '已启用', variant: 'success' }
       ]"
-    />
-
-    <div class="flex flex-wrap justify-end gap-2">
-      <Button
-        v-permission="'role:view'"
-        variant="outline"
-        @click="openExportModal"
-      >
-        <span class="flex items-center gap-1">
-          <Icon name="download" :size="16" />
-          导出
-        </span>
-      </Button>
-      <Button
-        v-permission="'role:create'"
-        variant="primary"
-        class="js-roles-create"
-        @click="openCreateModal"
-      >
-        <span class="flex items-center gap-1">
-          <Icon name="shield" :size="16" />
-          新增角色
-        </span>
-      </Button>
-    </div>
-
-    <div class="p2-muted-panel px-4 py-3 text-sm">
-      {{ serverPaginationHint }}
-    </div>
+    >
+      <template #extra>
+        <Button
+          v-permission="'role:view'"
+          variant="outline"
+          @click="openExportModal"
+        >
+          <span class="flex items-center gap-1">
+            <Icon name="download" :size="16" />
+            导出
+          </span>
+        </Button>
+        <Button
+          v-permission="'role:create'"
+          variant="primary"
+          class="js-roles-create"
+          @click="openCreateModal"
+        >
+          <span class="flex items-center gap-1">
+            <Icon name="plus" :size="16" />
+            新增角色
+          </span>
+        </Button>
+      </template>
+    </PageHeader>
 
     <div v-if="loadError" role="alert" class="p2-muted-panel flex items-center justify-between gap-3 p-4">
       <span>{{ loadError }}</span><Button variant="outline" @click="loadRoles">重试加载角色</Button>
     </div>
 
-    <DataTableWithToolbar
-      :columns="columns"
-      :data-source="roles as any"
-      :loading="loading"
-      :pagination="paginationConfig"
-      :hidden-column-keys="hiddenColumnKeys"
-      :row-selection="{
-        selectedRowKeys: selectedRowKeys,
-        type: 'checkbox',
-      }"
-      :sort="sortState"
-      column-lockable
-      row-key="id"
-      :row-class-name="roleRowClassName"
-      :card-class-name="roleRowClassName"
-      :hoverable="true"
-      :striped="true"
-      responsive-mode="card"
-      card-breakpoint="md"
-      :card-layout="ROLE_CARD_LAYOUT"
-      empty-text="暂无角色数据"
-      class="p2-table-toolbar-stack"
-      :toolbar="tableToolbar"
-      @page-change="handlePageChange"
-      @page-size-change="handlePageSizeChange"
-      @selection-change="handleSelectionChange"
-      @sort-change="handleSortChange"
-      @hidden-column-keys-change="handleHiddenColumnsChange"
-    />
+    <div class="p2-table-toolbar-stack min-w-0">
+      <p class="m-0 mb-3 text-sm p2-text-secondary md:mb-0 md:px-4 md:pt-3">{{ serverPaginationHint }}</p>
+      <DataTableWithToolbar
+        :columns="columns"
+        :data-source="roles as any"
+        :loading="loading"
+        :pagination="paginationConfig"
+        :hidden-column-keys="hiddenColumnKeys"
+        :row-selection="{
+          selectedRowKeys: selectedRowKeys,
+          type: 'checkbox',
+        }"
+        :sort="sortState"
+        column-lockable
+        row-key="id"
+        :row-class-name="roleRowClassName"
+        :card-class-name="roleRowClassName"
+        :hoverable="true"
+        :striped="true"
+        responsive-mode="card"
+        card-breakpoint="md"
+        card-selection-position="title-inline"
+        :card-layout="ROLE_CARD_LAYOUT"
+        empty-text="暂无角色数据"
+        :toolbar="tableToolbar"
+        @page-change="handlePageChange"
+        @page-size-change="handlePageSizeChange"
+        @selection-change="handleSelectionChange"
+        @sort-change="handleSortChange"
+        @hidden-column-keys-change="handleHiddenColumnsChange"
+      />
+    </div>
 
     <!-- Create / Edit Modal -->
     <Modal
@@ -762,17 +761,18 @@ onBeforeUnmount(() => {
           </Tag>
         </div>
         <div v-if="permissionLoading" role="status" class="p2-text-secondary py-8 text-center">权限目录加载中...</div>
-        <div v-else-if="permissionLoadError" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--tiger-border,#e2e8f0) p-3">
+        <div v-else-if="permissionLoadError" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--tiger-border,#e2e8f0)/30 p-3">
           <span>{{ permissionLoadError }}</span>
           <Button variant="outline" @click="loadAllPermissions">重试加载权限</Button>
         </div>
-        <div v-else class="max-h-96 overflow-y-auto rounded-lg border border-(--tiger-border,#e2e8f0) p-3">
+        <div v-else class="max-h-96 overflow-y-auto rounded-lg border border-(--tiger-border,#e2e8f0)/30 p-3">
           <Tree
             :tree-data="permissionTreeData"
             :checked-keys="permConfigIds"
             checkable
             block-node
             searchable
+            show-line
             default-expand-all
             check-strategy="child"
             empty-text="暂无可配置的权限"

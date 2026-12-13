@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Tigercat.Admin.Api.Auth;
 using Tigercat.Admin.Api.Common;
 using Tigercat.Admin.Api.Data;
@@ -59,6 +60,7 @@ public class UsersEndpoints : IEndpointDefinition
         string? sortOrder,
         int? status,
         AdminDbContext db,
+        IOptions<MediaOptions> mediaOptions,
         CancellationToken ct)
     {
         var p = Math.Max(page ?? 1, 1);
@@ -84,7 +86,7 @@ public class UsersEndpoints : IEndpointDefinition
                 u.DisplayName,
                 (int)u.Status,
                 u.AvatarMediaId,
-                u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId),
+                u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId, mediaOptions.Value),
                 u.CreatedAt,
                 u.UpdatedAt,
                 u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))
@@ -147,9 +149,10 @@ public class UsersEndpoints : IEndpointDefinition
     private static async Task<IResult> GetUser(
         int id,
         AdminDbContext db,
+        IOptions<MediaOptions> mediaOptions,
         CancellationToken ct)
     {
-        var user = await ProjectUser(db, id, ct);
+        var user = await ProjectUser(db, id, mediaOptions.Value, ct);
 
         if (user is null)
         {
@@ -171,6 +174,7 @@ public class UsersEndpoints : IEndpointDefinition
         IMediaReferenceService mediaReferenceService,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
+        IOptions<MediaOptions> mediaOptions,
         CancellationToken ct)
     {
         var policy = await AuthPolicySettings.LoadAsync(db, ct);
@@ -242,7 +246,7 @@ public class UsersEndpoints : IEndpointDefinition
             EventBusConstants.AdminStream,
             ct);
 
-        var response = await ProjectUser(db, user.Id, ct);
+        var response = await ProjectUser(db, user.Id, mediaOptions.Value, ct);
 
         return Results.Json(
             ApiResult.Ok(response!),
@@ -303,6 +307,7 @@ public class UsersEndpoints : IEndpointDefinition
         IMediaReferenceService mediaReferenceService,
         IEventPublisher eventPublisher,
         HttpContext httpContext,
+        IOptions<MediaOptions> mediaOptions,
         CancellationToken ct)
     {
         var user = await db.Users
@@ -504,7 +509,7 @@ public class UsersEndpoints : IEndpointDefinition
                 ct);
         }
 
-        var response = await ProjectUser(db, id, ct);
+        var response = await ProjectUser(db, id, mediaOptions.Value, ct);
 
         return Results.Json(
             ApiResult.Ok(response!),
@@ -797,7 +802,7 @@ public class UsersEndpoints : IEndpointDefinition
     /// <summary>
     /// Shared projection helper to load a UserItemResponse by user ID.
     /// </summary>
-    private static Task<UserItemResponse?> ProjectUser(AdminDbContext db, int userId, CancellationToken ct)
+    private static Task<UserItemResponse?> ProjectUser(AdminDbContext db, int userId, MediaOptions mediaOptions, CancellationToken ct)
     {
         return db.Users
             .AsNoTracking()
@@ -808,7 +813,7 @@ public class UsersEndpoints : IEndpointDefinition
                 u.DisplayName,
                 (int)u.Status,
                 u.AvatarMediaId,
-                u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId),
+                u.AvatarMedia == null ? null : MediaUrl.Content(u.AvatarMedia.PublicId, mediaOptions),
                 u.CreatedAt,
                 u.UpdatedAt,
                 u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => new RoleInfoResponse(ur.Role.Id, ur.Role.Name)).ToArray()))

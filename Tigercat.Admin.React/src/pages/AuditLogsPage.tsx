@@ -334,7 +334,13 @@ function AuditLogsPage() {
       logs.map((log) => ({
         label: formatDateTime(log.occurredAtUtc),
         color: getTimelineColor(log.category),
-        content: `${log.title} · ${log.description} · ${log.eventType}`,
+        content: (
+          <div className="space-y-1 break-words">
+            <Text tag="p" weight="medium">{log.title}</Text>
+            <Text tag="p" size="sm" color="secondary">{log.description}</Text>
+            <Text tag="p" size="xs" color="secondary" className="font-mono">{log.eventType}</Text>
+          </div>
+        ),
       })),
     [logs],
   );

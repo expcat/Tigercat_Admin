@@ -511,8 +511,8 @@ function TicketsPage() {
 
       <Card className="min-w-0 lg:overflow-hidden">
         <TicketLayout {...(isWide
-          ? { orientation: 'horizontal' as const, sizes: ['28%', '72%'], min: 220, gutterSize: 8, style: { height: '640px' } }
-          : { className: 'space-y-6' })}>
+          ? { orientation: 'horizontal' as const, sizes: ['28%', '72%'], min: 220, gutterSize: 8, className: 'p2-ticket-split', style: { height: '640px' } }
+          : { className: 'p2-ticket-split space-y-6' })}>
           {/* 左：列表 */}
           <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:overflow-hidden lg:pr-1">
             <Input disabled={acting} aria-label="搜索工单" value={keyword} onChange={(v) => { setKeyword(String(v)); setPage(1); }} placeholder="搜索标题 / 提交人 / 工单号" clearable />
@@ -542,7 +542,7 @@ function TicketsPage() {
                   className={`w-full rounded-lg border p-3 text-left transition-colors ${
                     t.id === selectedId
                       ? 'border-(--tiger-primary,#3b82f6) bg-(--tiger-primary,#3b82f6)/5'
-                      : 'border-(--tiger-border,#e5e7eb) hover:bg-(--tiger-bg-hover,#f1f5f9)'
+                      : 'hover:bg-(--p2-hover-fill) border-(--tiger-border)/30'
                   }`}
                   disabled={acting}
                   aria-pressed={t.id === selectedId}
@@ -625,9 +625,16 @@ function TicketsPage() {
                 </div>
 
                 <div className="mt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto" data-ticket-detail-body="">
-                <div className="space-y-4">
-                  <Card header={<Text weight="bold">工单信息</Text>}>
-                    <Descriptions items={descriptions} column={1} layout={isWide ? 'horizontal' : 'vertical'} bordered colon />
+                <div>
+                  <div>
+                    <Text weight="bold" className="mb-3 block">工单信息</Text>
+                    <Descriptions
+                      items={descriptions}
+                      column={1}
+                      layout={isWide ? 'horizontal' : 'vertical'}
+                      colon
+                      labelStyle={{ backgroundColor: 'transparent', color: 'var(--tiger-text-secondary)' }}
+                    />
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Text size="sm" color="secondary">
                         满意度
@@ -645,9 +652,12 @@ function TicketsPage() {
                         </span>
                       </Popover>
                     </div>
-                  </Card>
+                  </div>
 
-                  <Card header={<Text weight="bold">工单生命周期</Text>}>
+                  <Divider spacing="md" />
+
+                  <div>
+                    <Text weight="bold" className="mb-3 block">工单生命周期</Text>
                     <Steps current={STATUS_META[selected.status].step} orientation="vertical" size="sm">
                       {LIFECYCLE.map((label, idx) => (
                         <StepsItem
@@ -657,19 +667,24 @@ function TicketsPage() {
                         />
                       ))}
                     </Steps>
-                  </Card>
-                </div>
+                  </div>
 
-                <Card header={<Text weight="bold">审批进度</Text>} className="mt-4 min-w-0">
+                  <Divider spacing="md" />
+
+                  <div className="min-w-0">
+                    <Text weight="bold" className="mb-3 block">审批进度</Text>
                   <div className="min-w-0 overflow-x-auto">
                     <WorkflowTimeline steps={workflowSteps} />
                   </div>
                   <Text size="sm" color="secondary" className="mt-2 block">
                     工单详情动作会写回工单状态；完整待办/已办/抄送实例见审批中心。
                   </Text>
-                </Card>
+                  </div>
 
-                <Card header={<Text weight="bold">对话</Text>} className="mt-4 min-w-0">
+                  <Divider spacing="md" />
+
+                  <div className="min-w-0">
+                    <Text weight="bold" className="mb-3 block">对话</Text>
                   {isWide ? (
                     <Resizable
                       axis="vertical"
@@ -685,9 +700,12 @@ function TicketsPage() {
                   ) : (
                     <div className="h-[280px] min-h-0 overflow-hidden">{ticketChatWindow}</div>
                   )}
-                </Card>
+                  </div>
 
-                <Card header={<Text weight="bold">内部备注</Text>} className="mt-4">
+                  <Divider spacing="md" />
+
+                  <div>
+                    <Text weight="bold" className="mb-3 block">内部备注</Text>
                   {notesError ? <div role="alert"><Alert type="error" title={notesError} /><Button disabled={acting || notesLoading} onClick={() => void loadNotes(selected.id, detailController.current?.signal)}>重试备注</Button></div> : selected.notes.length ? (
                     <CommentThread nodes={selected.notes} showReply={false} showLike={false} showMore={false} emptyText="暂无内部备注" />
                   ) : (
@@ -708,11 +726,12 @@ function TicketsPage() {
                       添加备注
                     </Button>
                   </div>
-                </Card>
+                  </div>
+                </div>
                 </div>
 
                 <div
-                  className="sticky bottom-0 z-10 mt-4 shrink-0 border-t border-[var(--tiger-border,#e5e7eb)] bg-[var(--tiger-bg-card,#fff)] px-1 py-3 lg:mt-auto"
+                  className="sticky bottom-0 z-10 mt-4 shrink-0 border-t border-(--tiger-border)/30 bg-[var(--tiger-bg-card,#fff)] px-1 py-3 lg:mt-auto"
                   data-ticket-detail-action="">
                   <WorkflowActionBar
                     items={TICKET_WORKFLOW_ACTIONS}

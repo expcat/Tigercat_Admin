@@ -1294,7 +1294,11 @@ public abstract class ProviderRegressionTests<TFixture> : IClassFixture<TFixture
     public async Task GetTasks_FiltersByAssigneeDueDateAndBlockedState()
     {
         var token = await LoginAsAdminAsync();
-        var url = "/api/tasks?page=1&pageSize=20&assignee=%E5%B9%B3%E5%8F%B0%E8%BF%90%E7%BB%B4&blocked=true&dueFrom=2026-05-01T00:00:00Z&dueTo=2026-06-30T00:00:00Z";
+        var utc = DateTime.UtcNow;
+        var utcToday = new DateTime(utc.Year, utc.Month, utc.Day, 0, 0, 0, DateTimeKind.Utc);
+        var dueFrom = utcToday.AddDays(-2).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var dueTo = utcToday.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var url = $"/api/tasks?page=1&pageSize=20&assignee=%E5%B9%B3%E5%8F%B0%E8%BF%90%E7%BB%B4&blocked=true&dueFrom={dueFrom}&dueTo={dueTo}";
 
         var request = AuthRequest(HttpMethod.Get, url, token);
         var response = await _client.SendAsync(request);

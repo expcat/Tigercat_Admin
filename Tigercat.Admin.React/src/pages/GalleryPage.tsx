@@ -297,8 +297,8 @@ function GalleryPage() {
                     </Tag>
                   </div>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => openViewer(index)}>
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => openViewer(index)}>
                     查看
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => openAnnotate(img)}>

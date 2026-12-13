@@ -116,7 +116,7 @@ function isCurrentBreadcrumb(index: number, items: string[]): boolean {
       <FullscreenButton
         data-testid="shell-fullscreen-toggle"
         :labels="{ enterAriaLabel: '进入全屏', exitAriaLabel: '退出全屏' }"
-        class="!hidden h-10 w-10 shrink-0 lg:!inline-flex"
+        class="p2-header-icon-btn !hidden lg:!inline-flex"
         @error="handleFullscreenError"
       />
       <button
@@ -124,8 +124,8 @@ function isCurrentBreadcrumb(index: number, items: string[]): boolean {
         data-testid="shell-theme-config-trigger"
         aria-label="主题配置"
         title="主题配置"
-        class="flex h-10 w-10 items-center justify-center rounded-lg text-(--tiger-text,#1f2937) transition-colors hover:bg-(--tiger-bg-hover,#f1f5f9)"
-        :class="{ 'bg-(--tiger-bg-hover,#f1f5f9)': themeDrawerOpen }"
+        class="p2-header-icon-btn"
+        :data-open="themeDrawerOpen ? 'true' : 'false'"
         @click="themeDrawerOpen = true"
       >
         <Icon name="palette" :size="20" />
@@ -139,7 +139,7 @@ function isCurrentBreadcrumb(index: number, items: string[]): boolean {
             :title="getAccountLabel(props.session)"
             :aria-label="getAccountLabel(props.session)"
           >
-            <Avatar class="p2-avatar shrink-0 font-medium text-sm bg-(--tiger-primary) text-(--tiger-primary-foreground)">
+            <Avatar bg-color="primary" text-color="primaryForeground" class="p2-avatar shrink-0 font-medium text-sm">
               {{ getAccountLabel(props.session).charAt(0).toUpperCase() }}
             </Avatar>
             <span class="p2-header-user-name hidden min-w-0 truncate text-sm font-medium text-(--tiger-text,#1f2937) xl:inline">{{ getAccountLabel(props.session) }}</span>
@@ -178,7 +178,7 @@ function isCurrentBreadcrumb(index: number, items: string[]): boolean {
             </span>
           </DropdownItem>
           <DropdownItem divided @click="$emit('logout')">
-            <span class="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+            <span class="flex items-center gap-2 text-sm text-(--tiger-error)">
               <Icon name="logout" :size="16" />
               <span>退出登录</span>
             </span>

@@ -503,8 +503,8 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
       <component
         :is="isWide ? Splitter : 'div'"
         v-bind="isWide
-          ? { orientation: 'horizontal', sizes: ['28%', '72%'], min: 220, gutterSize: 8, style: { height: '640px' } }
-          : { class: 'space-y-6' }"
+          ? { orientation: 'horizontal', sizes: ['28%', '72%'], min: 220, gutterSize: 8, class: 'p2-ticket-split', style: { height: '640px' } }
+          : { class: 'p2-ticket-split space-y-6' }"
       >
         <!-- 左：列表 -->
         <div class="flex min-w-0 flex-col gap-3 lg:h-full lg:overflow-hidden lg:pr-1">
@@ -537,7 +537,7 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
               :class="
                 t.id === selectedId
                   ? 'border-(--tiger-primary,#3b82f6) bg-(--tiger-primary,#3b82f6)/5'
-                  : 'border-(--tiger-border,#e5e7eb) hover:bg-(--tiger-bg-hover,#f1f5f9)'
+                  : 'hover:bg-(--p2-hover-fill) border-(--tiger-border)/30'
               "
               :disabled="acting"
               :aria-pressed="t.id === selectedId"
@@ -620,10 +620,16 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
             </div>
 
             <div class="mt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto" data-ticket-detail-body>
-            <div class="space-y-4">
-              <Card>
-                <template #header><Text weight="bold">工单信息</Text></template>
-                <Descriptions :items="selectedDescriptions" :column="1" :layout="isWide ? 'horizontal' : 'vertical'" bordered colon />
+            <div>
+              <div>
+                <Text weight="bold" class="mb-3 block">工单信息</Text>
+                <Descriptions
+                  :items="selectedDescriptions"
+                  :column="1"
+                  :layout="isWide ? 'horizontal' : 'vertical'"
+                  colon
+                  :label-style="{ backgroundColor: 'transparent', color: 'var(--tiger-text-secondary)' }"
+                />
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                   <Text size="sm" color="secondary">满意度</Text>
                   <Rate :model-value="selected.satisfaction" disabled allow-half />
@@ -640,10 +646,12 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
                     </template>
                   </Popover>
                 </div>
-              </Card>
+              </div>
 
-              <Card>
-                <template #header><Text weight="bold">工单生命周期</Text></template>
+              <Divider spacing="md" />
+
+              <div>
+                <Text weight="bold" class="mb-3 block">工单生命周期</Text>
                 <Steps :current="STATUS_META[selected.status].step" orientation="vertical" size="sm">
                   <StepsItem
                     v-for="(label, idx) in LIFECYCLE"
@@ -652,21 +660,24 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
                     :description="idx === STATUS_META[selected.status].step ? '当前阶段' : ''"
                   />
                 </Steps>
-              </Card>
-            </div>
+              </div>
 
-            <Card class="mt-4 min-w-0">
-              <template #header><Text weight="bold">审批进度</Text></template>
+              <Divider spacing="md" />
+
+              <div class="min-w-0">
+                <Text weight="bold" class="mb-3 block">审批进度</Text>
               <div class="min-w-0 overflow-x-auto">
                 <WorkflowTimeline :steps="workflowSteps" />
               </div>
               <Text size="sm" color="secondary" class="mt-2 block">
                 工单详情动作会写回工单状态；完整待办/已办/抄送实例见审批中心。
               </Text>
-            </Card>
+              </div>
 
-            <Card class="mt-4 min-w-0">
-              <template #header><Text weight="bold">对话</Text></template>
+              <Divider spacing="md" />
+
+              <div class="min-w-0">
+                <Text weight="bold" class="mb-3 block">对话</Text>
               <Resizable
                 v-if="isWide"
                 axis="vertical"
@@ -711,10 +722,12 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
                   @send="handleSend"
                 />
               </div>
-            </Card>
+              </div>
 
-            <Card class="mt-4">
-              <template #header><Text weight="bold">内部备注</Text></template>
+              <Divider spacing="md" />
+
+              <div>
+                <Text weight="bold" class="mb-3 block">内部备注</Text>
               <div v-if="notesError" role="alert"><Alert type="error" :title="notesError" /><Button :disabled="acting || notesLoading" @click="loadNotes(selected.id, detailController?.signal)">重试备注</Button></div>
               <CommentThread
                 v-else-if="selected.notes.length"
@@ -739,11 +752,12 @@ function renderAssigneePicker(ctx: WorkflowAssigneePickerContext) {
                   添加备注
                 </Button>
               </div>
-            </Card>
+              </div>
+            </div>
             </div>
 
             <div
-              class="sticky bottom-0 z-10 mt-4 shrink-0 border-t border-[var(--tiger-border,#e5e7eb)] bg-[var(--tiger-bg-card,#fff)] px-1 py-3 lg:mt-auto"
+              class="sticky bottom-0 z-10 mt-4 shrink-0 border-t border-(--tiger-border)/30 bg-[var(--tiger-bg-card,#fff)] px-1 py-3 lg:mt-auto"
               data-ticket-detail-action
             >
               <WorkflowActionBar

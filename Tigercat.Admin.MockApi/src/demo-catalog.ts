@@ -1,9 +1,17 @@
-export const DEMO_CATALOG_VERSION = '2026.11.19.4';
+export const DEMO_CATALOG_VERSION = '2026.12.13.1';
 
 const DEMO_CATALOG_SEED = 20261119;
-const DEMO_CATALOG_SEED_TIME = Date.parse('2026-11-19T00:00:00.000Z');
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Days before the clock's UTC date. The newest 7 days are 2,0,3,1,0,2,1 people
+// (today back through 6 days ago): not a zero line and not a steady 1-per-day.
+// The other 36 stay inside 90 days, with at most a 3-day gap, so the 30- and
+// 90-day charts do not end in a long run of zeros. Same UTC day → same dates.
+const DEMO_USER_DAYS_AGO = [
+  0, 0, 2, 2, 2, 3, 5, 5, 6,
+  8, 9, 11, 14, 16, 17, 19, 21, 24, 26, 28, 29,
+  31, 33, 35, 38, 40, 42, 44, 46, 48, 52, 54, 56, 58, 61, 63, 66, 68, 71, 74, 77, 80, 83, 86, 89,
+] as const;
 const DEMO_USER_NAMES = [
   '张伟', '王芳', '李娜', '刘敏', '陈杰',
   '杨静', '赵磊', '黄丽', '周强', '吴霞',
@@ -116,6 +124,35 @@ export function formatDemoLocalDate(clock: Date, dayOffset = 0) {
   return formatLocalDate(localDateAt(clock, dayOffset));
 }
 
+export function demoUtcTimestamp(clock: Date, dayOffset: number, hour: number, minute: number) {
+  const todayUtc = Date.parse(`${clock.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  return new Date(todayUtc + dayOffset * DAY_MS + (hour * 60 + minute) * 60 * 1000).toISOString();
+}
+
+/** Day 0 / -1 stay as words written at seed time; older labels use the local month-day. */
+export function formatDemoActivityLabel(clock: Date, dayOffset: number, time: string) {
+  if (dayOffset === 0) return `今天 ${time}`;
+  if (dayOffset === -1) return `昨天 ${time}`;
+  return `${formatDemoLocalDate(clock, dayOffset).slice(5)} ${time}`;
+}
+
+/**
+ * The three handwritten notices keep the original gaps (1.5h, then 16h40m).
+ * The newest one is the "今晚 20:00" copy, so its timestamp stays on this UTC day.
+ */
+export function demoHandwrittenNoticeTimes(clock: Date) {
+  const todayStart = Date.parse(`${clock.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const releaseMs = Math.max(todayStart + 30 * 60 * 1000, clock.getTime() - 2 * HOUR_MS);
+  const securityMs = releaseMs - 90 * 60 * 1000;
+  const auditMs = releaseMs - (16 * HOUR_MS + 40 * 60 * 1000);
+  return {
+    release: new Date(releaseMs).toISOString(),
+    security: new Date(securityMs).toISOString(),
+    audit: new Date(auditMs).toISOString(),
+    auditRead: new Date(auditMs + HOUR_MS).toISOString(),
+  };
+}
+
 function formatLocalMinute(date: Date) {
   return `${formatLocalDate(date)} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
@@ -131,8 +168,12 @@ function mulberry32(seed: number) {
   };
 }
 
-export function generateDemoUsers() {
+export function generateDemoUsers(clock: Date) {
+  if (DEMO_USER_DAYS_AGO.length !== 45) {
+    throw new Error(`Catalog user offsets must be 45, got ${DEMO_USER_DAYS_AGO.length}`);
+  }
   const random = mulberry32(DEMO_CATALOG_SEED);
+  const todayUtc = Date.parse(`${clock.toISOString().slice(0, 10)}T00:00:00.000Z`);
   return Array.from({ length: 45 }, (_, offset) => {
     const sequence = offset + 1;
     const jitterMs = Math.floor(random() * DAY_MS);
@@ -143,7 +184,7 @@ export function generateDemoUsers() {
       status: sequence % 7 === 0 ? 1 : 0,
       avatarMediaId: null,
       avatarUrl: null,
-      createdAt: new Date(DEMO_CATALOG_SEED_TIME - sequence * 2 * DAY_MS + jitterMs).toISOString(),
+      createdAt: new Date(todayUtc - DEMO_USER_DAYS_AGO[offset] * DAY_MS + jitterMs).toISOString(),
       updatedAt: null,
       roleIds: sequence % 2 === 1 ? [2] : [3],
     };
@@ -167,7 +208,7 @@ function demoAuditDescription(
   }
 }
 
-export function generateDemoAuditLogs() {
+export function generateDemoAuditLogs(clock: Date) {
   return Array.from({ length: 48 }, (_, offset) => {
     const sequence = offset + 1;
     const suffix = String(sequence).padStart(2, '0');
@@ -178,7 +219,7 @@ export function generateDemoAuditLogs() {
       stream: category === 'auth' ? 'stream:auth' : 'stream:admin',
       category,
       eventType: `demo.catalog.${category}.${suffix}`,
-      occurredAtUtc: new Date(DEMO_CATALOG_SEED_TIME - sequence * HOUR_MS).toISOString(),
+      occurredAtUtc: new Date(clock.getTime() - sequence * HOUR_MS).toISOString(),
       traceId: `demo-trace-${suffix}`,
       title: `${DEMO_AUDIT_TITLES[category]} ${suffix}`,
       description: demoAuditDescription(category, sequence, actor),
@@ -188,9 +229,9 @@ export function generateDemoAuditLogs() {
   });
 }
 
-export function generateDemoNotifications() {
+export function generateDemoNotifications(clock: Date) {
   return DEMO_NOTIFICATION_CONTENT.map((content, offset) => {
-    const createdAt = new Date(DEMO_CATALOG_SEED_TIME - (offset + 1) * HOUR_MS).toISOString();
+    const createdAt = new Date(clock.getTime() - (offset + 1) * HOUR_MS).toISOString();
     const read = offset % 2 === 1;
     const readAt = read ? new Date(Date.parse(createdAt) + HOUR_MS / 2).toISOString() : null;
     return {

@@ -49,6 +49,8 @@ onUnmounted(() => {
 <template>
   <Select
     v-if="DEMO_MODE"
+    size="sm"
+    :clearable="false"
     :model-value="scenario"
     :options="DEMO_SCENARIO_OPTIONS"
     aria-label="演示场景"

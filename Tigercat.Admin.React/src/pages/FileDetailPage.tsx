@@ -56,7 +56,7 @@ export default function FileDetailPage() {
       <Alert type="error" title={status === 404 ? '媒体资源不存在' : status === 403 ? '无权查看媒体' : '媒体详情加载失败'} description={error}
         action={validId && status !== 404 && <Button onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : detail && <>
         <Card>
-          {detail.contentType.startsWith('image/') ? <div className="mb-4 overflow-hidden rounded border border-(--tiger-border) bg-(--tiger-bg-page)">
+          {detail.contentType.startsWith('image/') ? <div className="mb-4 overflow-hidden rounded border border-(--tiger-border)/30 bg-(--tiger-bg-hover)">
             {detail.annotations.length ? <ImageAnnotation src={detail.url} alt={detail.originalFileName} value={detail.annotations} readonly tools={['select']} /> :
               <Image src={detail.url} alt={detail.originalFileName} fit="contain" className="max-h-96 w-full" />}
           </div> : <Text className="mb-4 block" color="secondary">此文件没有图片预览，可打开资源查看或下载。</Text>}

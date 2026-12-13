@@ -293,7 +293,9 @@ function MonitorPage() {
               value={gauge.value}
               min={0}
               max={100}
-              height={144}
+              height={200}
+              padding={8}
+              showTicks={false}
               label={gauge.label}
               segments={GAUGE_SEGMENTS}
               valueFormatter={(value) => `${Math.round(value)}%`}

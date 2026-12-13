@@ -27,7 +27,7 @@ export function ShellQuickActions() {
         placement="bottom-end"
         showArrow={false}
         renderTrigger={() => (
-          <Button variant="ghost" aria-label="帮助与反馈" className="!hidden h-10 w-10 shrink-0 !p-0 sm:!flex">
+          <Button variant="ghost" aria-label="帮助与反馈" className="p2-header-icon-btn !hidden sm:!inline-flex">
             <HelpIcon size={20} />
           </Button>
         )}

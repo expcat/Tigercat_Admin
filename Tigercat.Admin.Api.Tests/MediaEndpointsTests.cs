@@ -507,6 +507,64 @@ public class MediaEndpointsTests : IClassFixture<InMemoryApiFactory>
         Assert.Equal(await file.ReadAsByteArrayAsync(), await content.Content.ReadAsByteArrayAsync());
     }
 
+    [Fact]
+    public async Task UserAvatarUrl_MatchesMediaUrlWhenPublicBaseUrlIsSet()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Configure<MediaOptions>(options =>
+            {
+                options.PublicBaseUrl = "https://media.example.test";
+            })));
+        using var client = factory.CreateClient();
+        var token = (await LoginAsAdminAsync(client)).Data!.Token!;
+
+        var upload = await UploadRawAsync(
+            token, "public-base-avatar.png", "image/png", "avatar", FakePngBytes("public-base-avatar"), client);
+        upload.EnsureSuccessStatusCode();
+        var uploaded = (await upload.ReadApiResponseAsync<MediaItemResponse>())?.Data;
+        Assert.NotNull(uploaded);
+
+        var adminResponse = await client.SendAsync(AuthRequest(HttpMethod.Get, "/api/users?keyword=admin&pageSize=100", token));
+        adminResponse.EnsureSuccessStatusCode();
+        var admin = Assert.Single(
+            (await adminResponse.ReadApiResponseAsync<PagedResponse<UserItemResponse>>())!.Data!.Items,
+            user => user.Username == "admin");
+
+        var update = AuthRequest(HttpMethod.Put, $"/api/users/{admin.Id}", token);
+        update.Content = JsonContent.Create(new { avatarMediaId = uploaded.Id });
+        var updateResponse = await client.SendAsync(update);
+        updateResponse.EnsureSuccessStatusCode();
+        var updated = (await updateResponse.ReadApiResponseAsync<UserItemResponse>())?.Data;
+
+        var detailResponse = await client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/media/{uploaded.Id}", token));
+        detailResponse.EnsureSuccessStatusCode();
+        var detail = (await detailResponse.ReadApiResponseAsync<MediaDetailResponse>())?.Data;
+
+        var listResponse = await client.SendAsync(AuthRequest(HttpMethod.Get, "/api/media?keyword=public-base-avatar", token));
+        listResponse.EnsureSuccessStatusCode();
+        var listedMedia = Assert.Single(
+            (await listResponse.ReadApiResponseAsync<PagedResponse<MediaItemResponse>>())!.Data!.Items,
+            item => item.Id == uploaded.Id);
+
+        var byIdResponse = await client.SendAsync(AuthRequest(HttpMethod.Get, $"/api/users/{admin.Id}", token));
+        byIdResponse.EnsureSuccessStatusCode();
+        var byId = (await byIdResponse.ReadApiResponseAsync<UserItemResponse>())?.Data;
+
+        var usersResponse = await client.SendAsync(AuthRequest(HttpMethod.Get, "/api/users?keyword=admin&pageSize=100", token));
+        usersResponse.EnsureSuccessStatusCode();
+        var listedUser = Assert.Single(
+            (await usersResponse.ReadApiResponseAsync<PagedResponse<UserItemResponse>>())!.Data!.Items,
+            user => user.Id == admin.Id);
+
+        var expected = $"https://media.example.test/api/media/{uploaded.PublicId}/content";
+        Assert.Equal(expected, uploaded.Url);
+        Assert.Equal(expected, detail!.Url);
+        Assert.Equal(expected, listedMedia.Url);
+        Assert.Equal(expected, updated!.AvatarUrl);
+        Assert.Equal(expected, byId!.AvatarUrl);
+        Assert.Equal(expected, listedUser.AvatarUrl);
+    }
+
     private sealed class PausingStorage(LocalMediaStorageProvider localStorage) : IMediaStorageProvider
     {
         public TaskCompletionSource<(string Name, Func<Task> Write)> PendingWrite { get; } =

@@ -102,7 +102,7 @@ function ReportsPage() {
         actions={<div className="flex w-full flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented value={trendDays} options={REPORT_DAYS} size={isNarrowFilter ? 'sm' : 'md'} disabled={exporting} onChange={(value) => setTrendDays(Number(value))} />
-            <Button variant="outline" disabled={loading || exporting} onClick={() => setReload((value) => value + 1)}>刷新报表</Button>
+            <Button variant="ghost" disabled={loading || exporting} onClick={() => setReload((value) => value + 1)}>刷新报表</Button>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={!ready || exporting} onClick={() => printRef.current?.print()}>打印</Button>

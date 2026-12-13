@@ -99,7 +99,7 @@ async function onExport(format: ExportFormat) {
         <div class="flex w-full flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <div class="flex flex-wrap items-center gap-3">
             <Segmented :model-value="trendDays" :options="REPORT_DAYS" :size="isNarrowFilter ? 'sm' : 'md'" :disabled="exporting" @update:model-value="trendDays = Number($event)" />
-            <Button variant="outline" :disabled="loading || exporting" @click="reload++">刷新报表</Button>
+            <Button variant="ghost" :disabled="loading || exporting" @click="reload++">刷新报表</Button>
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Button :disabled="!ready || exporting" @click="printRef?.print()">打印</Button>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { SpotlightItem } from '@expcat/tigercat-core'
+import { getIconDefinition, type SpotlightItem } from '@expcat/tigercat-core'
 import { Spotlight } from '@expcat/tigercat-vue/Spotlight'
 import {
   collectShellMenuNodes,
@@ -82,6 +82,7 @@ const navItems = computed<SpotlightItem[]>(() => {
       description: `跳转到${item.label ?? item.key}`,
       group: '页面导航',
       keywords: [item.label ?? '', item.key, path],
+      icon: item.icon && getIconDefinition(item.icon) ? item.icon : undefined,
       data: { kind: 'route', value: path } as CommandData,
     }]
   })
